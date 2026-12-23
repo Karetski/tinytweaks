@@ -118,6 +118,19 @@
 	     once C_AddOns.SaveAddOns runs: the AddOns list calls ResetAddOns when it closes without Okay
 	     (AddonList.lua:674-681). C_CVar.SetCVar always
 	     succeeds here; whether the client accepts taintLog from addon code is unverified.
+	 14. Threat (U = Blizzard_APIDocumentationGenerated/UnitDocumentation.lua): the queries are globals,
+	     with no C_ namespace. UnitDetailedThreatSituation(unit, mob) returns isTanking, status,
+	     scaledPercentage, rawPercentage, rawThreat, or nothing while the unit isn't on the mob's threat
+	     list (U:1086-1105). Its values may be secret (SecretWhenUnitThreatValuesRestricted); the player
+	     against a non-boss mob is "generally not secret" (SecretPredicatesDocumentation.lua:160-167).
+	     The emulator makes them all secret or none, per target. GetThreatStatusColor(status) returns
+	     r, g, b and takes a secret only from untainted code (ThreatDocumentation.lua:9-22).
+	     UNIT_THREAT_LIST_UPDATE carries the mob and UNIT_THREAT_SITUATION_UPDATE the unit whose
+	     situation changed (U:4889-4908; the units are inferred from CompactUnitFrame.lua:136-139 and
+	     UnitFrame.lua:1012). TargetFrame exists before addons load and is protected.
+	 15. Secret values: FontString:SetFormattedText and StatusBar:SetValue take them from addon code
+	     (SimpleFontStringAPIDocumentation.lua:539, SimpleStatusBarAPIDocumentation.lua:355).
+	     issecretvalue tells them apart.
 
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
@@ -129,6 +142,10 @@
 	    SetHeight, Show, Hide, SetShown; SetAlpha is allowed.
 	  * Taint itself: the guards above encode the rules, not the client's taint tracking.
 	  * Enum values (the addon only looks names up; the names follow the source).
+	  * Secret values: the emulator raises on arithmetic, ordering, concatenation and string.format,
+	    but can't catch a boolean test or an equality test on a secret, which the client may refuse;
+	    check issecretvalue before either. Whether the realm restricts threat values at all
+	    (C_Secrets.HasSecretRestrictions) and the threat status colors are the client's.
 ]]
 
 local wow = {}
@@ -137,6 +154,31 @@ local live = {}
 
 local function pack(...)
 	return { n = select("#", ...), ... }
+end
+
+-- Secret values: what the client hands addon code in place of a restricted value. A secret is a
+-- table, so arithmetic, ordering, concatenation and string.format on it raise like the client's
+-- secret-value errors; widget setters that take secrets unwrap it with wow.reveal.
+local secrets = setmetatable({}, { __mode = "k" })
+
+function wow.secret(value)
+	local s = setmetatable({}, { __tostring = function()
+		return "<secret>"
+	end })
+	secrets[s] = { value = value }
+	return s
+end
+
+function wow.isSecret(value)
+	return secrets[value] ~= nil
+end
+
+function wow.reveal(value)
+	local s = secrets[value]
+	if s then
+		return s.value
+	end
+	return value
 end
 
 local function deepcopy(value)
@@ -663,6 +705,15 @@ function World:buildMethods()
 		GetText = function(o)
 			return st(o).text
 		end,
+		-- Takes secret values, also from addon code (SimpleFontStringAPIDocumentation.lua:539), and
+		-- shows them; the emulator renders a secret's hidden value.
+		SetFormattedText = function(o, fmt, ...)
+			local args = pack(...)
+			for i = 1, args.n do
+				args[i] = wow.reveal(args[i])
+			end
+			st(o).text = string.format(fmt, unpack(args, 1, args.n))
+		end,
 		-- One line of a small font; wrapping isn't modeled.
 		GetStringHeight = function(o)
 			return st(o).text and st(o).text ~= "" and 12 or 0
@@ -728,7 +779,18 @@ function World:buildMethods()
 			end
 			list[#list + 1] = o
 		end,
+		-- Like RegisterEvent, but the frame only gets the event for these unit tokens (its first arg).
+		RegisterUnitEvent = function(o, event, ...)
+			o:RegisterEvent(event)
+			local s = st(o)
+			s.unitEvents = s.unitEvents or {}
+			s.unitEvents[event] = { ... }
+		end,
 		UnregisterEvent = function(o, event)
+			local s = st(o)
+			if s.unitEvents then
+				s.unitEvents[event] = nil
+			end
 			local list = world.events[event] or {}
 			for i, f in ipairs(list) do
 				if f == o then
@@ -736,6 +798,19 @@ function World:buildMethods()
 					return
 				end
 			end
+		end,
+		UnregisterAllEvents = function(o)
+			for event in pairs(world.events) do
+				o:UnregisterEvent(event)
+			end
+		end,
+		IsEventRegistered = function(o, event)
+			for _, f in ipairs(world.events[event] or {}) do
+				if f == o then
+					return true
+				end
+			end
+			return false
 		end,
 		CreateFontString = function(o, name, _, font)
 			local fs = world:newWidget("FontString", name, o, st(o).blizzard and world.depth > 0)
@@ -872,6 +947,35 @@ function World:buildMethods()
 		end,
 	})
 
+	-- SetValue takes secret values, also from addon code (SimpleStatusBarAPIDocumentation.lua:355);
+	-- GetValue returns what was set.
+	local statusBar = extend(frame, {
+		SetMinMaxValues = function(o, min, max)
+			local s = st(o)
+			s.minValue, s.maxValue = min, max
+		end,
+		GetMinMaxValues = function(o)
+			local s = st(o)
+			return s.minValue or 0, s.maxValue or 1
+		end,
+		SetValue = function(o, value)
+			st(o).value = value
+		end,
+		GetValue = function(o)
+			return st(o).value or 0
+		end,
+		SetStatusBarTexture = function(o, file)
+			st(o).barTexture = file
+		end,
+		SetStatusBarColor = function(o, r, g, b, a)
+			st(o).barColor = { r, g, b, a }
+		end,
+		GetStatusBarColor = function(o)
+			local c = st(o).barColor or { 1, 1, 1, 1 }
+			return c[1], c[2], c[3], c[4] or 1
+		end,
+	})
+
 	local messageFrame = extend(frame, {
 		AddMessage = function(_, message)
 			world.uiErrors[#world.uiErrors + 1] = message
@@ -889,6 +993,7 @@ function World:buildMethods()
 		Slider = slider,
 		GameTooltip = tooltip,
 		MessageFrame = messageFrame,
+		StatusBar = statusBar,
 	}
 end
 
@@ -1083,6 +1188,44 @@ function World:buildGlobals()
 	set("GetCursorPosition", function()
 		return world.cursor[1], world.cursor[2]
 	end)
+	-- Units and threat. The player's target is world.target: nil, or { hostile = boolean,
+	-- threat = { isTanking, status, scaledPercentage, rawPercentage, rawThreat }? (nil while the
+	-- player isn't on its threat list), secret = boolean (the values come back as secrets) }.
+	set("issecretvalue", wow.isSecret)
+	set("UnitExists", function(unit)
+		return unit == "player" or (unit == "target" and world.target ~= nil)
+	end)
+	set("UnitCanAttack", function(unit, other)
+		return unit == "player" and other == "target" and world.target ~= nil and world.target.hostile == true
+	end)
+	set("UnitAffectingCombat", function(unit)
+		return unit == "player" and world.combat
+	end)
+	-- UnitDocumentation.lua:1086-1105: may return nothing; secret when the values are restricted.
+	set("UnitDetailedThreatSituation", function(unit, mob)
+		world.threatQueries = (world.threatQueries or 0) + 1
+		local target = world.target
+		if unit ~= "player" or mob ~= "target" or not target or not target.threat then
+			return
+		end
+		local t = target.threat
+		if target.secret then
+			return wow.secret(t[1]), wow.secret(t[2]), wow.secret(t[3]), wow.secret(t[4]), wow.secret(t[5])
+		end
+		return t[1], t[2], t[3], t[4], t[5]
+	end)
+	-- ThreatDocumentation.lua:9-22: secret arguments only from untainted callers. The colors are the
+	-- client's (C code, not in the Lua source); the values here are placeholders per status.
+	local THREAT_COLORS = { [0] = { 0.69, 0.69, 0.69 }, { 1, 1, 0.47 }, { 1, 0.6, 0 }, { 1, 0, 0 } }
+	set("GetThreatStatusColor", function(status)
+		if wow.isSecret(status) and world.depth == 0 then
+			error("GetThreatStatusColor: secret argument from tainted code", 2)
+		end
+		local c = THREAT_COLORS[wow.reveal(status)]
+		if c then
+			return c[1], c[2], c[3]
+		end
+	end)
 	set("UnitGUID", function(unit)
 		if unit == "player" then
 			return "Player-1-00000001"
@@ -1112,7 +1255,8 @@ function World:buildGlobals()
 		rawset(world.backing[tbl] or tbl, name, wrapper)
 	end)
 	set("CreateFrame", function(kind, name, parent, template)
-		if kind ~= "Frame" and kind ~= "Button" and kind ~= "CheckButton" and kind ~= "EditBox" then
+		if kind ~= "Frame" and kind ~= "Button" and kind ~= "CheckButton" and kind ~= "EditBox"
+			and kind ~= "StatusBar" then
 			error("emulator: CreateFrame kind " .. tostring(kind) .. " not modelled", 2)
 		end
 		if parent and world.ws[parent] and world.ws[parent].iteratesChildren and world.depth == 0 then
@@ -1138,6 +1282,18 @@ function World:buildGlobals()
 
 	self:createSettings()
 	self:createMinimap()
+	self:createTargetFrame()
+end
+
+-- Blizzard: the target unit frame (Blizzard_UnitFrame, not load-on-demand, so it exists before addons
+-- load). A secure unit button, so protected; Edit Mode later registers this same frame as a system
+-- (addSystemFrame reuses it). Its showing and hiding with the target isn't modelled.
+function World:createTargetFrame()
+	local frame = self:newWidget("Frame", "TargetFrame", self.UIParent, true)
+	local s = self.ws[frame]
+	s.protected = true
+	s.width, s.height = 232, 100
+	s.points = { { "TOPLEFT", self.UIParent, "TOPLEFT", 250, -4 } }
 end
 
 -- A Blizzard-owned plain table: addon code may read it but not write its fields.
@@ -1261,9 +1417,49 @@ function World:fire(event, ...)
 	for i, f in ipairs(list) do
 		copy[i] = f
 	end
+	local unit = ...
 	for _, f in ipairs(copy) do
-		self:runScript(f, "OnEvent", event, ...)
+		if self:wantsUnitEvent(f, event, unit) then
+			self:runScript(f, "OnEvent", event, ...)
+		end
 	end
+end
+
+-- Whether a frame gets this event for this unit: always, unless it registered the event for
+-- specific units with RegisterUnitEvent.
+function World:wantsUnitEvent(frame, event, unit)
+	local filters = self.ws[frame].unitEvents
+	local units = filters and filters[event]
+	if not units then
+		return true
+	end
+	for _, u in ipairs(units) do
+		if u == unit then
+			return true
+		end
+	end
+	return false
+end
+
+-- Changes the player's target (see UnitDetailedThreatSituation in buildGlobals for the spec; nil
+-- clears it), as targeting a unit does: PLAYER_TARGET_CHANGED.
+function World:setTarget(spec)
+	self.target = spec
+	self:fire("PLAYER_TARGET_CHANGED")
+end
+
+-- Changes the player's threat on the target ({ isTanking, status, scaled, raw, rawThreat }, or nil
+-- to drop the player from its threat list), as a hit or a heal does: the target's threat list
+-- changes and the player's threat situation updates (UnitDocumentation.lua:4889-4908; the unit each
+-- event carries is inferred from CompactUnitFrame.lua:136-139 and UnitFrame.lua:1012).
+function World:setThreat(threat, secret)
+	assert(self.target, "no target")
+	self.target.threat = threat
+	if secret ~= nil then
+		self.target.secret = secret
+	end
+	self:fire("UNIT_THREAT_LIST_UPDATE", "target")
+	self:fire("UNIT_THREAT_SITUATION_UPDATE", "player")
 end
 
 -- Blizzard's RunNextFrame: a next-frame callback that runs as Blizzard code.
@@ -1635,7 +1831,10 @@ function World:addSystemFrame(spec)
 	local system = assert(Enum.EditModeSystem[spec.system], "unknown system " .. tostring(spec.system))
 	local settingEnum = Enum[SETTING_ENUMS[spec.system] or ""] or {}
 
-	local frame = self.ws[spec.frame] and spec.frame or self:newWidget("Frame", spec.name, self.UIParent, true)
+	local existing = rawget(G, spec.name)
+	local frame = self.ws[spec.frame] and spec.frame
+		or (self.ws[existing] and self.ws[existing].blizzard and existing)
+		or self:newWidget("Frame", spec.name, self.UIParent, true)
 	local s = self.ws[frame]
 	s.protected = spec.protected or false
 	s.initialized = spec.initialized ~= false
