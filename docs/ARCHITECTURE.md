@@ -207,6 +207,7 @@ EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: the player's threat on their target, next to the Target frame
+QuestTracker.lua        feature: a compact objective tracker, with smaller headers
 Options.lua             the TinyTweaks settings page (Options → AddOns) and the minimap button
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -271,6 +272,9 @@ TinyTweaksDB = {
 	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2)
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = 0..100?,
 	},
+	questTracker = { -- QuestTracker; account-wide, absent while off
+		compact = true,
+	},
 }
 ```
 
@@ -285,6 +289,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  EditModePosition.lua
           ←  RaidGroupGrid.lua
           ←  ThreatMeter.lua
+          ←  QuestTracker.lua
           ←  Options.lua
 ```
 
@@ -374,6 +379,22 @@ made; change an entry only by superseding it.
   are shown only through widget setters that take secrets (`SetFormattedText`, `SetValue`),
   never compared or computed with; the bar then takes a color no threat status has. *Why:* this
   is the only shape that adds a threat display without running or changing Blizzard's code.
+
+- **D12. The compact quest tracker follows Blizzard's widget calls, not its layout functions.**
+  Blizzard keeps fixed room for the objective tracker's headers: the first section starts 38
+  below the tracker's top (a file-local constant in the container) and each section's height
+  counts 25 for its header (a module field). A smaller header alone would leave that room
+  empty, and changing the numbers means writing Blizzard's fields. So the headers are scaled,
+  and the room is taken back after Blizzard has placed and sized each section: post-hooks on the
+  sections' own `SetPoint` and `SetHeight` widget methods (and on the headers' `SetPoint`, to keep
+  an offset anchor where Blizzard put it at the new scale) repeat Blizzard's call with the
+  adjusted value, using the hooked call's own arguments. While it's off the hooks return at once
+  (P6); turning it on reads Blizzard's current anchors and heights with getters, which are still
+  Blizzard's own, and turning it off repeats Blizzard's last calls unchanged. The setting is account-wide on the settings page (D9), like the threat meter:
+  it is one switch with nothing per layout to it. *Why:* the tracker's own `Update` can't be
+  hooked for every pass (its dirty updates run through a closure over the method taken at load,
+  so a hook on the frame's field misses them), and running or re-implementing its layout from
+  addon code would taint it. The widget methods are where every pass ends up.
 
 ## Sources
 

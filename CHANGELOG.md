@@ -5,6 +5,9 @@ player can notice; development tooling and refactors don't belong here.
 
 ## Unreleased
 
+- Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
+  the other sections), with the quests moved up into the room they leave. Turn it on with
+  **Compact quest tracker** on the settings page.
 - Threat meter: your threat on your target, as a percentage and a bar next to the Target frame,
   while you're in combat. Turn it on with **Show threat meter** on the settings page, and pick the
   side of the Target frame it sits on and how far from it.

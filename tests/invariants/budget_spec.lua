@@ -176,3 +176,85 @@ test("given_the_threat_meter_showing_when_threat_updates_then_tinytweaks_allocat
 	-- toward the ceiling
 	A.truthy(kb < 0.2, string.format("%.2f KB per threat update", kb))
 end)
+
+-- Objective tracker ------------------------------------------------------------------------------
+
+local CAMPAIGN = { name = "CampaignQuestObjectiveTracker", header = "Campaign", uiOrder = 3,
+	quests = { { "The Call", 30 } } }
+
+local function trackerWorld(withAddon, compact)
+	local world = wow.new()
+	if withAddon then
+		world:loadAddon()
+	else
+		world:loadBlizzardAddon("Blizzard_ObjectiveTracker")
+	end
+	world:enterWorld()
+	world:addTrackerModule(CAMPAIGN)
+	world:nextFrame()
+	if compact then
+		world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Compact quest tracker"))
+		world:closeSettings()
+	end
+	return world
+end
+
+-- Widget calls on the tracker's headers and sections, by frame and method.
+local TRACKER_METHODS = { "SetPoint", "SetHeight", "SetScale", "ClearAllPoints" }
+local function trackerCalls(world)
+	local out = {}
+	local function add(label, frame)
+		for _, method in ipairs(TRACKER_METHODS) do
+			out[label .. ":" .. method] = world:calls(frame, method)
+		end
+	end
+	add("All Objectives", world.tracker.Header)
+	for _, module in ipairs(world.tracker.modules) do
+		add(world.ws[module].name, module)
+		add(world.ws[module].name .. ".Header", module.Header)
+	end
+	return out
+end
+
+-- Every quest change lays the whole tracker out again: one section dirty, the other clean.
+local function questChange(world)
+	world:blizzard(function()
+		world.G.QuestObjectiveTracker:MarkDirty()
+		world.tracker:Update(true)
+	end)
+end
+
+test("given_compact_off_when_the_tracker_lays_out_then_tinytweaks_makes_no_widget_call_on_it", function()
+	-- Given
+	local world, reference = trackerWorld(true, false), trackerWorld(false, false)
+	-- When
+	for _ = 1, 3 do
+		questChange(world)
+		questChange(reference)
+	end
+	-- Then
+	A.eq(trackerCalls(world), trackerCalls(reference))
+end)
+
+-- Allocation isn't pinned here: the emulator's hooksecurefunc wrappers allocate on every hooked call,
+-- and that noise is larger than anything TinyTweaks could allocate on this path. The hooks create no
+-- tables once a header's anchor has been seen; the widget calls are pinned instead.
+test("given_compact_on_when_the_tracker_lays_out_then_tinytweaks_adds_one_call_per_blizzard_call_it_adjusts", function()
+	-- Given
+	local world, reference = trackerWorld(true, true), trackerWorld(false, false)
+	local before, referenceBefore = trackerCalls(world), trackerCalls(reference)
+	-- When
+	questChange(world)
+	questChange(reference)
+	-- Then: the first section's place and the re-laid-out section's height, once each
+	local added, expected = {}, {}
+	for key, n in pairs(trackerCalls(world)) do
+		added[key] = n - before[key]
+	end
+	for key, n in pairs(trackerCalls(reference)) do
+		expected[key] = n - referenceBefore[key]
+	end
+	expected["CampaignQuestObjectiveTracker:SetPoint"] = expected["CampaignQuestObjectiveTracker:SetPoint"] + 1
+	expected["QuestObjectiveTracker:SetHeight"] = expected["QuestObjectiveTracker:SetHeight"] + 1
+	A.eq(added, expected)
+end)

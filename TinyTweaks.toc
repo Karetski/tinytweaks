@@ -9,4 +9,5 @@ EditModeFineTune.lua
 EditModePosition.lua
 RaidGroupGrid.lua
 ThreatMeter.lua
+QuestTracker.lua
 Options.lua

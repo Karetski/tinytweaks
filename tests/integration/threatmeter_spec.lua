@@ -360,21 +360,17 @@ test("given_the_meter_turned_on_when_the_ui_reloads_then_it_is_still_on", functi
 	A.truthy(shown(after))
 end)
 
-test("given_the_settings_page_when_opened_then_show_threat_meter_sits_between_the_minimap_checkbox_and_debug", function()
+test("given_the_settings_page_when_opened_then_show_threat_meter_sits_below_the_minimap_checkbox_with_the_rest_below_it", function()
 	-- Given
 	local world = setup({ recorder = { enabled = true, loaded = true } })
 	-- When
 	local page = world:openSettings("TinyTweaks")
-	-- Then: each is anchored below the one before it
+	-- Then: it is anchored below the minimap checkbox, and the next section below it
 	local minimap = world:findCheckbox(page, "Show minimap button")
 	local threat = world:findCheckbox(page, "Show threat meter")
-	local debug = world:findText(page, "Debug"):GetParent()
-	local function anchorOf(frame)
-		local _, relativeTo = frame:GetPoint(1)
-		return relativeTo
-	end
-	A.eq(anchorOf(threat:GetParent()), minimap)
-	A.eq(anchorOf(debug), threat:GetParent())
+	local _, relativeTo = threat:GetParent():GetPoint(1)
+	A.eq(relativeTo, minimap)
+	A.truthy(world:findAnchoredTo(page, threat:GetParent()), "the next section hangs below it")
 end)
 
 test("given_a_client_without_the_threat_api_when_loaded_then_there_is_no_threat_meter_setting_and_no_error", function()

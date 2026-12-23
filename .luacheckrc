@@ -50,6 +50,7 @@ read_globals = {
 	"MinimalSliderWithSteppersMixin",
 	"Minimap",
 	"NUM_RAID_GROUPS",
+	"ObjectiveTrackerFrame",
 	"ReloadUI",
 	"Settings",
 	"TargetFrame",

@@ -67,6 +67,11 @@ Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off 
 
 While the settings page is open, the meter shows a sample, so you can see where it goes.
 
+### Compact quest tracker
+Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
+
+Turn it on with **Compact quest tracker** on the TinyTweaks settings page. It's off by default.
+
 ### Settings and minimap button
 TinyTweaks has a page in the game's settings under **Options → AddOns → TinyTweaks**. A minimap button opens it: click it to open the page, drag it to move it around the minimap's edge. To hide the button, uncheck **Show minimap button** on the page.
 
@@ -74,6 +79,7 @@ TinyTweaks has a page in the game's settings under **Options → AddOns → Tiny
 - Raid frames are protected in combat. If the roster changes during combat, the affected groups use Blizzard's layout until combat ends.
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game doesn't let addons open its settings during combat, so the minimap button only opens the page out of combat.
+- With a tracker height set in Edit Mode, the compact quest tracker can leave out a quest a few pixels before the tracker is full, because the game still counts its own header sizes when it decides what fits.
 - The game can hide threat details from addons, for example on bosses. The threat meter still shows the number then, but the bar is blue instead of the threat color.
 
 ## Installation
