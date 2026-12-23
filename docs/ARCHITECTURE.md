@@ -202,10 +202,11 @@ never rejected silently.
 
 ```
 TinyTweaks.toc          load order: Core first, then one file per feature
-Core.lua                the library: ns, events, WhenLoaded, layout storage, RunAfterCombat, ForEachSystemFrame, Print, ShowTooltip
+Core.lua                the library: ns, events, WhenLoaded, layout storage, RunAfterCombat, ForEachSystemFrame, AddPageSection, CreateCheckbox, Print, ShowTooltip
 EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
+ThreatMeter.lua         feature: the player's threat on their target, next to the Target frame
 Options.lua             the TinyTweaks settings page (Options → AddOns) and the minimap button
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -267,6 +268,9 @@ TinyTweaksDB = {
 	minimap = { -- Options; account-wide, absent while at the defaults (shown, at 225 degrees)
 		hide = true?, angle = 0..360, -- degrees counterclockwise from the right of the minimap
 	},
+	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2)
+		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = 0..100?,
+	},
 }
 ```
 
@@ -280,6 +284,7 @@ Blizzard UI (read-only, post-hooked)
 Core.lua  ←  EditModeFineTune.lua
           ←  EditModePosition.lua
           ←  RaidGroupGrid.lua
+          ←  ThreatMeter.lua
           ←  Options.lua
 ```
 
@@ -352,6 +357,23 @@ made; change an entry only by superseding it.
   (T3): following the cursor needs a per-frame read, so it isn't throttled. It is set on drag
   start and cleared on drop or hide, and moves the button only when the cursor's angle changes;
   `tests/invariants/budget_spec.lua` pins both.
+- **D10. Modules add their own sections to the settings page.** A module whose settings belong
+  on the page (D9) registers a builder with `ns:AddPageSection`; Options builds the page once in
+  its `Init`, which runs last, and stacks the sections between its minimap checkbox and Debug.
+  The module owns its controls, storage keys and refresh (its section's `OnShow`). *Why:* P3
+  forbids module-to-module references and a module reading another's keys, so Options can't
+  own a feature's checkbox; a registry in `Core` keeps each feature removable on its own.
+- **D11. The threat meter is an addon frame, not an overlay on Blizzard's threat display.** The
+  Target frame already has a numeric threat indicator (`NumericalThreat`, behind the
+  console-only `threatShowNumeric` CVar), but showing or hiding it runs Blizzard's aura layout
+  from addon code, and turning on the CVar would change a client setting that outlives the
+  addon (P1). The meter reads `UnitDetailedThreatSituation` from its own events and sits on a
+  side of the Target frame the player picks, at a padding they pick (above, 2, by default).
+  Placement is a choice because no fixed side is always clear: the target's auras are below
+  the frame, or above it with the Edit Mode option Buffs On Top. Values the client marks secret
+  are shown only through widget setters that take secrets (`SetFormattedText`, `SetValue`),
+  never compared or computed with; the bar then takes a color no threat status has. *Why:* this
+  is the only shape that adds a threat display without running or changing Blizzard's code.
 
 ## Sources
 

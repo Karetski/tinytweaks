@@ -48,6 +48,25 @@ Every cell is the size of the largest group. Cells keep their place when a group
 
 Select the raid frames in Edit Mode to open the **Group Layout** panel. It only applies when Groups is set to Separate. Settings are saved per Edit Mode layout.
 
+### Threat meter
+A small bar next to the Target frame shows your threat on your target while you're in combat.
+
+- The number is your share of the threat needed to pull aggro: at 100% the target attacks you.
+- The bar's color is the game's threat color:
+  - gray: the target attacks someone else
+  - yellow: you're about to pull it
+  - orange: it attacks you, but someone else has more threat
+  - red: it attacks you, and you have the most threat
+  - blue: the game hides your threat details (see *Limitations*)
+- It shows only in combat, with a hostile target that you're on the threat list of.
+
+Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off by default. Below it:
+
+- **Position**: the side of the Target frame the meter sits on: *Above* (the default), *Below*, *Left* or *Right*. If the target's buffs are on the same side, pick another.
+- **Padding**: the space between the meter and the Target frame, from 0 to 100.
+
+While the settings page is open, the meter shows a sample, so you can see where it goes.
+
 ### Settings and minimap button
 TinyTweaks has a page in the game's settings under **Options → AddOns → TinyTweaks**. A minimap button opens it: click it to open the page, drag it to move it around the minimap's edge. To hide the button, uncheck **Show minimap button** on the page.
 
@@ -55,6 +74,7 @@ TinyTweaks has a page in the game's settings under **Options → AddOns → Tiny
 - Raid frames are protected in combat. If the roster changes during combat, the affected groups use Blizzard's layout until combat ends.
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game doesn't let addons open its settings during combat, so the minimap button only opens the page out of combat.
+- The game can hide threat details from addons, for example on bosses. The threat meter still shows the number then, but the bar is blue instead of the threat color.
 
 ## Installation
 Copy or symlink this folder into `World of Warcraft/_forever_/Interface/AddOns/TinyTweaks`.

@@ -5,6 +5,9 @@ player can notice; development tooling and refactors don't belong here.
 
 ## Unreleased
 
+- Threat meter: your threat on your target, as a percentage and a bar next to the Target frame,
+  while you're in combat. Turn it on with **Show threat meter** on the settings page, and pick the
+  side of the Target frame it sits on and how far from it.
 - TinyTweaks has a settings page under Options → AddOns, and a minimap button that opens it.
   Drag the button around the minimap's edge, or hide it from the page.
 - Typed sizes no longer run Blizzard's Edit Mode code, which could taint Edit Mode. Frames keep
