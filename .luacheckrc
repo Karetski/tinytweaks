@@ -59,6 +59,7 @@ read_globals = {
 	"UnitAffectingCombat",
 	"UnitCanAttack",
 	"UnitDetailedThreatSituation",
+	"UnitExists",
 	"UnitGUID",
 	"UnitName",
 }

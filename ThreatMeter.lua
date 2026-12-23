@@ -1,28 +1,34 @@
 --[[
-	ThreatMeter: the player's threat on their target, as a percentage and a bar next to the Target
-	frame, while the player is in combat and the target is hostile. Off by default; the meter's
-	section on the TinyTweaks settings page turns it on and places it.
+	ThreatMeter: the player's threat on their target, as a slim bar with the percentage on it, next
+	to the Target frame, while the player is in combat and the target is hostile. Off by default; the
+	meter's section on the TinyTweaks settings page turns it on and places it.
 
 	  * The value is the scaled percentage from UnitDetailedThreatSituation("player", "target"): 100%
 	    means the player has aggro. It is truncated, so the text reads 100% only once it is. The bar
 	    takes the threat status's color (GetThreatStatusColor).
 	  * Hidden out of combat, without a hostile target, and while the player isn't on the target's
-	    threat list. While the settings page shows the section and the meter is on, the meter shows a
-	    sample, so the player can see where it goes.
+	    threat list. The one exception is a preview: while the meter is on, its settings section is
+	    visible and the player has a target (any target, so the Target frame is on screen), it shows
+	    a sample (75%, orange) where it would go. Whether the section is visible is read on each
+	    update rather than kept in a flag, so a missed OnHide can't leave the preview on screen.
 	  * Position: a side of the Target frame (above by default) and the padding between the two, so
-	    the meter can be kept clear of the target's auras wherever Edit Mode puts them.
+	    the meter can be kept clear of the target's auras wherever Edit Mode puts them. Each side is
+	    anchored to the visible part of the frame on that side, not to the frame, whose 232x100 box
+	    is larger than its art: above to the name strip (where Blizzard's own threat number sits),
+	    below to the mana bar, left to the health bars, right to the art's edge at the portrait.
+	    Above and below thus center on the bars, not on bars and portrait together.
 	  * Secret values: the client may hide threat values from addon code (on bosses, for example).
 	    The text and the bar still show them, since SetFormattedText and SetValue take secrets, but
 	    the bar is blue: its color would need the status, which addon code can't pass on as a secret.
 	    A secret is never compared or computed with; issecretvalue is checked first.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.threatMeter = { enabled = true?,
-	side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = 0..100? }, each key absent at its default (off, above,
+	side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100? }, each key absent at its default (off, above,
 	DEFAULT_PADDING) and the table absent while all are.
 
 	Taint notes: Blizzard's UI is only read (unit and threat queries). The meter is an addon frame
-	parented to UIParent and anchored to TargetFrame; it isn't protected, so it shows, hides and
-	moves in combat. It never touches Blizzard's own threat display (the Target frame's
+	parented to UIParent and anchored to the Target frame's art texture (read, never written); it
+	isn't protected, so it shows, hides and moves in combat. It never touches Blizzard's own threat display (the Target frame's
 	NumericalThreat, whose OnShow re-lays out the target's auras) and never runs
 	UnitFrame_UpdateThreatIndicator. The events are the meter's own, registered only while it is on.
 ]]
@@ -33,21 +39,28 @@ local M = {}
 table.insert(ns.modules, M)
 
 local LABEL = "Show threat meter"
-local WIDTH, HEIGHT = 120, 14
-local DEFAULT_PADDING, MAX_PADDING = 2, 100
+local BAR_WIDTH, BAR_HEIGHT = 60, 12 -- tall enough for the small font
+local BORDER = 3 -- the border's width outside the bar
+local DEFAULT_PADDING, MAX_PADDING = 2, 100 -- padding runs from -MAX_PADDING (overlapping) to MAX_PADDING
 local HIDDEN_COLOR = { 0.3, 0.5, 1 } -- the bar while the status is secret: not a threat color
-local SAMPLE_VALUE, SAMPLE_STATUS = 60, 0
+local SAMPLE_VALUE, SAMPLE_STATUS = 75, 2 -- the preview: orange, part full
 local SELECTED_COLOR = { 1, 0.82, 0 }
 local UNIT_EVENTS = { UNIT_THREAT_LIST_UPDATE = "target", UNIT_THREAT_SITUATION_UPDATE = "player" }
 local EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
 
--- Side of the Target frame → the meter's point, the Target frame's point, and the padding's
+-- Side of the Target frame → the part of the frame it's anchored to (a field path from TargetFrame,
+-- Mainline/TargetFrame.xml:52-220), the meter's point, the part's point, and the padding's
 -- direction.
+local MAIN = { "TargetFrameContent", "TargetFrameContentMain" }
 local SIDES = {
-	{ key = "TOP", name = "Above", point = "BOTTOM", relativePoint = "TOP", x = 0, y = 1 },
-	{ key = "BOTTOM", name = "Below", point = "TOP", relativePoint = "BOTTOM", x = 0, y = -1 },
-	{ key = "LEFT", name = "Left", point = "RIGHT", relativePoint = "LEFT", x = -1, y = 0 },
-	{ key = "RIGHT", name = "Right", point = "LEFT", relativePoint = "RIGHT", x = 1, y = 0 },
+	{ key = "TOP", name = "Above", part = { MAIN[1], MAIN[2], "ReputationColor" },
+		point = "BOTTOM", relativePoint = "TOP", x = 0, y = 1 },
+	{ key = "BOTTOM", name = "Below", part = { MAIN[1], MAIN[2], "ManaBar" },
+		point = "TOP", relativePoint = "BOTTOM", x = 0, y = -1 },
+	{ key = "LEFT", name = "Left", part = { MAIN[1], MAIN[2], "HealthBarsContainer" },
+		point = "RIGHT", relativePoint = "LEFT", x = -1, y = 0 },
+	{ key = "RIGHT", name = "Right", part = { "TargetFrameContainer", "FrameTexture" },
+		point = "LEFT", relativePoint = "RIGHT", x = 1, y = 0 },
 }
 local SIDE_BY_KEY = {}
 for _, side in ipairs(SIDES) do
@@ -55,8 +68,8 @@ for _, side in ipairs(SIDES) do
 end
 local DEFAULT_SIDE = SIDES[1]
 
-local bar, text
-local previewing = false
+local meter, bar, text
+local section -- the settings page section, once the page is built
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -110,76 +123,99 @@ end
 local function ParsePadding(input)
 	local value = tonumber(input)
 	if value then
-		return math.max(0, math.min(MAX_PADDING, math.floor(value)))
+		return math.max(-MAX_PADDING, math.min(MAX_PADDING, math.floor(value)))
 	end
 end
 
 -- Apply -----------------------------------------------------------------------------------------
 
-local function Show(value, status, label)
-	bar:SetValue(value)
-	if label then
-		text:SetText(label)
-	else
-		text:SetFormattedText("%d%%", value)
-	end
-	bar:SetStatusBarColor(BarColor(status))
-	bar:Show()
+local function IsPreviewing()
+	return section ~= nil and section:IsVisible() and UnitExists("target")
 end
 
 local function Update()
 	if not IsEnabled() then
-		bar:Hide()
+		meter:Hide()
 		return
 	end
 	local scaled, status = ReadThreat()
-	if IsSecret(scaled) or scaled ~= nil then
-		Show(scaled, status)
-	elseif previewing then
-		Show(SAMPLE_VALUE, SAMPLE_STATUS, "Threat")
-	else
-		bar:Hide()
+	if not IsSecret(scaled) and scaled == nil then
+		if not IsPreviewing() then
+			meter:Hide()
+			return
+		end
+		scaled, status = SAMPLE_VALUE, SAMPLE_STATUS
 	end
+	bar:SetValue(scaled)
+	text:SetFormattedText("%d%%", scaled)
+	bar:SetStatusBarColor(BarColor(status))
+	meter:Show()
+end
+
+-- A part of the Target frame by its field path, or the frame itself on a client without it.
+local function TargetPart(path)
+	local region = TargetFrame
+	for _, key in ipairs(path) do
+		region = region[key]
+		if not region then
+			return TargetFrame
+		end
+	end
+	return region
 end
 
 local function Place()
 	local side, padding = GetSide(), GetPadding()
-	bar:ClearAllPoints()
-	bar:SetPoint(side.point, TargetFrame, side.relativePoint, side.x * padding, side.y * padding)
+	meter:ClearAllPoints()
+	meter:SetPoint(side.point, TargetPart(side.part), side.relativePoint, side.x * padding, side.y * padding)
 end
 
 -- Listens to threat and combat only while the meter is on.
 local function SetWatching(on)
 	if not on then
-		bar:UnregisterAllEvents()
+		meter:UnregisterAllEvents()
 		Update()
 		return
 	end
 	for event, unit in pairs(UNIT_EVENTS) do
-		bar:RegisterUnitEvent(event, unit)
+		meter:RegisterUnitEvent(event, unit)
 	end
 	for _, event in ipairs(EVENTS) do
-		bar:RegisterEvent(event)
+		meter:RegisterEvent(event)
 	end
 	Update()
 end
 
+-- [ 87% ]: a slim status bar in a thin tooltip border, the percentage centered on it. The meter
+-- frame is the border's outer edge, so the padding is measured from the border.
 local function CreateMeter()
-	bar = CreateFrame("StatusBar", nil, UIParent)
-	bar:SetSize(WIDTH, HEIGHT)
-	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	bar:SetMinMaxValues(0, 100)
-	bar:Hide()
+	meter = CreateFrame("Frame", nil, UIParent)
+	meter:SetSize(BAR_WIDTH + 2 * BORDER, BAR_HEIGHT + 2 * BORDER)
+	meter:Hide()
 	Place()
 
-	local background = bar:CreateTexture(nil, "BACKGROUND")
-	background:SetAllPoints()
-	background:SetColorTexture(0, 0, 0, 0.5)
+	local border = CreateFrame("Frame", nil, meter, "BackdropTemplate")
+	border:SetAllPoints()
+	border:SetBackdrop({
+		bgFile = "Interface\\Buttons\\WHITE8X8",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		edgeSize = 8,
+		insets = { left = 2, right = 2, top = 2, bottom = 2 },
+	})
+	border:SetBackdropColor(0, 0, 0, 0.6)
+	border:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
 
+	bar = CreateFrame("StatusBar", nil, border)
+	bar:SetPoint("TOPLEFT", BORDER, -BORDER)
+	bar:SetPoint("BOTTOMRIGHT", -BORDER, BORDER)
+	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	bar:SetMinMaxValues(0, 100)
+
+	-- On the bar, above its fill texture (ARTWORK).
 	text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	text:SetPoint("CENTER")
 
-	bar:SetScript("OnEvent", Update)
+	meter:SetScript("OnEvent", Update)
 end
 
 -- Settings page section -------------------------------------------------------------------------
@@ -216,7 +252,7 @@ local function CreatePaddingBox(parent, label)
 	box:SetPoint("LEFT", label, "LEFT", 76, 0)
 	box:SetAutoFocus(false)
 	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(3)
+	box:SetMaxLetters(4) -- "-100"
 	box:SetScript("OnEnterPressed", function(self)
 		local padding = ParsePadding(self:GetText())
 		if padding then
@@ -232,13 +268,11 @@ local function CreatePaddingBox(parent, label)
 		M:UpdateSection()
 	end)
 	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, "Padding", "Space between the meter and the Target frame, from 0 to " .. MAX_PADDING .. ".")
+		ns:ShowTooltip(self, "Padding", "Space between the meter and the Target frame, from " .. -MAX_PADDING .. " to " .. MAX_PADDING .. ". Below 0 the meter overlaps the frame.")
 	end)
 	box:SetScript("OnLeave", GameTooltip_Hide)
 	return box
 end
-
-local section
 
 local function BuildSection(page)
 	section = CreateFrame("Frame", nil, page)
@@ -265,14 +299,10 @@ local function BuildSection(page)
 	section.Padding = CreatePaddingBox(section, padding)
 
 	section:SetScript("OnShow", function()
-		previewing = true
 		M:UpdateSection()
 		Update()
 	end)
-	section:SetScript("OnHide", function()
-		previewing = false
-		Update()
-	end)
+	section:SetScript("OnHide", Update)
 	return section
 end
 
@@ -299,6 +329,7 @@ end
 local function HasThreatAPI()
 	return type(UnitDetailedThreatSituation) == "function" and type(GetThreatStatusColor) == "function"
 		and type(UnitCanAttack) == "function" and type(UnitAffectingCombat) == "function"
+		and type(UnitExists) == "function"
 		and TargetFrame ~= nil
 end
 

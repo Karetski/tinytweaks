@@ -166,10 +166,10 @@ test("given_the_threat_meter_showing_when_threat_updates_then_tinytweaks_allocat
 	world:setTarget({ hostile = true })
 	world:setCombat(true)
 	world:setThreat({ false, 1, 50, 40, 4000 })
-	local bar = world:findAnchoredTo(world.UIParent, world.G.TargetFrame, "StatusBar")
+	local meter = world:findAnchoredTo(world.UIParent, world.targetParts.name, "Frame")
 	-- When: one threat event (T2 in combat), straight to the meter's handler
 	local kb = allocatedKB(function()
-		world:runScript(bar, "OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
+		world:runScript(meter, "OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
 	end, 1000)
 	-- Then: measured 0.10-0.12 KB on LuaJIT, all of it the emulator's SetFormattedText (its varargs
 	-- table); the meter's own code allocates nothing, so a table or new string per update pushes it

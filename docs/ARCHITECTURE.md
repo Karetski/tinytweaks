@@ -270,7 +270,7 @@ TinyTweaksDB = {
 		hide = true?, angle = 0..360, -- degrees counterclockwise from the right of the minimap
 	},
 	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2)
-		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = 0..100?,
+		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?,
 	},
 	questTracker = { -- QuestTracker; account-wide, absent while off
 		compact = true,
@@ -373,7 +373,10 @@ made; change an entry only by superseding it.
   console-only `threatShowNumeric` CVar), but showing or hiding it runs Blizzard's aura layout
   from addon code, and turning on the CVar would change a client setting that outlives the
   addon (P1). The meter reads `UnitDetailedThreatSituation` from its own events and sits on a
-  side of the Target frame the player picks, at a padding they pick (above, 2, by default).
+  side of the Target frame the player picks, at a padding they pick (above, 2, by default),
+  measured from the visible part of the frame on that side (the name strip above, the mana bar
+  below, the health bars on the left, the art at the portrait on the right) rather than its
+  larger 232x100 box, so above and below center on the bars, not on bars and portrait.
   Placement is a choice because no fixed side is always clear: the target's auras are below
   the frame, or above it with the Edit Mode option Buffs On Top. Values the client marks secret
   are shown only through widget setters that take secrets (`SetFormattedText`, `SetValue`),

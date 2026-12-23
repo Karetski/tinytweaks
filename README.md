@@ -49,7 +49,7 @@ Every cell is the size of the largest group. Cells keep their place when a group
 Select the raid frames in Edit Mode to open the **Group Layout** panel. It only applies when Groups is set to Separate. Settings are saved per Edit Mode layout.
 
 ### Threat meter
-A small bar next to the Target frame shows your threat on your target while you're in combat.
+A slim bar next to the Target frame shows your threat on your target while you're in combat, with the percentage on it.
 
 - The number is your share of the threat needed to pull aggro: at 100% the target attacks you.
 - The bar's color is the game's threat color:
@@ -63,9 +63,9 @@ A small bar next to the Target frame shows your threat on your target while you'
 Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off by default. Below it:
 
 - **Position**: the side of the Target frame the meter sits on: *Above* (the default), *Below*, *Left* or *Right*. If the target's buffs are on the same side, pick another.
-- **Padding**: the space between the meter and the Target frame, from 0 to 100.
+- **Padding**: the space between the meter and the Target frame's border, from -100 to 100. Below 0 the meter overlaps the frame.
 
-While the settings page is open, the meter shows a sample, so you can see where it goes.
+While the settings page is open and the meter is on, it shows a sample (75%) where it goes whenever you have a target, so you can see how it looks and where it sits.
 
 ### Compact quest tracker
 Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
