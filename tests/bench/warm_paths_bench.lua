@@ -85,3 +85,16 @@ bench("Edit Mode dialog update for a fine-tunable frame", function()
 		end)
 	end
 end)
+
+bench("threat update, meter showing", function()
+	local world = wow.new()
+	world:loadAddon()
+	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
+	world:setTarget({ hostile = true })
+	world:setCombat(true)
+	world:setThreat({ false, 1, 50, 40, 4000 })
+	local bar = world:findAnchoredTo(world.UIParent, world.G.TargetFrame, "StatusBar")
+	return function()
+		world:runScript(bar, "OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
+	end
+end)

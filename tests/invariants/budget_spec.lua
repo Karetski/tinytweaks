@@ -157,3 +157,22 @@ test("given_a_drag_when_the_cursor_holds_still_then_the_button_is_not_moved_agai
 	A.eq(world:calls(button, "SetPoint"), moves)
 	world:runScript(button, "OnDragStop")
 end)
+
+test("given_the_threat_meter_showing_when_threat_updates_then_tinytweaks_allocates_under_0_2_kb", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
+	world:setTarget({ hostile = true })
+	world:setCombat(true)
+	world:setThreat({ false, 1, 50, 40, 4000 })
+	local bar = world:findAnchoredTo(world.UIParent, world.G.TargetFrame, "StatusBar")
+	-- When: one threat event (T2 in combat), straight to the meter's handler
+	local kb = allocatedKB(function()
+		world:runScript(bar, "OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
+	end, 1000)
+	-- Then: measured 0.10-0.12 KB on LuaJIT, all of it the emulator's SetFormattedText (its varargs
+	-- table); the meter's own code allocates nothing, so a table or new string per update pushes it
+	-- toward the ceiling
+	A.truthy(kb < 0.2, string.format("%.2f KB per threat update", kb))
+end)
