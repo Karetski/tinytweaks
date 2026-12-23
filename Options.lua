@@ -4,6 +4,8 @@
 
 	  * Minimap button: on the minimap's edge; click opens the page, drag moves it around the edge.
 	    "Show minimap button" on the page hides it.
+	  * Module sections: other modules add their own controls with ns:AddPageSection; the page stacks
+	    them below "Show minimap button" and above Debug, in TOC order.
 	  * Debug: only when the dev recorder (!TinyTweaksDev) is installed. "Record debug sessions"
 	    enables or disables the recorder for every character and saves that at once (the AddOns
 	    list reverts unsaved changes when it closes without Okay); turning it off also turns taint
@@ -248,6 +250,12 @@ local function CreatePage()
 		end)
 		page.ShowButton = show
 		last = show
+	end
+
+	for _, build in ipairs(ns.pageSections) do
+		local section = build(page)
+		section:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -16)
+		last = section
 	end
 
 	if HasAddOnAPI() and C_AddOns.DoesAddOnExist(RECORDER) then

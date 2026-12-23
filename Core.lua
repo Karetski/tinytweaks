@@ -77,6 +77,18 @@ function ns:ForEachSystemFrame(fn)
 	end)
 end
 
+-- Sections that modules add to the TinyTweaks settings page (Options → AddOns). Each build(page)
+-- creates one section's controls on the page and returns the section's frame, sized to fit them; the
+-- page stacks the sections below its own controls in the order they were added. A section refreshes
+-- itself from its own OnShow, which runs each time the page is displayed. The page is built once,
+-- in Options' Init, which runs after every other module's Init (Options is last in the TOC), so a
+-- module adds its section from its Init or earlier.
+ns.pageSections = {}
+
+function ns:AddPageSection(build)
+	table.insert(self.pageSections, build)
+end
+
 function ns:Print(...)
 	print("|cff66ccffTinyTweaks|r:", ...)
 end
