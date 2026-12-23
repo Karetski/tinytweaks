@@ -30,8 +30,9 @@
 	    OnSystemSettingChange, OnSystemPositionChange, UpdateRaidContainerFlow, AttachToSystemFrame,
 	    UpdateSettings, UpdateDialog, OnSettingValueChanged and RegisterSystemFrame; on the raid
 	    container and groups LayoutFrames and updateLayoutFunc; and the globals
-	    CompactRaidGroup_GenerateForGroup and ManageFramePositions. SetScript on a Blizzard frame is a
-	    violation too.
+	    CompactRaidGroup_GenerateForGroup and ManageFramePositions; on the objective tracker and its
+	    modules Update, UpdateHeight, MarkDirty, AddModule and SetCollapsed. SetScript on a Blizzard
+	    frame is a violation too.
 	  * Creating a frame parented to EditModeSystemSettingsDialog (a layout frame that iterates its
 	    children) raises "taint: addon parented a frame to ...".
 	  * Moving, scaling, resizing, showing or hiding a protected frame from addon code in combat
@@ -131,6 +132,21 @@
 	 15. Secret values: FontString:SetFormattedText and StatusBar:SetValue take them from addon code
 	     (SimpleFontStringAPIDocumentation.lua:539, SimpleStatusBarAPIDocumentation.lua:355).
 	     issecretvalue tells them apart.
+	 16. Objective tracker (Blizzard_ObjectiveTracker, not load-on-demand; OT, OC, OM as in its section).
+	     ObjectiveTrackerFrame's header ("All Objectives", 32 tall) sits at its top left, lowered by the
+	     top padding providers; the first module goes TOP at -(38 + that padding), from a file-local
+	     constant (OC:15, OC:57, OT:54), every later one 10 below the one before, and the background
+	     ends 10 below the last (OC:65-130). A module's header (26 tall) sits at its top left, its
+	     ContentsFrame hangs from the header's bottom, the first quest 10 below that and each next one
+	     10 below the last; the module's height is headerHeight (25) plus each quest's height and gap
+	     (OM:16, OM:169-230, OM:341-450). Dirty updates run on the next frame through a closure over
+	     the Update method taken at load (OC:22, MU:339), so a hook on the frame's Update field misses
+	     them; a dirty update skips the layout of a clean, complete module (OM:126). Collapsing a
+	     module keeps its header only (OM:391, OM:479); collapsing the tracker hides its modules
+	     (OM:201). Not modelled: animations, slides, display-priority modules, Edit Mode height,
+	     ManageFramePositions after a layout (OC:127). The tracker loads before addons with no modules;
+	     the manager adds them and lays out only after PLAYER_ENTERING_WORLD and VARIABLES_LOADED
+	     (ObjectiveTrackerManager.lua:190-235), modelled by world:enterWorld().
 
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
@@ -258,7 +274,7 @@ local STDLIB = {
 	"rawequal",
 }
 
-local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames" }
+local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Blizzard_ObjectiveTracker" }
 
 local COSMETIC = {
 	"SetJustifyH", "SetJustifyV", "SetWordWrap", "SetHighlightTexture", "SetTexture", "SetAutoFocus",
@@ -1536,6 +1552,8 @@ function World:loadBlizzardAddon(name)
 			self:createEditMode()
 		elseif name == "Blizzard_CompactRaidFrames" then
 			self:createRaidContainer()
+		elseif name == "Blizzard_ObjectiveTracker" then
+			self:createObjectiveTracker()
 		else
 			error("emulator: Blizzard addon " .. name .. " not modelled")
 		end
@@ -2392,6 +2410,357 @@ end
 function World:groupOffset(index)
 	local _, _, _, x, y = self.groups[index]:GetPoint(1)
 	return x, y
+end
+
+-- Blizzard: objective tracker (Blizzard_ObjectiveTracker, not load-on-demand; build 1.60.1) ------------
+-- Source references are to Blizzard_ObjectiveTracker/: OT = Blizzard_ObjectiveTracker.lua/.xml,
+-- OC = Blizzard_ObjectiveTrackerContainer.lua/.xml, OM = Blizzard_ObjectiveTrackerModule.lua/.xml,
+-- OS = Blizzard_ScenarioObjectiveTracker.lua, MU = Blizzard_SharedXML/MixinUtil.lua.
+
+local TRACKER_BASE_TOP_PADDING = 38 -- OC:15, a file local
+
+-- OM:771 the header of a container (OC xml:18, 260x32) or of a module (OM xml:14, 260x26): its text
+-- and its collapse button.
+function World:createTrackerHeader(parent, text, height)
+	local header = self:newWidget("Frame", nil, parent, true)
+	local hs = self.ws[header]
+	hs.width, hs.height = 260, height
+	hs.points = { { "TOPLEFT", parent, "TOPLEFT", 0, 0 } }
+	local label = self:newWidget("FontString", nil, header, true)
+	self.ws[label].text = text
+	self:bset(header, "Text", label)
+	self:bset(header, "MinimizeButton", self:newWidget("Button", nil, header, true))
+	return header
+end
+
+-- ObjectiveTrackerFrame (OT xml:3), with the container behavior it inherits (OC) and its own Update
+-- (OT:62). It holds no modules until enterWorld and addTrackerModule add them, as the manager does
+-- (ObjectiveTrackerManager.lua:49-58).
+function World:createObjectiveTracker()
+	local world = self
+	local tracker = self:newWidget("Frame", "ObjectiveTrackerFrame", self.UIParent, true)
+	local ts = self.ws[tracker]
+	ts.width, ts.height = 260, 800
+	ts.points = { { "TOPRIGHT", self.UIParent, "TOPRIGHT", -100, -200 } }
+	self.tracker = tracker
+	self.trackerTopPadding = 0 -- the sum of the top padding providers (maw buffs, delve traits)
+
+	local header = self:createTrackerHeader(tracker, "All Objectives", 32)
+	local nineSlice = self:newWidget("Frame", nil, tracker, true)
+	self.ws[nineSlice].points = {
+		{ "TOPLEFT", tracker, "TOPLEFT", -30, 0 }, { "TOPRIGHT", tracker, "TOPRIGHT", 5, 0 },
+	}
+	self:bset(tracker, "Header", header)
+	self:bset(tracker, "NineSlice", nineSlice)
+	self:bset(tracker, "modules", {})
+	self:bset(tracker, "topModulePadding", 0) -- OC xml:66
+	self:bset(tracker, "bottomModulePadding", 10)
+	self:bset(tracker, "moduleSpacing", 10)
+	self:bset(tracker, "isCollapsed", false)
+
+	-- OC:65 container Update, then OT:84 UpdateHeaderPosition (OT:54).
+	local function update(this, dirtyUpdate)
+		if #this.modules == 0 then -- OT:42 ShouldShowHeader
+			this.Header:Hide()
+			return
+		end
+		this.Header:Show()
+		table.sort(this.modules, function(a, b)
+			return a.uiOrder < b.uiOrder
+		end)
+		local availableHeight = this:GetHeight() - this.topModulePadding -- before the padding update, as OC:74
+		this.topModulePadding = TRACKER_BASE_TOP_PADDING + world.trackerTopPadding
+		local prev
+		for _, module in ipairs(this.modules) do
+			module:Update(availableHeight, dirtyUpdate)
+			local heightUsed = module:GetContentsHeight()
+			if heightUsed > 0 then
+				availableHeight = availableHeight - heightUsed
+				module:ClearAllPoints()
+				if prev then
+					module:SetPoint("TOP", prev, "BOTTOM", 0, -this.moduleSpacing)
+				else
+					module:SetPoint("TOP", 0, -this.topModulePadding)
+				end
+				module:SetPoint("LEFT", this, "LEFT", 0, 0)
+				prev = module
+			end
+		end
+		if prev then
+			this.NineSlice:SetPoint("BOTTOM", prev, "BOTTOM", 0, -this.bottomModulePadding)
+			this:Show()
+		else
+			this:Hide()
+		end
+		this.Header:SetPoint("TOPLEFT", this.Header:GetParent(), "TOPLEFT", 0, -world.trackerTopPadding)
+	end
+	self:defineMethod(tracker, "Update", update, true)
+	-- OC:22 + MU:339: the dirty callback is a closure over the Update method as it was at OnLoad, so it
+	-- runs Blizzard's Update even after a hook replaced the frame's field.
+	local function dirtyCallback()
+		update(tracker, true)
+		tracker.dirty = nil
+	end
+	self:defineMethod(tracker, "MarkDirty", function(this)
+		if not this.dirty then
+			world:runNextFrame(dirtyCallback)
+		end
+		this.dirty = true
+	end, true)
+	-- OC:134 AddModule; OM:63 SetContainer, run on the module.
+	self:defineMethod(tracker, "AddModule", function(this, module)
+		table.insert(this.modules, module)
+		module.parentContainer = this
+		module:ClearAllPoints()
+		module:SetPoint("TOPLEFT")
+		this:MarkDirty()
+	end, true)
+	self:defineMethod(tracker, "SetCollapsed", function(this, collapsed) -- OC:195
+		this.isCollapsed = collapsed
+		this:Update()
+	end, true)
+	self:defineMethod(tracker, "IsCollapsed", function(this)
+		return this.isCollapsed
+	end)
+	self:defineMethod(tracker, "GetAvailableHeight", function(this)
+		return this:GetHeight() - this.topModulePadding
+	end)
+	return tracker
+end
+
+-- A module (OM xml:81): its Header at the top left and a ContentsFrame from the header's bottom down,
+-- which quest blocks hang from. Spec: name, header (text), uiOrder, quests (block heights),
+-- headerAnchor = { x, y } for a module that re-anchors its header (OS:77 puts the scenario header at
+-- blockOffsetX).
+function World:createTrackerModule(spec)
+	local world = self
+	local module = self:newWidget("Frame", spec.name, self.tracker, true)
+	local ms = self.ws[module]
+	ms.width, ms.height, ms.shown = 260, 10, false
+	local header = self:createTrackerHeader(module, spec.header, 26)
+	if spec.headerAnchor then
+		self.ws[header].points[1] = { "TOPLEFT", module, "TOPLEFT", spec.headerAnchor[1], spec.headerAnchor[2] }
+	end
+	local contents = self:newWidget("Frame", nil, module, true)
+	self.ws[contents].points = {
+		{ "TOP", header, "BOTTOM", 0, 0 }, { "LEFT", module, "LEFT", 0, 0 },
+		{ "RIGHT", module, "RIGHT", 0, 0 }, { "BOTTOM", module, "BOTTOM", 0, 0 },
+	}
+	self:bset(module, "Header", header)
+	self:bset(module, "ContentsFrame", contents)
+	self:bset(module, "uiOrder", spec.uiOrder)
+	self:bset(module, "headerHeight", 25) -- OM:16
+	self:bset(module, "fromHeaderOffsetY", spec.fromHeaderOffsetY or -10)
+	self:bset(module, "fromBlockOffsetY", -10)
+	self:bset(module, "bottomSpacing", 0)
+	self:bset(module, "contentsHeight", 0)
+	self:bset(module, "displayable", false)
+	self:bset(module, "complete", false)
+	self:bset(module, "isCollapsed", false)
+	self:bset(module, "isDirty", false)
+	self:bset(module, "quests", {})
+	self:bset(module, "blocks", {})
+
+	-- One block frame per quest, reused across layouts (OM:254 GetBlock); its text is the quest title.
+	local function block(this, i)
+		local b = this.blocks[i]
+		if not b then
+			b = world:newWidget("Frame", nil, this.ContentsFrame, true)
+			world.ws[b].width = 240
+			world:newWidget("FontString", nil, b, true)
+			this.blocks[i] = b
+		end
+		return b
+	end
+
+	-- OM:126 Update: BeginLayout (OM:169), LayoutContents adding blocks while they fit (OM:349-420),
+	-- EndLayout (OM:201). A collapsed module counts as having contents when its first block would fit,
+	-- but lays none out (OM:391). A dirty update of a clean, complete module that fits changes nothing.
+	self:defineMethod(module, "Update", function(this, availableHeight, dirtyUpdate)
+		if dirtyUpdate and not this.isDirty and this.complete and this.contentsHeight <= availableHeight
+			and not this.isCollapsed then
+			return this:GetContentsHeight()
+		end
+		this.isDirty = false
+		this.contentsHeight = this.headerHeight
+		local anchor, offsetY, relPoint = this.ContentsFrame, this.fromHeaderOffsetY, "TOP"
+		local hasContents, laid, skipped = false, 0, false
+		for i, quest in ipairs(this.quests) do
+			if this.contentsHeight + quest.height - offsetY > availableHeight then -- OM:385 CanFitBlock
+				skipped = true
+				break
+			end
+			hasContents = true
+			if this.isCollapsed then
+				break
+			end
+			local b = block(this, i)
+			world.ws[world:findKind(b, "FontString")].text = quest.title
+			b:SetHeight(quest.height)
+			b:ClearAllPoints()
+			b:SetPoint("TOP", anchor, relPoint, 0, offsetY)
+			b:Show()
+			this.contentsHeight = this.contentsHeight + quest.height - offsetY
+			anchor, offsetY, relPoint = b, this.fromBlockOffsetY, "BOTTOM"
+			laid = i
+		end
+		for i = laid + 1, #this.blocks do
+			this.blocks[i]:Hide()
+		end
+		this.displayable = hasContents
+		this.complete = not skipped
+		if this.displayable and not this.parentContainer:IsCollapsed() then
+			this:UpdateHeight()
+			this:Show()
+		else
+			this:Hide()
+		end
+		return this:GetContentsHeight()
+	end, true)
+	self:defineMethod(module, "UpdateHeight", function(this) -- OM:223
+		this:SetHeight(this.contentsHeight + this.bottomSpacing)
+	end, true)
+	self:defineMethod(module, "GetContentsHeight", function(this) -- OM:117
+		return this.displayable and this.contentsHeight or 0
+	end)
+	self:defineMethod(module, "MarkDirty", function(this) -- OM:86
+		if this.parentContainer then
+			this.isDirty = true
+			this.parentContainer:MarkDirty()
+		end
+	end, true)
+	self:defineMethod(module, "SetCollapsed", function(this, collapsed) -- OM:479
+		this.isCollapsed = collapsed
+		this.ContentsFrame:SetShown(not collapsed)
+		this:MarkDirty()
+	end, true)
+	self:defineMethod(module, "IsCollapsed", function(this)
+		return this.isCollapsed
+	end)
+	for _, quest in ipairs(spec.quests or {}) do
+		table.insert(module.quests, { title = quest[1], height = quest[2] })
+	end
+	return module
+end
+
+-- Objective tracker: what Blizzard does and what the player sees ------------------------------------
+
+-- Entering the world, on login and after each /reload, after every addon has loaded: once
+-- VARIABLES_LOADED and PLAYER_ENTERING_WORLD have both fired, the tracker's manager adds its modules
+-- and lays the tracker out at once (ObjectiveTrackerManager.lua:190-235). Only the Quests module
+-- (uiOrder 4 of the manager's order) is modelled, tracking the quests given ({ title, height }).
+function World:enterWorld(quests)
+	self:fire("VARIABLES_LOADED")
+	self:fire("PLAYER_ENTERING_WORLD")
+	self:blizzard(function()
+		local module = self:createTrackerModule({ name = "QuestObjectiveTracker", header = "Quests", uiOrder = 4,
+			quests = quests or { { "A Fine Mess", 30 }, { "Into the Woods", 44 } } })
+		self.tracker:AddModule(module)
+		self.tracker:Update()
+	end)
+end
+
+-- Adds a module to the tracker as the manager does (ObjectiveTrackerManager.lua:49-58); the tracker
+-- lays it out on the next frame. Spec: see createTrackerModule.
+function World:addTrackerModule(spec)
+	return self:blizzard(function()
+		local module = self:createTrackerModule(spec)
+		self.tracker:AddModule(module)
+		return module
+	end)
+end
+
+-- Tracks a quest (a block this tall) in a module, which lays out again on the next frame.
+function World:trackQuest(module, title, height)
+	self:blizzard(function()
+		table.insert(module.quests, { title = title, height = height or 30 })
+		module:MarkDirty()
+	end)
+end
+
+-- Clicks a module header's collapse button (OM:783 → OM:479).
+function World:toggleTrackerSection(module)
+	self:blizzard(function()
+		module:SetCollapsed(not module:IsCollapsed())
+	end)
+end
+
+-- Clicks the All Objectives collapse button (OC:259 → OC:195), which lays out at once.
+function World:toggleTracker()
+	self:blizzard(function()
+		self.tracker:SetCollapsed(not self.tracker:IsCollapsed())
+	end)
+end
+
+-- A top padding provider (Torghast's maw buffs, delve traits) needs this much room above the tracker's
+-- header (OC:57, OT:54); the tracker lays out again on the next frame.
+function World:setTrackerTopPadding(padding)
+	self.trackerTopPadding = padding
+	self:blizzard(function()
+		self.tracker:MarkDirty()
+	end)
+end
+
+-- Where a frame inside the tracker sits: its top and bottom in the tracker's units, measured down from
+-- the tracker's top. Follows the frame's TOP and BOTTOM anchors; an offset and a height count at the
+-- frame's scale relative to the tracker, as in the client.
+function World:trackerSpan(frame)
+	local tracker = self.tracker
+	local s = self.ws[frame]
+	if frame == tracker then
+		return 0, s.height
+	end
+	local scale, parent = s.scale, s.parent
+	while parent ~= tracker do
+		scale = scale * self.ws[parent].scale
+		parent = self.ws[parent].parent
+	end
+	local top, bottom
+	for _, p in ipairs(s.points) do
+		local relTop, relBottom = self:trackerSpan(p[2])
+		local ref = (p[3]:find("^TOP") and relTop) or (p[3]:find("^BOTTOM") and relBottom) or (relTop + relBottom) / 2
+		local y = ref - p[5] * scale
+		if not top and p[1]:find("^TOP") then
+			top = y
+		elseif not bottom and p[1]:find("^BOTTOM") then
+			bottom = y
+		end
+	end
+	top = top or bottom - s.height * scale
+	bottom = bottom or top + s.height * scale
+	return top, bottom
+end
+
+-- What the tracker shows, top to bottom: { text, top, bottom } for each visible header and quest, in
+-- the tracker's units (trackerSpan), rounded to hundredths.
+function World:trackerRows()
+	local rows = {}
+	local function round(v)
+		return math.floor(v * 100 + 0.5) / 100
+	end
+	local function add(frame)
+		if frame:IsVisible() then
+			local top, bottom = self:trackerSpan(frame)
+			rows[#rows + 1] = { self.ws[self:findKind(frame, "FontString")].text, round(top), round(bottom) }
+		end
+	end
+	add(self.tracker.Header)
+	for _, module in ipairs(self.tracker.modules) do
+		add(module.Header)
+		for _, b in ipairs(module.blocks) do
+			add(b)
+		end
+	end
+	table.sort(rows, function(a, b)
+		return a[2] < b[2]
+	end)
+	return rows
+end
+
+-- Where the tracker's background ends, down from its top (trackerSpan).
+function World:trackerBottom()
+	local _, bottom = self:trackerSpan(self.tracker.NineSlice)
+	return math.floor(bottom * 100 + 0.5) / 100
 end
 
 -- Player actions ---------------------------------------------------------------------------------
