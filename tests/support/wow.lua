@@ -278,7 +278,7 @@ local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Bl
 
 local COSMETIC = {
 	"SetJustifyH", "SetJustifyV", "SetWordWrap", "SetHighlightTexture", "SetTexture", "SetAutoFocus",
-	"SetCursorPosition", "SetMaxLetters", "SetTexCoord",
+	"SetCursorPosition", "SetTexCoord",
 }
 
 -- Widget calls refused on a protected frame in combat (#secureframe on warcraft.wiki.gg Widget_API);
@@ -919,6 +919,10 @@ function World:buildMethods()
 		SetFontObject = function(o, font)
 			st(o).font = font
 		end,
+		-- The player can't type more characters than this (world:typeInto keeps only the first ones).
+		SetMaxLetters = function(o, n)
+			st(o).maxLetters = n
+		end,
 		SetFocus = function(o)
 			if world.focused and world.focused ~= o then
 				world.focused:ClearFocus()
@@ -1018,6 +1022,20 @@ function World:applyTemplate(obj, template)
 	local world = self
 	if template == nil or template == "InputBoxTemplate" or template == "UIPanelButtonTemplate"
 		or template == "DialogBorderTranslucentTemplate" then
+		return
+	end
+	-- Blizzard_SharedXML/Backdrop.lua: BackdropTemplateMixin on the addon's own frame.
+	if template == "BackdropTemplate" then
+		local s = self.ws[obj]
+		function obj.SetBackdrop(_, info)
+			s.backdrop = info
+		end
+		function obj.SetBackdropColor(_, r, g, b, a)
+			s.backdropColor = { r, g, b, a }
+		end
+		function obj.SetBackdropBorderColor(_, r, g, b, a)
+			s.backdropBorderColor = { r, g, b, a }
+		end
 		return
 	end
 	if template == "UICheckButtonTemplate" then
@@ -1303,13 +1321,35 @@ end
 
 -- Blizzard: the target unit frame (Blizzard_UnitFrame, not load-on-demand, so it exists before addons
 -- load). A secure unit button, so protected; Edit Mode later registers this same frame as a system
--- (addSystemFrame reuses it). Its showing and hiding with the target isn't modelled.
+-- (addSystemFrame reuses it). Its showing and hiding with the target isn't modelled. The frame is
+-- 232x100; its parts (Mainline/TargetFrame.xml:52-220), each a field path from the frame:
+--   TargetFrameContainer.FrameTexture     the art, an atlas centered in the frame (portrait on the right)
+--   TargetFrameContent.TargetFrameContentMain.ReputationColor     the name strip, TOPRIGHT -75, -25
+--     .HealthBarsContainer   126x20, BOTTOMRIGHT at the frame's LEFT +148, +2
+--     .ManaBar               134x10, TOPRIGHT at HealthBarsContainer's BOTTOMRIGHT +8, -1
+-- world.targetParts names them: art, name, healthBars, manaBar.
 function World:createTargetFrame()
 	local frame = self:newWidget("Frame", "TargetFrame", self.UIParent, true)
 	local s = self.ws[frame]
 	s.protected = true
 	s.width, s.height = 232, 100
 	s.points = { { "TOPLEFT", self.UIParent, "TOPLEFT", 250, -4 } }
+	local function part(kind, parent, key, point, rel, relPoint, x, y)
+		local obj = self:newWidget(kind, nil, parent, true)
+		self.ws[obj].points = { { point, rel, relPoint, x, y } }
+		self:bset(parent, key, obj)
+		return obj
+	end
+	local container = part("Frame", frame, "TargetFrameContainer", "TOPLEFT", frame, "TOPLEFT", 0, 0)
+	local content = part("Frame", frame, "TargetFrameContent", "TOPLEFT", frame, "TOPLEFT", 0, 0)
+	local main = part("Frame", content, "TargetFrameContentMain", "TOPLEFT", frame, "TOPLEFT", 0, 0)
+	local healthBars = part("Frame", main, "HealthBarsContainer", "BOTTOMRIGHT", container, "LEFT", 148, 2)
+	self.targetParts = {
+		art = part("Texture", container, "FrameTexture", "CENTER", container, "CENTER", 0, 0),
+		name = part("Texture", main, "ReputationColor", "TOPRIGHT", main, "TOPRIGHT", -75, -25),
+		healthBars = healthBars,
+		manaBar = part("StatusBar", main, "ManaBar", "TOPRIGHT", healthBars, "BOTTOMRIGHT", 8, -1),
+	}
 end
 
 -- A Blizzard-owned plain table: addon code may read it but not write its fields.
@@ -2836,7 +2876,8 @@ function World:typeInto(box, text)
 	assert(box:IsVisible(), "can't type into a hidden box")
 	assert(s.enabled, "can't type into a disabled box")
 	box:SetFocus()
-	box:SetText(text)
+	local max = s.maxLetters
+	box:SetText(max and max > 0 and text:sub(1, max) or text)
 	self:runScript(box, "OnEnterPressed")
 end
 
