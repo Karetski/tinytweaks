@@ -89,6 +89,14 @@ function ns:AddPageSection(build)
 	table.insert(self.pageSections, build)
 end
 
+-- A check button with its label in the highlight font, as on the settings page and the panels.
+function ns:CreateCheckbox(parent, label)
+	local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	box.Text:SetFontObject("GameFontHighlight")
+	box.Text:SetText(label)
+	return box
+end
+
 function ns:Print(...)
 	print("|cff66ccffTinyTweaks|r:", ...)
 end

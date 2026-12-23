@@ -166,13 +166,6 @@ end
 
 -- Page ------------------------------------------------------------------------------------------
 
-local function CreateCheckbox(parent, label)
-	local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-	box.Text:SetFontObject("GameFontHighlight")
-	box.Text:SetText(label)
-	return box
-end
-
 -- What the debug section needs; without any of it the section isn't built.
 local function HasAddOnAPI()
 	return type(C_AddOns.DoesAddOnExist) == "function" and type(C_AddOns.GetAddOnEnableState) == "function"
@@ -195,7 +188,7 @@ local function CreateDebugSection(anchor)
 	header:SetPoint("TOPLEFT", 4, 0)
 	header:SetText("Debug")
 
-	local record = CreateCheckbox(section, "Record debug sessions")
+	local record = ns:CreateCheckbox(section, "Record debug sessions")
 	record:SetPoint("TOPLEFT", header, "BOTTOMLEFT", -4, -6)
 	record:SetScript("OnClick", function(self)
 		if self:GetChecked() then
@@ -242,7 +235,7 @@ local function CreatePage()
 
 	local last = version
 	if button then
-		local show = CreateCheckbox(page, "Show minimap button")
+		local show = ns:CreateCheckbox(page, "Show minimap button")
 		show:SetPoint("TOPLEFT", version, "BOTTOMLEFT", -4, -16)
 		show:SetScript("OnClick", function(self)
 			SetMinimapValue("hide", not self:GetChecked() or nil)
