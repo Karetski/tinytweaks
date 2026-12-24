@@ -77,6 +77,11 @@ Makes the headers of the objective tracker smaller: "All Objectives" and each se
 
 Turn it on with **Compact quest tracker** on the TinyTweaks settings page. It's off by default.
 
+### Waypoint marker
+Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
+
+Turn it on with **Show waypoint marker** on the TinyTweaks settings page. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default; drag it to 0 to never hide it) and comes back when you move away.
+
 ### Settings and minimap button
 TinyTweaks has a page in the game's settings under **Options → AddOns → TinyTweaks**. A minimap button opens it: click it to open the page, drag it to move it around the minimap's edge. To hide the button, uncheck **Show minimap button** on the page.
 
@@ -86,6 +91,7 @@ TinyTweaks has a page in the game's settings under **Options → AddOns → Tiny
 - The game doesn't let addons open its settings during combat, so the minimap button only opens the page out of combat.
 - With a tracker height set in Edit Mode, the compact quest tracker can leave out a quest a few pixels before the tracker is full, because the game still counts its own header sizes when it decides what fits.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
+- The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.
 - The game can hide threat details from addons, for example on bosses. The threat meter can't sort the group then, so it shows only your own row, with a blue bar instead of the threat color.
 
 ## Installation

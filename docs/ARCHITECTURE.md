@@ -208,6 +208,7 @@ EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers
+WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
 Options.lua             the TinyTweaks settings page (Options → AddOns) and the minimap button
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -276,6 +277,9 @@ TinyTweaksDB = {
 	questTracker = { -- QuestTracker; account-wide, absent while off
 		compact = true,
 	},
+	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (off, hide within 150 yards)
+		show = true?, hideWithin = 0..500?, -- yards; 0 never hides
+	},
 }
 ```
 
@@ -291,6 +295,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  RaidGroupGrid.lua
           ←  ThreatMeter.lua
           ←  QuestTracker.lua
+          ←  WaypointMarker.lua
           ←  Options.lua
 ```
 
@@ -401,6 +406,24 @@ made; change an entry only by superseding it.
   hooked for every pass (its dirty updates run through a closure over the method taken at load,
   so a hook on the frame's field misses them), and running or re-implementing its layout from
   addon code would taint it. The widget methods are where every pass ends up.
+
+- **D13. The waypoint marker repeats Blizzard's per-frame `SetAlpha` on `SuperTrackedFrame`.**
+  Measured in the Forever client (1.60.1): the `showInGameNavigation` CVar doesn't exist, and
+  `C_Navigation.GetTargetState()` is always `Invalid` while a map pin or quest is super-tracked
+  with a valid screen position, so Blizzard's marker draws at alpha 0 from its own per-state
+  alpha table. Setting that table's entry (`SetTargetAlphaForState`) showed the marker but
+  writes Blizzard state, so it is out (P2). Instead a post-hook on the frame's `UpdateAlpha`
+  sets alpha 1 while the state is `Invalid`, the position is valid, Blizzard's brief hide after
+  a tracking change is over and the target is farther than the player's hide range
+  (`C_Navigation.GetDistance()`; the client reports `Invalid` even a fraction of a yard away, so
+  distance is the only signal); every other state keeps Blizzard's alpha. This is a T3 path,
+  accepted because any marker that follows a point in the world updates every frame, and
+  Blizzard's `OnUpdate` runs anyway: the hook is added only once the setting is on, returns
+  after two table reads while off, and allocates nothing while on (pinned in
+  `tests/invariants/budget_spec.lua`). It isn't throttled (P1): Blizzard lerps the alpha toward
+  0 every frame, so a skipped frame would make the marker flicker. An own marker frame was the
+  alternative: free of Blizzard's frame, but a second per-frame update on top of Blizzard's, and
+  only a lookalike. *Why:* the native marker for one repeated widget call.
 
 ## Sources
 
