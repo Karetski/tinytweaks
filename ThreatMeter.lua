@@ -8,10 +8,14 @@
 	    first, the top N of them (Rows on the settings page, 1-10), as bars Width pixels wide. The
 	    player's own row is added below the top N when they aren't in it, and has a gold border.
 	  * Pets (Include pets, on by default): the player's pet and each member's pet (pet, partypetN,
-	    raidpetN) compete for the rows like players, named in their owner's class color; a pet's row
-	    is indented by PET_INDENT, like a sub-item, with its right edge aligned.
-	    Guardians and totems have no unit token, so they can't be listed.
-	  * Each row shows the name in its class color and the scaled percentage from
+	    raidpetN) compete for the rows like players. A pet's row is its owner's (full width, the
+	    name in the owner's class color, the gold border for the player's own pet) with a shorter
+	    bar (PET_HEIGHT), smaller text (PET_TEXT_SCALE) and an icon of its kind before the name:
+	    its creature family's icon (UnitCreatureFamily, C_CreatureInfo.GetCreatureFamilyInfo), or
+	    its portrait when the family has none or is secret. Guardians and totems have no unit
+	    token, so they can't be listed.
+	  * Each row shows the class icon (the classicon-<class> atlas, else the class's cell of the
+	    character creation texture; none while the class is unknown or secret), the name in its class color and the scaled percentage from
 	    UnitDetailedThreatSituation(unit, "target"): 100% means the target attacks that player. It is
 	    truncated, so a row reads 100% only once it is. The bar takes the threat status's color
 	    (GetThreatStatusColor). Rows are sorted by raw threat, which compares across players; the
@@ -49,11 +53,14 @@
 	Performance: threat list and roster updates come in bursts, in a raid nearly every frame, so they
 	are throttled to one update per THROTTLE (0.2 s), which keeps the meter out of per-frame work. An update queries each group member once (up to 40) and sorts the ones
 	on the list, reusing its tables; it allocates only when the group is larger than any before it.
-	Once a value is secret it stops querying, since only the player's row will show.
+	Once a value is secret it stops querying, since only the player's row will show. A family's
+	icon is looked up once per session (the lookup returns a new table), and a row's icon,
+	height, anchors and text scale are set only when they change.
 
-	Taint notes: Blizzard's UI is only read (unit, group and threat queries, RAID_CLASS_COLORS, the
-	Target frame's parts). The meter is an addon frame parented to UIParent and anchored to a part of
-	the Target frame (read, never written); it isn't protected, so it shows, hides and moves in
+	Taint notes: Blizzard's UI is only read (unit, group, threat and creature family queries,
+	RAID_CLASS_COLORS, the Target frame's parts); SetPortraitTexture draws only on the meter's own
+	texture, and a secret family ID is never passed on. The meter is an addon frame parented to
+	UIParent and anchored to a part of the Target frame (read, never written); it isn't protected, so it shows, hides and moves in
 	combat. It never touches Blizzard's own threat display (the Target frame's NumericalThreat, whose
 	OnShow re-lays out the target's auras) and never runs UnitFrame_UpdateThreatIndicator. The events
 	are the meter's own, registered only while it is on.
@@ -66,8 +73,15 @@ table.insert(ns.modules, M)
 
 local LABEL = "Show threat meter"
 local ROW_HEIGHT = 12 -- the bar inside a row's border; tall enough for the small font
+local PET_HEIGHT = 8 -- a pet's bar; each row's icon is as tall as its bar
+local PET_TEXT_SCALE = 0.8 -- a pet's text: the small font at 8 points instead of 10
 local BORDER = 3 -- the border's width outside the bar
-local ROW_STEP = ROW_HEIGHT + 2 * BORDER - 2 -- rows overlap by 2, so neighboring borders merge
+local OVERLAP = 2 -- rows overlap by 2, so neighboring borders merge
+local ICON_CROP = 0.08 -- the edge of an icon file, cut off like Blizzard's action buttons do
+-- A class's icon is its classicon-<class> atlas (GetClassAtlas), or on a client without it the
+-- class's cell of this texture (CLASS_ICON_TCOORDS; Blizzard's raid panel uses it), its drawn-in
+-- frame cut off.
+local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local VALUE_WIDTH = 32 -- "100%" at the right end of the bar
 -- The typed settings: stored under `key`, whole numbers from min to max, absent at the default.
 local PADDING = { key = "padding", min = -100, max = 100, default = 2, label = "Padding",
@@ -84,7 +98,6 @@ local EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN
 	"UNIT_PET" }
 local BURSTY = { UNIT_THREAT_LIST_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true, GROUP_ROSTER_UPDATE = true,
 	UNIT_PET = true }
-local PET_INDENT = 12 -- a pet's row starts this far right of a player's; right edges align
 local THROTTLE = 0.2 -- seconds between updates from bursty events
 
 local BACKDROP = {
@@ -94,13 +107,16 @@ local BACKDROP = {
 	insets = { left = 2, right = 2, top = 2, bottom = 2 },
 }
 
--- The preview's list: a tank, the player close to pulling, and the rest of a group well below.
+-- The preview's list: a tank, the player close to pulling, their pet, and the rest of a group well
+-- below.
 local SAMPLE = {
 	{ name = "Tank", classFile = "WARRIOR", scaled = 100, status = 3 },
 	{ unit = "player", isPlayer = true, scaled = 85, status = 1 },
+	{ name = "Pet", owner = "player", icon = "Interface\\Icons\\Ability_Hunter_Pet_Wolf", scaled = 70, status = 0 },
 }
-for i = 3, MAX_ROWS + 1 do
-	SAMPLE[i] = { name = "Group member", scaled = 60 - (i - 3) * 6, status = 0 }
+local SAMPLE_CLASSES = { "ROGUE", "MAGE", "PRIEST", "HUNTER", "DRUID", "PALADIN", "SHAMAN", "WARLOCK" }
+for i = 4, MAX_ROWS + 1 do
+	SAMPLE[i] = { name = "Group member", classFile = SAMPLE_CLASSES[i - 3], scaled = 60 - (i - 4) * 6, status = 0 }
 end
 
 -- The player's row when the list can't be sorted.
@@ -137,6 +153,9 @@ end
 local meter
 local rows = {} -- MAX_ROWS + 1 row frames, built once
 local shownRows = 0
+local meterHeight -- the height last set on the meter
+local familyIcons = {} -- creature family ID → its icon file, or false when it has none
+local classIcons = {} -- classFile → its atlas, its cell of CLASS_ICONS { l, r, t, b }, or false
 local pending = false -- a throttled update is scheduled
 local section -- the settings page section, once the page is built
 
@@ -270,6 +289,44 @@ local function ReadThreatList()
 	table.sort(order, ByThreat)
 end
 
+-- The icon of a pet's creature family (nil when it has none) and the family's ID (nil when it can't
+-- be read).
+local function FamilyIcon(unit)
+	if type(UnitCreatureFamily) ~= "function" or not C_CreatureInfo
+		or type(C_CreatureInfo.GetCreatureFamilyInfo) ~= "function" then
+		return nil
+	end
+	local _, id = UnitCreatureFamily(unit)
+	if IsSecret(id) or id == nil then
+		return nil
+	end
+	local icon = familyIcons[id]
+	if icon == nil then
+		local info = C_CreatureInfo.GetCreatureFamilyInfo(id)
+		icon = info and info.iconFile or false
+		familyIcons[id] = icon
+	end
+	return icon or nil, id
+end
+
+-- A class's icon: its atlas's name, its cell of CLASS_ICONS ({ left, right, top, bottom }), or nil.
+-- Looked up once per class.
+local function ClassIcon(classFile)
+	local icon = classIcons[classFile]
+	if icon == nil then
+		local atlas = "classicon-" .. classFile:lower()
+		local cell = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classFile]
+		if C_Texture and type(C_Texture.GetAtlasInfo) == "function" and C_Texture.GetAtlasInfo(atlas) then
+			icon = atlas
+		elseif cell then
+			local inset = (cell[2] - cell[1]) * ICON_CROP
+			icon = { cell[1] + inset, cell[2] - inset, cell[3] + inset, cell[4] - inset }
+		end
+		classIcons[classFile] = icon or false
+	end
+	return icon or nil
+end
+
 -- Compute ---------------------------------------------------------------------------------------
 
 local function BarColor(status)
@@ -293,22 +350,78 @@ local function IsPreviewing()
 	return section ~= nil and section:IsVisible() and UnitExists("target")
 end
 
--- Places a row in its slot at full width, or indented as a pet's with its right edge aligned.
-local function PlaceRow(row, indented)
-	local x = indented and PET_INDENT or 0
-	row:SetPoint("TOPLEFT", x, -(row.index - 1) * ROW_STEP)
-	row:SetWidth(GetNumber(WIDTH) + 2 * BORDER - x)
+local function RowHeight(isPet)
+	return (isPet and PET_HEIGHT or ROW_HEIGHT) + 2 * BORDER
 end
 
--- Fills row i from an entry: a unit's (name and class looked up) or a sample's (given).
+-- A pet's row is shorter, with smaller text and a smaller icon.
+local function SetPetStyle(row, isPet)
+	row.isPet = isPet
+	row:SetHeight(RowHeight(isPet))
+	local size = isPet and PET_HEIGHT or ROW_HEIGHT
+	row.Icon:SetSize(size, size)
+	if type(row.Name.SetTextScale) == "function" then
+		local scale = isPet and PET_TEXT_SCALE or 1
+		row.Name:SetTextScale(scale)
+		row.Value:SetTextScale(scale)
+	end
+end
+
+-- The icon before the name: a player's class, or a pet's kind (the sample's icon, its family's, or
+-- else its portrait); none when a player's class is unknown. The name starts after it. Set only
+-- when it changes: a portrait is redrawn when the unit or its family does, so a resummoned pet of
+-- another kind shows.
+local function ShowIcon(row, entry, classFile)
+	local file, family, classIcon, portrait
+	if row.isPet then
+		file = entry.icon
+		if not file then
+			file, family = FamilyIcon(entry.unit)
+		end
+		portrait = not file and type(SetPortraitTexture) == "function" and entry.unit
+	else
+		classIcon = classFile and ClassIcon(classFile)
+	end
+	local key = classIcon or file or portrait or nil
+	if key and (row.iconKey ~= key or row.iconFamily ~= family) then
+		row.iconKey, row.iconFamily = key, family
+		if type(classIcon) == "string" then
+			row.Icon:SetAtlas(classIcon)
+		elseif classIcon then
+			row.Icon:SetTexture(CLASS_ICONS)
+			row.Icon:SetTexCoord(classIcon[1], classIcon[2], classIcon[3], classIcon[4])
+		elseif file then
+			row.Icon:SetTexture(file)
+			row.Icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+		else
+			SetPortraitTexture(row.Icon, portrait)
+			row.Icon:SetTexCoord(0, 1, 0, 1)
+		end
+	end
+	local nameX = key and (row.isPet and PET_HEIGHT or ROW_HEIGHT) + 2 or 3
+	if row.nameX ~= nameX then
+		row.nameX = nameX
+		row.Name:SetPoint("LEFT", nameX, 0)
+	end
+	row.Icon:SetShown(key ~= nil)
+end
+
+-- Fills row i from an entry: a unit's (name and class looked up) or a sample's (given). A pet's
+-- class is its owner's.
 local function ShowRow(i, entry, scaled, status)
 	local row = rows[i]
 	local name, classFile = entry.name, entry.classFile
 	if entry.unit then
 		name = UnitName(entry.unit)
-		classFile = select(2, UnitClass(entry.owner or entry.unit))
 	end
-	local color = not IsSecret(classFile) and classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+	local classUnit = entry.owner or entry.unit
+	if classUnit then
+		classFile = select(2, UnitClass(classUnit))
+	end
+	if IsSecret(classFile) then
+		classFile = nil
+	end
+	local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
 	row.Name:SetText(name)
 	if color then
 		row.Name:SetTextColor(color.r, color.g, color.b)
@@ -318,13 +431,13 @@ local function ShowRow(i, entry, scaled, status)
 	row.Bar:SetValue(scaled)
 	row.Value:SetFormattedText("%d%%", scaled)
 	row.Bar:SetStatusBarColor(BarColor(status))
-	local indented = entry.owner ~= nil
-	if row.indented ~= indented then
-		row.indented = indented
-		PlaceRow(row, indented)
+	local isPet = entry.owner ~= nil
+	if row.isPet ~= isPet then
+		SetPetStyle(row, isPet)
 	end
+	ShowIcon(row, entry, classFile)
 	-- BackdropTemplateMixin colors each border piece in Lua, so only on a change.
-	local border = entry.isPlayer and PLAYER_BORDER or OTHER_BORDER
+	local border = (entry.isPlayer or entry.owner == "player") and PLAYER_BORDER or OTHER_BORDER
 	if row.border ~= border then
 		row.border = border
 		row:SetBackdropBorderColor(border[1], border[2], border[3], 1)
@@ -355,14 +468,24 @@ local function ShowList(list, count)
 	return limit
 end
 
--- Rows from 1 to count stay; the rest hide, and the meter fits them.
+-- Rows from 1 to count stay, stacked from the meter's top; the rest hide, and the meter fits them.
 local function FitRows(count)
 	for i = count + 1, shownRows do
 		rows[i]:Hide()
 	end
-	if count ~= shownRows then
-		shownRows = count
-		meter:SetHeight(ROW_STEP * count + 2)
+	shownRows = count
+	local y = 0
+	for i = 1, count do
+		local row = rows[i]
+		if row.y ~= y then
+			row.y = y
+			row:SetPoint("TOPLEFT", 0, -y)
+		end
+		y = y + RowHeight(row.isPet) - OVERLAP
+	end
+	if meterHeight ~= y + OVERLAP then
+		meterHeight = y + OVERLAP
+		meter:SetHeight(meterHeight)
 	end
 end
 
@@ -441,12 +564,13 @@ local function SetWatching(on)
 	Update()
 end
 
--- [Name            87%]: a status bar in a thin tooltip border, the name in its class color at the
--- left and the percentage at the right. Rows stack from the meter's top.
-local function CreateRow(i)
+-- [# Name          87%]: a status bar in a thin tooltip border, an icon (class or pet kind) and the
+-- name in its class color at the left, the percentage at the right. Rows stack from the meter's
+-- top.
+local function CreateRow()
 	local row = CreateFrame("Frame", nil, meter, "BackdropTemplate")
-	row:SetHeight(ROW_HEIGHT + 2 * BORDER)
-	row.index = i
+	row:SetHeight(RowHeight(false))
+	row.isPet = false
 	row:SetBackdrop(BACKDROP)
 	row:SetBackdropColor(0, 0, 0, 0.6)
 	row:Hide()
@@ -472,24 +596,30 @@ local function CreateRow(i)
 	value:SetJustifyH("RIGHT")
 	value:SetTextColor(1, 1, 1)
 	row.Value = value
+
+	local icon = bar:CreateTexture(nil, "OVERLAY")
+	icon:SetSize(ROW_HEIGHT, ROW_HEIGHT)
+	icon:SetPoint("LEFT", 0, 0) -- flush with the bar's left edge
+	icon:Hide()
+	row.Icon = icon
 	return row
 end
 
 -- The meter and its rows take the Width setting, plus the border.
 local function ApplyWidth()
-	meter:SetWidth(GetNumber(WIDTH) + 2 * BORDER)
+	local width = GetNumber(WIDTH) + 2 * BORDER
+	meter:SetWidth(width)
 	for _, row in ipairs(rows) do
-		PlaceRow(row, row.indented)
+		row:SetWidth(width)
 	end
 end
 
 local function CreateMeter()
 	meter = CreateFrame("Frame", nil, UIParent)
-	meter:SetHeight(ROW_STEP + 2)
 	meter:Hide()
 	Place()
 	for i = 1, MAX_ROWS + 1 do
-		rows[i] = CreateRow(i)
+		rows[i] = CreateRow()
 	end
 	ApplyWidth()
 	meter:SetScript("OnEvent", OnEvent)
@@ -630,7 +760,7 @@ local function BuildSection(page)
 		Update()
 	end)
 	pets:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, "Include pets", "Lists pets with the players, named in their owner's class color, their rows indented.")
+		ns:ShowTooltip(self, "Include pets", "Lists pets with the players, in shorter rows like their owner's, with an icon of their kind.")
 	end)
 	pets:SetScript("OnLeave", GameTooltip_Hide)
 	section.Pets = pets

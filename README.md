@@ -51,9 +51,9 @@ Select the raid frames in Edit Mode to open the **Group Layout** panel. It only 
 ### Threat meter
 A short list next to the Target frame shows who in your party or raid has the most threat on your target while you're in combat, and your own threat.
 
-- Each row shows a player's name in their class color and their share of the threat needed to pull aggro: at 100% the target attacks them. The most threat is at the top.
+- Each row shows a player's class icon, their name in their class color and their share of the threat needed to pull aggro: at 100% the target attacks them. The most threat is at the top.
 - Your own row has a gold border. When you're not among the top rows, it's added below them.
-- Pets, yours and your group's, are listed too, named in their owner's class color. A pet's row is indented. Temporary summons such as guardians and totems can't be listed.
+- Pets, yours and your group's, are listed too. A pet's row looks like its owner's, in the owner's class color and with your gold border for your own pet, but is shorter, with smaller text and an icon of its kind (a wolf, an imp…). Temporary summons such as guardians and totems can't be listed.
 - A bar's color is the game's threat color for that player:
   - gray: the target attacks someone else
   - yellow: they're about to pull it

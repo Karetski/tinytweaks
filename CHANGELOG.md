@@ -13,7 +13,8 @@ player can notice; development tooling and refactors don't belong here.
   the other sections), with the quests moved up into the room they leave. Turn it on with
   **Compact quest tracker** on the settings page.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
-  on your target while you're in combat, pets included, and your own threat. Turn it on with **Show threat
+  on your target while you're in combat, and your own threat, each player with their class icon.
+  Pets are listed too, in shorter rows like their owner's with an icon of their kind. Turn it on with **Show threat
   meter** on the settings page, and pick how many rows it shows, how wide they are, the side of the
   Target frame it sits on and how far from it.
 - TinyTweaks has a settings page under Options → AddOns, and a minimap button that opens it.

@@ -54,6 +54,25 @@ local function rows(world)
 	return out
 end
 
+-- The shown row at index (its frame and its status bar).
+local function rowFrame(world, index)
+	local n = 0
+	for _, obj in ipairs(world:descendants(meter(world))) do
+		if obj:GetObjectType() == "StatusBar" and obj:IsVisible() then
+			n = n + 1
+			if n == index then
+				return obj:GetParent(), obj
+			end
+		end
+	end
+end
+
+-- A row's icon, after its name and percentage on the bar.
+local function rowIcon(world, index)
+	local _, rowBar = rowFrame(world, index)
+	return world:state(rowBar).children[3]
+end
+
 -- The first row's percentage.
 local function meterText(world)
 	local first = rows(world)[1]
@@ -215,13 +234,20 @@ test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_sh
 	local page = world:openSettings("TinyTweaks")
 	-- When
 	world:click(world:findCheckbox(page, "Show threat meter"))
-	-- Then: a sample list of the default 5 rows where the meter goes, gone with the page
+	-- Then: a sample list of the default 5 rows where the meter goes, the player's pet among them,
+	-- gone with the page
 	A.truthy(shown(world))
 	A.eq(rows(world), {
-		{ "Tank", "100%" }, { "Tester", "85%" },
-		{ "Group member", "60%" }, { "Group member", "54%" }, { "Group member", "48%" },
+		{ "Tank", "100%" }, { "Tester", "85%" }, { "Pet", "70%" },
+		{ "Group member", "60%" }, { "Group member", "54%" },
 	})
 	A.eq({ bar(world):GetStatusBarColor() }, { 1, 0, 0, 1 })
+	A.eq(rowFrame(world, 3):GetHeight(), 14)
+	A.truthy(rowIcon(world, 3):GetTexture())
+	for i = 1, 5 do
+		A.truthy(rowIcon(world, i):IsShown(), "row " .. i .. " has an icon")
+	end
+	A.eq(world:state(rowFrame(world, 3)).backdropBorderColor, { 1, 0.82, 0, 1 })
 	world:closeSettings()
 	A.falsy(shown(world))
 end)
@@ -381,18 +407,6 @@ local function party()
 		{ name = "Halo", class = "PRIEST", threat = { false, 0, 20, 30, 3000 } },
 		{ name = "Frosty", class = "MAGE" },
 	}
-end
-
-local function rowFrame(world, index)
-	local n = 0
-	for _, obj in ipairs(world:descendants(meter(world))) do
-		if obj:GetObjectType() == "StatusBar" and obj:IsVisible() then
-			n = n + 1
-			if n == index then
-				return obj:GetParent(), obj
-			end
-		end
-	end
 end
 
 local function setRows(world, limit)
@@ -558,54 +572,211 @@ test("given_a_burst_of_roster_changes_in_combat_when_the_frame_ends_then_the_lis
 	A.eq(world.threatQueries - queries, 10)
 end)
 
-test("given_pets_on_the_threat_list_when_fighting_then_they_are_listed_in_indented_rows_in_their_owners_class_color", function()
-	-- Given: the player's imp and the warrior's pet
-	local world = setup()
-	turnOn(world)
-	local members = party()
-	members[1].pet = { name = "Fang", threat = { false, 0, 50, 60, 6000 } }
-	world:setGroup(members)
-	world:setPet({ name = "Imp", threat = { false, 0, 30, 40, 4000 } })
-	-- When
-	fighting(world, { false, 1, 81, 90, 9000 })
-	-- Then: sorted with the players; a pet's row keeps its colors and is indented, right edges aligned
-	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Fang", "50%" }, { "Imp", "30%" } })
-	local fang, fangBar = rowFrame(world, 4)
-	local warrior = world.G.RAID_CLASS_COLORS.WARRIOR
-	A.eq({ world:state(fangBar).children[1]:GetTextColor() }, { warrior.r, warrior.g, warrior.b })
-	A.eq({ fangBar:GetStatusBarColor() }, { 0.69, 0.69, 0.69, 1 })
-	local shadow = rowFrame(world, 3)
-	A.eq({ select(4, fang:GetPoint(1)) }, { 12, -3 * 16 })
-	A.eq(fang:GetWidth(), 122 - 12)
-	A.eq({ select(4, shadow:GetPoint(1)) }, { 0, -2 * 16 })
-	A.eq(shadow:GetWidth(), 122)
-end)
+local WOLF, IMP = { "Wolf", 1 }, { "Imp", 23 } -- the emulator's Wolf has an icon, its Imp none
+local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 
-test("given_a_pets_row_when_a_player_takes_its_place_then_the_row_is_full_width_again", function()
-	-- Given: the imp is ahead of the player
-	local world = setup()
-	turnOn(world)
-	world:setPet({ name = "Imp", threat = { true, 3, 100, 100, 9000 } })
-	fighting(world, { false, 1, 60, 70, 7000 })
-	A.eq(rowFrame(world, 1):GetWidth(), 110)
-	-- When: the player overtakes it
-	threat(world, { true, 3, 100, 100, 9900 })
-	-- Then
-	A.eq(rows(world)[1][1], "Tester")
-	A.eq({ select(4, rowFrame(world, 1):GetPoint(1)) }, { 0, 0 })
-	A.eq(rowFrame(world, 1):GetWidth(), 122)
-end)
+-- Where a row's name starts on its bar.
+local function nameX(world, index)
+	local _, rowBar = rowFrame(world, index)
+	for i = 1, 2 do
+		local point, _, _, x = world:state(rowBar).children[1]:GetPoint(i)
+		if point == "LEFT" then
+			return x
+		end
+	end
+end
 
-test("given_an_indented_pet_row_when_the_width_changes_then_it_stays_indented_and_aligned", function()
+test("given_a_party_fighting_when_listed_then_each_players_row_has_their_class_icon_before_the_name", function()
 	-- Given
 	local world = setup()
 	turnOn(world)
-	world:setPet({ name = "Imp", threat = { true, 3, 100, 100, 9000 } })
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: the warrior's and the player's (a mage's) class icons, as tall as the bar
+	A.eq(rows(world)[1][1], "Tankard")
+	A.truthy(rowIcon(world, 1):IsShown())
+	A.eq(rowIcon(world, 1):GetAtlas(), "classicon-warrior")
+	A.eq({ rowIcon(world, 1):GetSize() }, { 12, 12 })
+	A.eq(rowIcon(world, 2):GetAtlas(), "classicon-mage")
+	A.eq({ select(4, rowIcon(world, 1):GetPoint(1)) }, { 0, 0 }, "flush with the bar's left edge")
+	A.eq(nameX(world, 1), 14)
+end)
+
+test("given_a_client_without_the_class_icon_atlas_when_listed_then_the_class_icon_comes_from_the_class_texture_with_its_edge_cut_off", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world.atlases = {}
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: the warrior's cell, 8% of it cut off on each side like a spell icon's edge
+	local cell = world.G.CLASS_ICON_TCOORDS.WARRIOR
+	local inset = (cell[2] - cell[1]) * 0.08
+	A.eq(rowIcon(world, 1):GetTexture(), CLASS_ICONS)
+	A.eq(world:state(rowIcon(world, 1)).texCoord, { cell[1] + inset, cell[2] - inset, cell[3] + inset, cell[4] - inset })
+end)
+
+test("given_a_player_whose_class_is_unknown_when_listed_then_their_row_has_no_icon_and_the_name_starts_at_the_edge", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup({ { name = "Stranger", threat = { true, 3, 100, 100, 10000 } } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world)[1][1], "Stranger")
+	A.falsy(rowIcon(world, 1):IsShown())
+	A.eq(nameX(world, 1), 3)
+end)
+
+test("given_pets_on_the_threat_list_when_fighting_then_their_rows_are_like_their_owners_but_shorter_with_smaller_text", function()
+	-- Given: the warrior's wolf and the player's imp
+	local world = setup()
+	turnOn(world)
+	local members = party()
+	members[1].pet = { name = "Fang", family = WOLF, threat = { false, 0, 50, 60, 6000 } }
+	world:setGroup(members)
+	world:setPet({ name = "Imp", family = IMP, threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: sorted with the players, full width, named in the owner's class color, 8 tall instead of 12
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Fang", "50%" }, { "Imp", "30%" } })
+	local shadow, shadowBar = rowFrame(world, 3)
+	local fang, fangBar = rowFrame(world, 4)
+	local imp = rowFrame(world, 5)
+	local warrior = world.G.RAID_CLASS_COLORS.WARRIOR
+	A.eq({ world:state(fangBar).children[1]:GetTextColor() }, { warrior.r, warrior.g, warrior.b })
+	A.eq({ fangBar:GetStatusBarColor() }, { 0.69, 0.69, 0.69, 1 })
+	A.eq({ shadow:GetWidth(), shadow:GetHeight() }, { 122, 18 })
+	A.eq({ fang:GetWidth(), fang:GetHeight() }, { 122, 14 })
+	A.eq({ select(4, shadow:GetPoint(1)) }, { 0, -2 * 16 })
+	A.eq({ select(4, fang:GetPoint(1)) }, { 0, -3 * 16 })
+	A.eq({ select(4, imp:GetPoint(1)) }, { 0, -(3 * 16 + 12) })
+	A.eq(meter(world):GetHeight(), 3 * 16 + 2 * 12 + 2)
+	local texts = world:state(fangBar).children
+	A.eq({ texts[1]:GetTextScale(), texts[2]:GetTextScale() }, { 0.8, 0.8 })
+	A.eq(world:state(shadowBar).children[1]:GetTextScale(), 1)
+end)
+
+test("given_pets_on_the_threat_list_when_fighting_then_each_pet_row_has_its_familys_icon", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	local members = party()
+	members[1].pet = { name = "Fang", family = WOLF, threat = { false, 0, 50, 60, 6000 } }
+	world:setGroup(members)
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world)[4][1], "Fang")
+	A.truthy(rowIcon(world, 4):IsShown())
+	A.eq(rowIcon(world, 4):GetTexture(), 132203)
+	A.eq({ rowIcon(world, 4):GetSize() }, { 8, 8 })
+	A.eq({ select(4, rowIcon(world, 4):GetPoint(1)) }, { 0, 0 })
+	A.eq(nameX(world, 4), 10)
+end)
+
+test("given_a_pet_whose_family_has_no_icon_when_listed_then_its_row_shows_its_portrait", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", family = IMP, threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.truthy(rowIcon(world, 2):IsShown())
+	A.eq(world:state(rowIcon(world, 2)).portrait, "pet")
+end)
+
+test("given_a_pets_portrait_when_a_pet_of_another_family_without_an_icon_is_summoned_then_its_portrait_shows", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", family = IMP, threat = { false, 0, 30, 40, 4000 } })
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- When: the same unit token, now a felhunter
+	world:setPet({ name = "Felhunter", family = { "Felhunter", 15 }, threat = { false, 0, 30, 40, 4000 } })
+	world:nextFrame()
+	-- Then
+	A.eq(world:state(rowIcon(world, 2)).portraitOf, "Felhunter")
+end)
+
+test("given_a_pet_whose_family_is_secret_when_listed_then_its_row_shows_its_portrait_without_errors", function()
+	-- Given: the client hides the pet's identity from addon code
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Fang", family = WOLF, secretFamily = true, threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(world:state(rowIcon(world, 2)).portrait, "pet")
+	A.eq(world.familyInfoQueries, nil)
+end)
+
+test("given_pets_listed_when_threat_updates_again_then_each_family_is_looked_up_once", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Fang", family = WOLF, threat = { false, 0, 30, 40, 4000 } })
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- When
+	for _ = 1, 3 do
+		world:fire("UNIT_THREAT_LIST_UPDATE", "target")
+		world:nextFrame()
+	end
+	-- Then
+	A.eq(world.familyInfoQueries, 1)
+	A.eq(rowIcon(world, 2):GetTexture(), 132203)
+end)
+
+test("given_pets_on_the_threat_list_when_fighting_then_the_players_pet_has_the_players_gold_border_and_others_gray", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	local members = party()
+	members[1].pet = { name = "Fang", family = WOLF, threat = { false, 0, 50, 60, 6000 } }
+	world:setGroup(members)
+	world:setPet({ name = "Imp", family = IMP, threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(world:state(rowFrame(world, 5)).backdropBorderColor, { 1, 0.82, 0, 1 })
+	A.eq(world:state(rowFrame(world, 4)).backdropBorderColor, { 0.6, 0.6, 0.6, 1 })
+end)
+
+test("given_a_pets_row_when_a_player_takes_its_place_then_the_row_is_a_players_again", function()
+	-- Given: the imp is ahead of the player
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", family = IMP, threat = { true, 3, 100, 100, 9000 } })
+	fighting(world, { false, 1, 60, 70, 7000 })
+	A.eq(rowFrame(world, 1):GetHeight(), 14)
+	-- When: the player overtakes it
+	threat(world, { true, 3, 100, 100, 9900 })
+	-- Then: full height, full-size text, the player's class icon; the imp's row below follows
+	local you, youBar = rowFrame(world, 1)
+	A.eq(rows(world)[1][1], "Tester")
+	A.eq(you:GetHeight(), 18)
+	A.eq(world:state(youBar).children[1]:GetTextScale(), 1)
+	A.eq(rowIcon(world, 1):GetAtlas(), "classicon-mage")
+	A.eq({ rowIcon(world, 1):GetSize() }, { 12, 12 })
+	A.eq({ rowIcon(world, 2):GetSize() }, { 8, 8 })
+	A.eq({ select(4, rowFrame(world, 2):GetPoint(1)) }, { 0, -16 })
+	A.eq(meter(world):GetHeight(), 16 + 12 + 2)
+end)
+
+test("given_a_pets_row_when_the_width_changes_then_it_takes_the_same_width_as_the_players", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", family = IMP, threat = { true, 3, 100, 100, 9000 } })
 	fighting(world, { false, 1, 60, 70, 7000 })
 	-- When
 	world:typeInto(widthBox(world), "200")
 	-- Then
-	A.eq(rowFrame(world, 1):GetWidth(), 206 - 12)
+	A.eq(rowFrame(world, 1):GetWidth(), 206)
 	A.eq(rowFrame(world, 2):GetWidth(), 206)
 end)
 

@@ -26,6 +26,7 @@ globals = {
 read_globals = {
 	-- WoW API and Blizzard UI
 	"C_AddOns",
+	"CLASS_ICON_TCOORDS",
 	"C_CreatureInfo",
 	"C_CVar",
 	"C_GameRules",
@@ -59,6 +60,7 @@ read_globals = {
 	"ObjectiveTrackerFrame",
 	"RAID_CLASS_COLORS",
 	"ReloadUI",
+	"SetPortraitTexture",
 	"Settings",
 	"SuperTrackedFrame",
 	"TargetFrame",
