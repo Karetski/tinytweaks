@@ -271,6 +271,354 @@ test("given_compact_on_when_a_section_places_its_header_in_from_the_left_then_it
 	A.near(x * header:GetScale(), 20, 0.001, "the header's left offset, as the player sees it")
 end)
 
+-- Completed quests ---------------------------------------------------------------------------------
+
+local COMPLETED_LABEL = "Compact completed quests"
+local READY = { "Lost Letters", complete = true, lines = { { "QuestComplete", "Ready for turn-in" } } }
+local UNFINISHED = { "Lost Letters", 32 }
+local TITLE = 14 -- the height of a one-line title
+
+local function completedCheckbox(world)
+	return world:settingCheckbox("Map & Quests", COMPLETED_LABEL)
+end
+
+-- A world with these quests, compact on, and compact completed quests on unless told otherwise.
+local function completedWorld(quests, completedOff)
+	local world = wow.new()
+	world:loadAddon()
+	world:enterWorld(quests)
+	setCompact(world, true)
+	if not completedOff then
+		world:click(completedCheckbox(world))
+		world:closeTinyTweaks()
+	end
+	return world
+end
+
+-- Where the tracker ends without TinyTweaks, with these quests.
+local function blizzardOnlyBottom(quests)
+	local world = wow.new()
+	world:loadBlizzardAddon("Blizzard_ObjectiveTracker")
+	world:enterWorld(quests)
+	return world:trackerBottom()
+end
+
+-- The same quests with only the headers compact, to compare against.
+local function headersOnly(quests)
+	return completedWorld(quests, true)
+end
+
+local function rowOf(world, title)
+	for _, row in ipairs(world:trackerRows()) do
+		if row[1] == title then
+			return row
+		end
+	end
+	return nil
+end
+
+local function questHeight(world, title)
+	local row = rowOf(world, title)
+	return round(row[3] - row[2])
+end
+
+-- Every gap between rows is Blizzard's, and the tracker ends higher by `saved`.
+local function assertShorterBy(world, reference, saved)
+	A.eq(shape(world:trackerRows()).gaps, shape(reference:trackerRows()).gaps)
+	A.near(world:trackerBottom(), reference:trackerBottom() - saved, 0.01, "the tracker ends higher")
+end
+
+test("given_compact_on_when_completed_quests_is_not_turned_on_then_a_completed_quest_keeps_its_line", function()
+	-- Given / When
+	local world = headersOnly({ READY })
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
+	A.eq(questHeight(world, "Lost Letters"), 32)
+	A.falsy(completedCheckbox(world):GetChecked())
+	A.eq(world:saved().questTracker, { compact = true })
+end)
+
+test("given_a_completed_quest_between_others_when_completed_quests_is_turned_on_then_only_its_title_is_left_and_the_rest_moves_up", function()
+	-- Given
+	local quests = { { "A Fine Mess", 30 }, READY, { "Into the Woods", 44 } }
+	-- When
+	local world, reference = completedWorld(quests), headersOnly(quests)
+	-- Then
+	A.eq(world:questLines("Lost Letters"), {})
+	A.eq(questHeight(world, "Lost Letters"), TITLE)
+	A.eq(questHeight(world, "A Fine Mess"), 30)
+	A.eq(questHeight(world, "Into the Woods"), 44)
+	assertShorterBy(world, reference, 18)
+	A.eq(world:saved().questTracker, { compact = true, completed = true })
+end)
+
+test("given_completed_quests_compact_when_the_game_reloads_then_they_are_compact_from_the_start", function()
+	-- Given
+	local world, reference = completedWorld({ READY }), headersOnly({ READY })
+	local saved = wow.deepcopy(world:saved())
+	-- When
+	world = wow.new({ saved = { TinyTweaksDB = saved } })
+	world:loadAddon()
+	world:enterWorld({ READY })
+	-- Then
+	A.eq(world:questLines("Lost Letters"), {})
+	assertShorterBy(world, reference, 18)
+end)
+
+test("given_completed_quests_compact_when_it_is_turned_off_then_their_lines_and_heights_are_blizzards_at_once", function()
+	-- Given
+	local world, reference = completedWorld({ READY, { "A Fine Mess", 30 } }), headersOnly({ READY, { "A Fine Mess", 30 } })
+	-- When
+	world:click(completedCheckbox(world))
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
+	assertBlizzards(world, reference)
+	A.eq(world:saved().questTracker, { compact = true })
+end)
+
+test("given_completed_quests_compact_when_the_whole_feature_is_turned_off_and_on_then_blizzards_tracker_returns_and_the_choice_is_kept", function()
+	-- Given
+	local world = completedWorld({ READY })
+	local blizzard = wow.new()
+	blizzard:loadBlizzardAddon("Blizzard_ObjectiveTracker")
+	blizzard:enterWorld({ READY })
+	-- When
+	setCompact(world, false)
+	-- Then
+	assertBlizzards(world, blizzard)
+	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
+	-- When
+	setCompact(world, true)
+	-- Then
+	A.eq(world:questLines("Lost Letters"), {})
+	assertShorterBy(world, headersOnly({ READY }), 18)
+end)
+
+test("given_completed_quests_compact_when_a_quest_is_completed_then_its_finished_objectives_fade_before_it_is_compact", function()
+	-- Given
+	local world = completedWorld({ UNFINISHED })
+	-- When: complete, with the objective still playing its animation
+	world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters", { "Lost Letters", complete = true,
+		lines = { { 1, "8/8 Letters" }, { "QuestComplete", "Ready for turn-in" } } })
+	world:nextFrame()
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "8/8 Letters", "Ready for turn-in" })
+	-- When: the animation is over
+	world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters", READY)
+	world:nextFrame()
+	-- Then
+	A.eq(world:questLines("Lost Letters"), {})
+	A.eq(questHeight(world, "Lost Letters"), TITLE)
+end)
+
+test("given_a_compact_completed_quest_with_directions_when_it_becomes_unfinished_then_its_lines_show_again", function()
+	-- Given
+	local world = completedWorld({ { "Lost Letters", complete = true, lines = { { "Waypoint", "Go to Goldshire" } } } })
+	A.eq(world:questLines("Lost Letters"), {})
+	-- When: the same directions line stays in use, now above an objective
+	world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters",
+		{ "Lost Letters", lines = { { "Waypoint", "Go to Goldshire" }, { 1, "7/8 Letters" } } })
+	world:nextFrame()
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "7/8 Letters", "Go to Goldshire" })
+	A.eq(questHeight(world, "Lost Letters"), 50)
+end)
+
+test("given_a_compact_completed_quest_when_it_is_turned_in_and_another_takes_its_place_then_the_new_one_shows_its_lines", function()
+	-- Given
+	local world, reference = completedWorld({ READY }), headersOnly({ READY })
+	-- When
+	both({ world, reference }, function(w)
+		w:changeQuest(w.G.QuestObjectiveTracker, "Lost Letters", nil)
+		w:nextFrame()
+		w:trackQuest(w.G.QuestObjectiveTracker, "A Fine Mess", 30)
+		w:nextFrame()
+	end)
+	-- Then
+	A.eq(world:questLines("A Fine Mess"), { "0/1 objective" })
+	assertShorterBy(world, reference, 0)
+end)
+
+test("given_a_completed_quest_that_a_click_completes_when_compact_then_it_keeps_the_lines_that_say_so", function()
+	-- Given / When
+	local world = completedWorld({ { "Lost Letters", complete = true,
+		lines = { { "QuestComplete", "Quest complete!" }, { "ClickComplete", "Click to complete" } } } })
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "Click to complete", "Quest complete!" })
+end)
+
+test("given_quest_icons_are_off_when_completed_quests_is_on_then_the_line_stays_since_nothing_else_says_it_is_complete", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world.cvars.questPOI = "0"
+	-- When
+	world:enterWorld({ READY })
+	setCompact(world, true)
+	world:click(completedCheckbox(world))
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
+end)
+
+test("given_a_completed_quest_with_an_item_button_when_compact_then_it_stays_as_tall_as_the_button", function()
+	-- Given / When
+	local world = completedWorld({ { "Lost Letters", complete = true, itemButton = 26, lines = READY.lines } })
+	-- Then
+	A.eq(world:questLines("Lost Letters"), {})
+	A.eq(questHeight(world, "Lost Letters"), 26)
+end)
+
+test("given_completed_quests_compact_when_the_section_is_collapsed_and_expanded_then_it_keeps_blizzards_gaps", function()
+	-- Given
+	local world, reference = completedWorld({ READY, { "A Fine Mess", 30 } }), headersOnly({ READY, { "A Fine Mess", 30 } })
+	for _, saved in ipairs({ 0, 18 }) do
+		-- When: collapsed, then expanded
+		both({ world, reference }, function(w)
+			w:toggleTrackerSection(w.G.QuestObjectiveTracker)
+			w:nextFrame()
+		end)
+		-- Then
+		assertShorterBy(world, reference, saved)
+	end
+end)
+
+-- Fitting more quests -------------------------------------------------------------------------------
+
+local function readyQuest(title)
+	return { title, complete = true, lines = { { "QuestComplete", "Ready for turn-in" } } }
+end
+
+-- Three completed quests and an unfinished one, in a tracker with room for all of them only once the
+-- game counts the completed ones as compact.
+local CROWDED = { readyQuest("Lost Letters"), readyQuest("Red Bandanas"), readyQuest("Wolf Pelts"), { "A Fine Mess", 32 } }
+local CROWDED_HEIGHT = 200
+
+local function layOutAgain(world)
+	world:changeQuest(world.G.QuestObjectiveTracker, "none", nil)
+	world:nextFrame()
+end
+
+local function crowd(world)
+	world.ws[world.tracker].height = CROWDED_HEIGHT
+	layOutAgain(world)
+	layOutAgain(world)
+end
+
+test("given_a_crowded_tracker_when_completed_quests_are_compact_then_the_game_lists_the_quest_it_left_out", function()
+	-- Given
+	local world, reference = completedWorld(CROWDED), headersOnly(CROWDED)
+	-- When
+	both({ world, reference }, crowd)
+	-- Then
+	A.isNil(rowOf(reference, "A Fine Mess"))
+	A.truthy(rowOf(world, "A Fine Mess"), "the last quest fits now")
+	A.eq(questHeight(world, "Lost Letters"), TITLE)
+	A.eq(questHeight(world, "A Fine Mess"), 32)
+	A.truthy(world:trackerBottom() <= CROWDED_HEIGHT + 10, "the quests stay within the tracker")
+end)
+
+test("given_a_crowded_tracker_when_compact_is_turned_off_and_on_between_layouts_then_every_height_is_right", function()
+	-- Given
+	local world, reference = completedWorld({ READY, { "A Fine Mess", 32 } }), headersOnly({ READY, { "A Fine Mess", 32 } })
+	both({ world, reference }, layOutAgain)
+	for _ = 1, 2 do
+		-- When / Then: completed quests off, then on
+		world:click(completedCheckbox(world))
+		assertBlizzards(world, reference)
+		world:click(completedCheckbox(world))
+		assertShorterBy(world, reference, 18)
+		-- When / Then: everything off, then on
+		setCompact(world, false)
+		A.eq(questHeight(world, "Lost Letters"), 32)
+		A.near(world:trackerBottom(), blizzardOnlyBottom({ READY, { "A Fine Mess", 32 } }), 0.01)
+		setCompact(world, true)
+		assertShorterBy(world, reference, 18)
+	end
+end)
+
+test("given_everything_was_turned_off_when_the_game_lays_out_before_it_is_turned_on_again_then_the_heights_are_right", function()
+	-- Given
+	local world, reference = completedWorld({ READY }), headersOnly({ READY })
+	both({ world, reference }, layOutAgain)
+	setCompact(world, false)
+	-- When
+	layOutAgain(world)
+	setCompact(world, true)
+	-- Then
+	assertShorterBy(world, reference, 18)
+end)
+
+test("given_a_quest_with_an_item_button_when_the_game_counts_its_height_then_the_button_has_its_room", function()
+	-- Given
+	local world = completedWorld({ { "Lost Letters", complete = true, itemButton = 26, lines = READY.lines } })
+	-- When
+	layOutAgain(world)
+	-- Then
+	A.eq(questHeight(world, "Lost Letters"), 26)
+	A.near(world.G.QuestObjectiveTracker.blocks[1].height, 26, 0.01, "the height the game counts")
+end)
+
+test("given_directions_on_a_completed_quest_when_it_becomes_unfinished_after_several_layouts_then_the_line_has_its_height", function()
+	-- Given
+	local world = completedWorld({ { "Lost Letters", complete = true, lines = { { "Waypoint", "Go to Goldshire" } } } })
+	layOutAgain(world)
+	layOutAgain(world)
+	A.near(world.G.QuestObjectiveTracker.blocks[1].height, 18, 0.01, "counted as compact")
+	-- When
+	world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters",
+		{ "Lost Letters", lines = { { "Waypoint", "Go to Goldshire" }, { 1, "7/8 Letters" } } })
+	world:nextFrame()
+	-- Then
+	A.eq(world:questLines("Lost Letters"), { "7/8 Letters", "Go to Goldshire" })
+	A.near(questHeight(world, "Lost Letters"), 50, 0.01)
+end)
+
+-- Blizzard reuses the blocks of quests it no longer shows, so what one gave up mustn't outlive it.
+test("given_a_collapsed_section_when_completed_quests_is_turned_off_and_it_expands_then_the_section_is_full_height", function()
+	-- Given
+	local world, reference = completedWorld({ READY }), headersOnly({ READY })
+	local function toggleSection(w)
+		w:toggleTrackerSection(w.G.QuestObjectiveTracker)
+		w:nextFrame()
+	end
+	both({ world, reference }, toggleSection)
+	-- When
+	world:click(completedCheckbox(world))
+	both({ world, reference }, toggleSection)
+	-- Then
+	assertBlizzards(world, reference)
+end)
+
+test("given_a_turned_in_quest_when_completed_quests_is_turned_off_and_another_is_tracked_then_the_section_is_full_height", function()
+	-- Given
+	local world, reference = completedWorld({ READY }), headersOnly({ READY })
+	both({ world, reference }, function(w)
+		w:changeQuest(w.G.QuestObjectiveTracker, "Lost Letters", nil)
+		w:nextFrame()
+	end)
+	-- When
+	world:click(completedCheckbox(world))
+	both({ world, reference }, function(w)
+		w:trackQuest(w.G.QuestObjectiveTracker, "A Fine Mess", 30)
+		w:nextFrame()
+	end)
+	-- Then
+	assertBlizzards(world, reference)
+end)
+
+test("given_compact_off_when_hovering_completed_quests_then_it_is_disabled_and_says_why", function()
+	-- Given
+	local world = setup()
+	-- When
+	local box = completedCheckbox(world)
+	local tooltip = world:hover(box)
+	-- Then
+	A.falsy(box:IsEnabled())
+	A.eq(tooltip[1], COMPLETED_LABEL)
+	A.truthy(tooltip[2]:find("title", 1, true), "says only the title is left")
+	A.truthy(tooltip[3]:find(LABEL, 1, true), "names the setting to turn on first")
+end)
+
 -- Settings -----------------------------------------------------------------------------------------
 
 test("given_the_settings_window_when_opened_on_map_and_quests_then_the_quest_tracker_comes_before_the_waypoint_marker", function()

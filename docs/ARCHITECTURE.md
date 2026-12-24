@@ -208,7 +208,7 @@ EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
-QuestTracker.lua        feature: a compact objective tracker, with smaller headers
+QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
@@ -278,8 +278,8 @@ TinyTweaksDB = {
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
 		width = 100..300?, pets = false?, roles = false?,
 	},
-	questTracker = { -- QuestTracker; account-wide, absent while off
-		compact = true,
+	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (both off)
+		compact = true?, completed = true?, -- completed applies only while compact is on
 	},
 	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (off, hide within 150 yards)
 		show = true?, hideWithin = 0..500?, -- yards; 0 never hides
@@ -406,11 +406,26 @@ made; change an entry only by superseding it.
   an offset anchor where Blizzard put it at the new scale) repeat Blizzard's call with the
   adjusted value, using the hooked call's own arguments. While it's off the hooks return at once
   (P6); turning it on reads Blizzard's current anchors and heights with getters, which are still
-  Blizzard's own, and turning it off repeats Blizzard's last calls unchanged. The setting is account-wide on the settings page (D9), like the threat meter:
+  Blizzard's own, and turning it off repeats Blizzard's last calls, with section heights that give back what was cut from completed quests' lines. The setting is account-wide on the settings page (D9), like the threat meter:
   it is one switch with nothing per layout to it. *Why:* the tracker's own `Update` can't be
   hooked for every pass (its dirty updates run through a closure over the method taken at load,
   so a hook on the frame's field misses them), and running or re-implementing its layout from
   addon code would taint it. The widget methods are where every pass ends up.
+  Completed quests are shortened from a post-hook on each section's `LayoutBlock`, which every
+  quest's block goes through after Blizzard has filled and measured it and before the section gets
+  its height. The hook hides the lines and sets the title's height; the section's `SetHeight` hook
+  then takes off what its blocks gave up. A block counts as completed only when Blizzard shows its
+  icon and its only lines are the turn-in ones (`QuestComplete`, `Waypoint`), so fading objectives
+  and click-to-complete quests keep theirs. It's a separate setting, because it hides text (who to
+  return to), which smaller headers don't. While a section slides (an auto-quest popup, a scenario),
+  Blizzard sets its height every frame, so the `SetHeight` hook runs per frame (T3) for that moment.
+  That's accepted: it adds one `SetHeight` and a walk over that section's blocks, and allocates
+  nothing. Blizzard stops listing quests when the heights it measured no longer fit the tracker, so
+  the room has to be freed before it measures: a post-hook on a turn-in line's `SetText` gives the
+  text almost no height, and Blizzard reads that height next. Making the tracker taller instead is
+  out, because its `OnSizeChanged` would run Blizzard's layout as addon code (P2). The fixed header
+  room and the spacing above the hidden line are constants and fields, so Blizzard keeps counting
+  them.
 
 - **D13. The waypoint marker repeats Blizzard's per-frame `SetAlpha` on `SuperTrackedFrame`.**
   Measured in the Forever client (1.60.1): the `showInGameNavigation` CVar doesn't exist, and

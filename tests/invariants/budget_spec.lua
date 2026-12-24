@@ -283,6 +283,69 @@ test("given_compact_on_when_the_tracker_lays_out_then_tinytweaks_adds_one_call_p
 	A.eq(added, expected)
 end)
 
+-- Widget calls that one step(world) adds to a completed quest's block, its line and its section, for a
+-- tracker with only that quest.
+local COMPLETED = { "Lost Letters", complete = true, lines = { { "QuestComplete", "Ready for turn-in" } } }
+local function completedQuestCalls(completed, step)
+	local world = wow.new()
+	world:loadAddon()
+	world:enterWorld({ COMPLETED })
+	world:click(world:settingCheckbox("Map & Quests", "Compact quest tracker"))
+	if completed then
+		world:click(world:settingCheckbox("Map & Quests", "Compact completed quests"))
+	end
+	world:closeTinyTweaks()
+	local block = world.G.QuestObjectiveTracker.blocks[1]
+	local line = block.usedLines.QuestComplete
+	local function counts()
+		return { height = world:calls(block, "SetHeight"), hide = world:calls(line, "Hide"),
+			show = world:calls(line, "Show"), section = world:calls(world.G.QuestObjectiveTracker, "SetHeight") }
+	end
+	local before = counts()
+	step(world)
+	local after = counts()
+	for key, n in pairs(after) do
+		after[key] = n - before[key]
+	end
+	return after
+end
+
+test("given_a_completed_quest_when_the_tracker_lays_out_then_tinytweaks_adds_one_height_and_one_hide_per_line_only_while_on", function()
+	-- Given / When
+	local off, on = completedQuestCalls(false, questChange), completedQuestCalls(true, questChange)
+	-- Then: Blizzard's own SetHeight only, then one more and the line hidden again
+	A.eq(off, { height = 1, hide = 0, show = 0, section = 2 })
+	A.eq(on, { height = 2, hide = 1, show = 0, section = 2 })
+end)
+
+test("given_a_quest_that_was_compact_when_it_is_unfinished_again_then_later_layouts_leave_it_to_blizzard", function()
+	-- Given
+	completedQuestCalls(true, function(world)
+		world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters",
+			{ "Lost Letters", lines = { { 1, "7/8 Letters" } } })
+		world:nextFrame()
+		local block = world.G.QuestObjectiveTracker.blocks[1]
+		local heights, shows = world:calls(block, "SetHeight"), world:calls(block.usedLines[1], "Show")
+		-- When
+		questChange(world)
+		-- Then
+		A.eq(world:calls(block, "SetHeight") - heights, 1)
+		A.eq(world:calls(block.usedLines[1], "Show") - shows, 0)
+	end)
+end)
+
+-- While a section slides, Blizzard sets its height every frame without laying out its quests.
+test("given_a_completed_quest_when_a_section_only_changes_height_then_tinytweaks_adds_one_height_and_leaves_the_quest_alone", function()
+	-- Given / When
+	local added = completedQuestCalls(true, function(world)
+		world:blizzard(function()
+			world.G.QuestObjectiveTracker:UpdateHeight()
+		end)
+	end)
+	-- Then
+	A.eq(added, { height = 0, hide = 0, show = 0, section = 2 })
+end)
+
 -- The waypoint marker's hook runs on Blizzard's every-frame alpha update (T3, decision D13).
 local function markerWorld(withAddon, on)
 	local world = wow.new()

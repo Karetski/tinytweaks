@@ -59,6 +59,7 @@ read_globals = {
 	"Minimap",
 	"NUM_RAID_GROUPS",
 	"ObjectiveTrackerFrame",
+	"QUEST_WATCH_QUEST_COMPLETE",
 	"RAID_CLASS_COLORS",
 	"ReloadUI",
 	"SetPortraitTexture",
