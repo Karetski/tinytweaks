@@ -31,7 +31,8 @@
 	    UpdateSettings, UpdateDialog, OnSettingValueChanged and RegisterSystemFrame; on the raid
 	    container and groups LayoutFrames and updateLayoutFunc; and the globals
 	    CompactRaidGroup_GenerateForGroup and ManageFramePositions; on the objective tracker and its
-	    modules Update, UpdateHeight, MarkDirty, AddModule and SetCollapsed; on SuperTrackedFrame
+	    modules Update, UpdateHeight, MarkDirty, AddModule, GetBlock, LayoutBlock and SetCollapsed,
+	    and GetLine and SetPOIInfo on quest blocks; on SuperTrackedFrame
 	    UpdateAlpha, GetTargetAlpha (it clears transparentUntil), SetTargetAlphaForState,
 	    ForceTransparentUntil, InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate.
 	    SetScript on a Blizzard
@@ -164,7 +165,15 @@
 	     ends 10 below the last (OC:65-130). A module's header (26 tall) sits at its top left, its
 	     ContentsFrame hangs from the header's bottom, the first quest 10 below that and each next one
 	     10 below the last; the module's height is headerHeight (25) plus each quest's height and gap
-	     (OM:16, OM:169-230, OM:341-450). Dirty updates run on the next frame through a closure over
+	     (OM:16, OM:169-230, OM:341-450). Every quest goes through the module's LayoutBlock (OM:349), which
+	     gives its block Blizzard's height again, links it from firstBlock through nextBlock and frees the
+	     lines this layout didn't use; a line that stays in use is not shown again (OB:87 GetLine shows a
+	     line only when it takes one from the pool). A block is its title and a line per objective, 4 below
+	     each other, as tall as its text measures right after SetHeight(0) and SetText (OB:131); the block's
+	     height and what still fits are counted from those measurements. A quest ready to turn in keeps one line, "QuestComplete" or "Waypoint" (OQ:317-345),
+	     or "QuestComplete" and "ClickComplete" when a click completes it, and finished objectives stay
+	     beside it while they fade. Its icon left of the title (poiButton) is there only while the questPOI
+	     CVar is on. Dirty updates run on the next frame through a closure over
 	     the Update method taken at load (OC:22, MU:339), so a hook on the frame's Update field misses
 	     them; a dirty update skips the layout of a clean, complete module (OM:126). Collapsing a
 	     module keeps its header only (OM:391, OM:479); collapsing the tracker hides its modules
@@ -783,6 +792,11 @@ function World:buildMethods()
 	end
 
 	local fontString = extend(region, {
+		-- A height of 0 lets the text decide (s.textHeight, set where a test needs one); any other wins.
+		GetHeight = function(o)
+			local s = st(o)
+			return s.height > 0 and s.height or s.textHeight or 0
+		end,
 		SetText = function(o, text)
 			st(o).text = text ~= nil and tostring(text) or nil
 		end,
@@ -2921,9 +2935,21 @@ end
 -- Blizzard: objective tracker (Blizzard_ObjectiveTracker, not load-on-demand; build 1.60.1) ------------
 -- Source references are to Blizzard_ObjectiveTracker/: OT = Blizzard_ObjectiveTracker.lua/.xml,
 -- OC = Blizzard_ObjectiveTrackerContainer.lua/.xml, OM = Blizzard_ObjectiveTrackerModule.lua/.xml,
--- OS = Blizzard_ScenarioObjectiveTracker.lua, MU = Blizzard_SharedXML/MixinUtil.lua.
+-- OB = Blizzard_ObjectiveTrackerBlock.lua, OQ = Blizzard_QuestObjectiveTracker.lua,
+-- OP = Blizzard_ObjectiveTrackerQuestPOIBlock.lua, OS = Blizzard_ScenarioObjectiveTracker.lua, MU = Blizzard_SharedXML/MixinUtil.lua.
 
 local TRACKER_BASE_TOP_PADDING = 38 -- OC:15, a file local
+local QUEST_TITLE_HEIGHT = 14 -- one line of text
+local QUEST_LINE_SPACING = 4 -- OM lineSpacing
+
+-- A tracked quest from { title, height, complete =, lines =, itemButton = }: lines are { key, text,
+-- height }, objectives keyed by number. Without lines it has one objective that fills the height.
+-- itemButton is the height of a button at the block's right edge (OB:293).
+local function trackerQuest(spec)
+	local lines = spec.lines
+		or { { 1, "0/1 objective", (spec[2] or 30) - QUEST_TITLE_HEIGHT - QUEST_LINE_SPACING } }
+	return { title = spec[1], complete = spec.complete or false, lines = lines, itemButton = spec.itemButton }
+end
 
 -- OM:771 the header of a container (OC xml:18, 260x32) or of a module (OM xml:14, 260x26): its text
 -- and its collapse button.
@@ -2949,6 +2975,7 @@ function World:createObjectiveTracker()
 	ts.width, ts.height = 260, 800
 	ts.points = { { "TOPRIGHT", self.UIParent, "TOPRIGHT", -100, -200 } }
 	self.tracker = tracker
+	self.cvars.questPOI = "1" -- ObjectiveTrackerManager.lua:163
 	self.trackerTopPadding = 0 -- the sum of the top padding providers (maw buffs, delve traits)
 
 	local header = self:createTrackerHeader(tracker, "All Objectives", 32)
@@ -3035,7 +3062,7 @@ function World:createObjectiveTracker()
 end
 
 -- A module (OM xml:81): its Header at the top left and a ContentsFrame from the header's bottom down,
--- which quest blocks hang from. Spec: name, header (text), uiOrder, quests (block heights),
+-- which quest blocks hang from. Spec: name, header (text), uiOrder, quests (see trackerQuest),
 -- headerAnchor = { x, y } for a module that re-anchors its header (OS:77 puts the scenario header at
 -- blockOffsetX).
 function World:createTrackerModule(spec)
@@ -3067,17 +3094,129 @@ function World:createTrackerModule(spec)
 	self:bset(module, "quests", {})
 	self:bset(module, "blocks", {})
 
-	-- One block frame per quest, reused across layouts (OM:254 GetBlock); its text is the quest title.
-	local function block(this, i)
-		local b = this.blocks[i]
+	-- OM:254 GetBlock: the quest's block, kept while the quest is shown, or one from the module's pool.
+	local used, free = {}, {}
+	self:defineMethod(module, "GetExistingBlock", function(_, id) -- OM:287
+		return used[id]
+	end)
+	self:defineMethod(module, "GetBlock", function(this, id)
+		local b = used[id] or table.remove(free)
 		if not b then
 			b = world:newWidget("Frame", nil, this.ContentsFrame, true)
 			world.ws[b].width = 240
-			world:newWidget("FontString", nil, b, true)
-			this.blocks[i] = b
+			local title = world:newWidget("FontString", nil, b, true)
+			world.ws[title].height = QUEST_TITLE_HEIGHT
+			world.ws[title].points = { { "TOPLEFT", b, "TOPLEFT", 0, 0 } }
+			world:bset(b, "HeaderText", title)
+			world:bset(b, "usedLines", {})
+			world:bset(b, "freeLines", {})
+			world:defineMethod(b, "GetLine", function(block, key) -- OB:87
+				local line = block.usedLines[key]
+				if not line then
+					line = table.remove(block.freeLines)
+					if not line then
+						line = world:newWidget("Frame", nil, block, true)
+						world:bset(line, "Text", world:newWidget("FontString", nil, line, true))
+					end
+					line:Show()
+					block.usedLines[key] = line
+				end
+				line.objectiveKey, line.parentBlock, line.used = key, block, true
+				return line
+			end, true)
+			world:defineMethod(b, "SetPOIInfo", function(block, _, isComplete) -- OP:53
+				block.poiIsComplete = isComplete
+			end, true)
+			this.blocks[#this.blocks + 1] = b
 		end
+		used[id] = b
 		return b
+	end, true)
+
+	local function freeLine(b, key) -- OB:116
+		local line = b.usedLines[key]
+		b.usedLines[key] = nil
+		line:Hide()
+		table.insert(b.freeLines, line)
 	end
+
+	local function freeBlock(title) -- OM:315, OB:48, OP:62
+		local b = used[title]
+		used[title] = nil
+		for key in pairs(b.usedLines) do
+			freeLine(b, key)
+		end
+		b.poiButton, b.poiIsComplete = nil, nil
+		b:Hide()
+		table.insert(free, b)
+	end
+
+	-- OQ:285 UpdateSingle up to LayoutBlock: the title, then each line below the one before (OB:176).
+	local function fillBlock(b, quest)
+		b.used, b.nextBlock, b.rightEdgeFrame = false, nil, nil -- OB:26 Reset
+		for _, line in pairs(b.usedLines) do
+			line.used = nil
+		end
+		world.ws[b.HeaderText].text = quest.title
+		if quest.itemButton then
+			b.itemButton = b.itemButton or world:newWidget("Button", nil, b, true)
+			world.ws[b.itemButton].height = quest.itemButton
+			b.rightEdgeFrame = b.itemButton
+		end
+		b.height = QUEST_TITLE_HEIGHT
+		local anchor = b.HeaderText
+		for _, info in ipairs(quest.lines) do
+			local key, text, height = info[1], info[2], info[3] or 14
+			local line = b:GetLine(key)
+			line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -QUEST_LINE_SPACING)
+			world.ws[line.Text].textHeight = height
+			line.Text:SetHeight(0) -- OB:131 SetStringText
+			line.Text:SetText(text)
+			height = line.Text:GetHeight()
+			line:SetHeight(height)
+			b.height = b.height + height + QUEST_LINE_SPACING
+			anchor = line
+		end
+		b:SetPOIInfo(quest.title, quest.complete) -- after the lines, as OQ:378
+	end
+
+	self:defineMethod(module, "LayoutBlock", function(this, b) -- OM:349, AddBlock, InternalAddBlock
+		b:SetHeight(b.height)
+		local anchor, offsetY, relPoint = this.ContentsFrame, this.fromHeaderOffsetY, "TOP"
+		if this.lastBlock then
+			anchor, offsetY, relPoint = this.lastBlock, this.fromBlockOffsetY, "BOTTOM"
+		end
+		if this.contentsHeight + b.height - offsetY > this.availableHeight then -- OM:385 CanFitBlock
+			this.hasSkippedBlocks = true
+			return false
+		end
+		this.hasContents = true
+		if this.isCollapsed then
+			return false
+		end
+		b:ClearAllPoints()
+		b:SetPoint("TOP", anchor, relPoint, 0, offsetY)
+		if this.lastBlock then
+			this.lastBlock.nextBlock = b
+		else
+			this.firstBlock = b
+		end
+		this.lastBlock = b
+		this.contentsHeight = this.contentsHeight + b.height - offsetY
+		b.used = true
+		b:Show()
+		for key, line in pairs(b.usedLines) do -- OB:108
+			if not line.used then
+				freeLine(b, key)
+			end
+		end
+		if world.cvars.questPOI == "1" then -- OP:7
+			b.poiButton = b.poiButton or world:newWidget("Button", nil, b, true)
+		else
+			b.poiButton = nil
+		end
+		return true
+	end, true)
 
 	-- OM:126 Update: BeginLayout (OM:169), LayoutContents adding blocks while they fit (OM:349-420),
 	-- EndLayout (OM:201). A collapsed module counts as having contents when its first block would fit,
@@ -3088,33 +3227,26 @@ function World:createTrackerModule(spec)
 			return this:GetContentsHeight()
 		end
 		this.isDirty = false
-		this.contentsHeight = this.headerHeight
-		local anchor, offsetY, relPoint = this.ContentsFrame, this.fromHeaderOffsetY, "TOP"
-		local hasContents, laid, skipped = false, 0, false
-		for i, quest in ipairs(this.quests) do
-			if this.contentsHeight + quest.height - offsetY > availableHeight then -- OM:385 CanFitBlock
-				skipped = true
+		this.contentsHeight, this.availableHeight = this.headerHeight, availableHeight
+		this.firstBlock, this.lastBlock = nil, nil
+		this.hasContents, this.hasSkippedBlocks = false, false
+		for _, b in pairs(used) do
+			b.used = nil
+		end
+		for _, quest in ipairs(this.quests) do
+			local b = this:GetBlock(quest.title)
+			fillBlock(b, quest)
+			if not this:LayoutBlock(b) then
 				break
 			end
-			hasContents = true
-			if this.isCollapsed then
-				break
+		end
+		for title, b in pairs(used) do
+			if not b.used then
+				freeBlock(title)
 			end
-			local b = block(this, i)
-			world.ws[world:findKind(b, "FontString")].text = quest.title
-			b:SetHeight(quest.height)
-			b:ClearAllPoints()
-			b:SetPoint("TOP", anchor, relPoint, 0, offsetY)
-			b:Show()
-			this.contentsHeight = this.contentsHeight + quest.height - offsetY
-			anchor, offsetY, relPoint = b, this.fromBlockOffsetY, "BOTTOM"
-			laid = i
 		end
-		for i = laid + 1, #this.blocks do
-			this.blocks[i]:Hide()
-		end
-		this.displayable = hasContents
-		this.complete = not skipped
+		this.displayable = this.hasContents
+		this.complete = not this.hasSkippedBlocks
 		if this.displayable and not this.parentContainer:IsCollapsed() then
 			this:UpdateHeight()
 			this:Show()
@@ -3144,7 +3276,7 @@ function World:createTrackerModule(spec)
 		return this.isCollapsed
 	end)
 	for _, quest in ipairs(spec.quests or {}) do
-		table.insert(module.quests, { title = quest[1], height = quest[2] })
+		table.insert(module.quests, trackerQuest(quest))
 	end
 	return module
 end
@@ -3154,7 +3286,7 @@ end
 -- Entering the world, on login and after each /reload, after every addon has loaded: once
 -- VARIABLES_LOADED and PLAYER_ENTERING_WORLD have both fired, the tracker's manager adds its modules
 -- and lays the tracker out at once (ObjectiveTrackerManager.lua:190-235). Only the Quests module
--- (uiOrder 4 of the manager's order) is modelled, tracking the quests given ({ title, height }).
+-- (uiOrder 4 of the manager's order) is modelled, tracking the quests given (see trackerQuest).
 function World:enterWorld(quests)
 	self:fire("VARIABLES_LOADED")
 	self:fire("PLAYER_ENTERING_WORLD")
@@ -3179,9 +3311,45 @@ end
 -- Tracks a quest (a block this tall) in a module, which lays out again on the next frame.
 function World:trackQuest(module, title, height)
 	self:blizzard(function()
-		table.insert(module.quests, { title = title, height = height or 30 })
+		table.insert(module.quests, trackerQuest({ title, height }))
 		module:MarkDirty()
 	end)
+end
+
+-- A tracked quest changes to this one (see trackerQuest), or with no spec leaves the tracker; the
+-- module lays out again on the next frame.
+function World:changeQuest(module, title, spec)
+	self:blizzard(function()
+		for i, quest in ipairs(module.quests) do
+			if quest.title == title then
+				if spec then
+					module.quests[i] = trackerQuest(spec)
+				else
+					table.remove(module.quests, i)
+				end
+				break
+			end
+		end
+		module:MarkDirty()
+	end)
+end
+
+-- The texts the player sees under a quest's title, sorted.
+function World:questLines(title)
+	local texts = {}
+	for _, module in ipairs(self.tracker.modules) do
+		for _, b in ipairs(module.blocks) do
+			if b:IsVisible() and self.ws[b.HeaderText].text == title then
+				for _, line in pairs(b.usedLines) do
+					if line:IsVisible() then
+						texts[#texts + 1] = self.ws[line.Text].text
+					end
+				end
+			end
+		end
+	end
+	table.sort(texts)
+	return texts
 end
 
 -- Clicks a module header's collapse button (OM:783 → OM:479).
