@@ -31,7 +31,10 @@
 	    UpdateSettings, UpdateDialog, OnSettingValueChanged and RegisterSystemFrame; on the raid
 	    container and groups LayoutFrames and updateLayoutFunc; and the globals
 	    CompactRaidGroup_GenerateForGroup and ManageFramePositions; on the objective tracker and its
-	    modules Update, UpdateHeight, MarkDirty, AddModule and SetCollapsed. SetScript on a Blizzard
+	    modules Update, UpdateHeight, MarkDirty, AddModule and SetCollapsed; on SuperTrackedFrame
+	    UpdateAlpha, GetTargetAlpha (it clears transparentUntil), SetTargetAlphaForState,
+	    ForceTransparentUntil, InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate.
+	    SetScript on a Blizzard
 	    frame is a violation too.
 	  * Creating a frame parented to EditModeSystemSettingsDialog (a layout frame that iterates its
 	    children) raises "taint: addon parented a frame to ...".
@@ -154,6 +157,18 @@
 	     ManageFramePositions after a layout (OC:127). The tracker loads before addons with no modules;
 	     the manager adds them and lays out only after PLAYER_ENTERING_WORLD and VARIABLES_LOADED
 	     (ObjectiveTrackerManager.lua:190-235), modelled by world:enterWorld().
+	 17. In-world navigation marker (Blizzard_QuestNavigation/SuperTrackedFrame.lua, QN). SuperTrackedFrame
+	     is a plain frame on UIParent, not protected. Its OnUpdate sets its alpha every frame while the
+	     client has a navigation frame (QN:31-40): FrameDeltaLerp from the current alpha toward a
+	     per-state target from a file-local table, Invalid and Disabled 0, Occluded 0.6, InRange 1 (1
+	     when clamped to the screen edge); 0 without a valid screen position or within 0.2 s of
+	     SUPER_TRACKING_CHANGED (QN:71-130). Measured on Forever 1.60.1 (71619): the
+	     showInGameNavigation CVar doesn't exist, GetTargetState is always Invalid while a map pin or a
+	     quest is super-tracked with a valid screen position, so the marker stays at alpha 0; with the
+	     table's Invalid entry at 1 it showed at alpha 1. GetDistance returns yards (191 for a pin
+	     a few map percent away, 0.24 standing on a quest's spot). world:superTrack, world.nav and
+	     world:renderFrames drive it. UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
+	     InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate are guarded.
 
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
@@ -254,6 +269,9 @@ local function newEnum()
 		EditModeCooldownViewerSetting = { IconSize = 2, Opacity = 4 },
 		EditModePersonalResourceDisplaySetting = { Opacity = 5 },
 		GameRule = { ForcedPartyFrameScale = 40 },
+		NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 },
+		SuperTrackingType = { Quest = 0, UserWaypoint = 1, Corpse = 2, Scenario = 3, Content = 4, PartyMember = 5,
+			MapPin = 6, Vignette = 7 },
 		AddOnEnableState = { None = 0, Some = 1, All = 2 },
 	}
 end
@@ -281,7 +299,8 @@ local STDLIB = {
 	"rawequal",
 }
 
-local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Blizzard_ObjectiveTracker" }
+local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Blizzard_ObjectiveTracker",
+	"Blizzard_QuestNavigation" }
 
 local COSMETIC = {
 	"SetJustifyH", "SetJustifyV", "SetWordWrap", "SetHighlightTexture", "SetTexture", "SetAutoFocus",
@@ -1225,6 +1244,33 @@ function World:buildGlobals()
 			return true
 		end,
 	})
+	-- The client's navigation (C code): world.nav.frame is the frame it creates while something is
+	-- super-tracked; state, valid, clamped and distance (yards) are what GetTargetState,
+	-- HasValidScreenPosition, WasClampedToScreen and GetDistance return. On Forever the state is always
+	-- Invalid, even a fraction of a yard from the target (measured in game).
+	world.time = 0
+	world.nav = { frame = nil, state = world.Enum.NavigationState.Invalid, valid = true, clamped = false,
+		distance = 100 }
+	set("GetTime", function()
+		return world.time
+	end)
+	set("C_Navigation", {
+		GetFrame = function()
+			return world.nav.frame
+		end,
+		GetTargetState = function()
+			return world.nav.state
+		end,
+		HasValidScreenPosition = function()
+			return world.nav.valid
+		end,
+		WasClampedToScreen = function()
+			return world.nav.clamped
+		end,
+		GetDistance = function()
+			return world.nav.distance
+		end,
+	})
 	set("ReloadUI", function()
 		world.reloads = world.reloads + 1
 	end)
@@ -1694,6 +1740,8 @@ function World:loadBlizzardAddon(name)
 			self:createRaidContainer()
 		elseif name == "Blizzard_ObjectiveTracker" then
 			self:createObjectiveTracker()
+		elseif name == "Blizzard_QuestNavigation" then
+			self:createQuestNavigation()
 		else
 			error("emulator: Blizzard addon " .. name .. " not modelled")
 		end
@@ -2550,6 +2598,104 @@ end
 function World:groupOffset(index)
 	local _, _, _, x, y = self.groups[index]:GetPoint(1)
 	return x, y
+end
+
+-- Blizzard: in-world navigation marker (Blizzard_QuestNavigation, not load-on-demand; build 1.60.1) -----
+-- QN = Blizzard_QuestNavigation/SuperTrackedFrame.lua. Modelled: the frame's shown state and alpha.
+-- Not modelled: its position, arrow, icon, distance text, the fade under the mouse cursor, and
+-- reaching the destination.
+
+local TARGET_FRAME_PER_SEC = 60 -- Blizzard_SharedXMLBase/MathUtil.lua (DeltaLerp)
+
+-- SuperTrackedFrame (QN xml): shown from load; its OnUpdate hides it while the client has no
+-- navigation frame (CheckInitializeNavigationFrame, QN:293-317).
+function World:createQuestNavigation()
+	local world = self
+	local states = self.Enum.NavigationState
+	local frame = self:newWidget("Frame", "SuperTrackedFrame", self.UIParent, true)
+	self.superTrackedFrame = frame
+	-- QN:71-77, a file-local table.
+	local targetAlpha = { [states.Invalid] = 0, [states.Occluded] = 0.6, [states.InRange] = 1, [states.Disabled] = 0 }
+
+	self:defineMethod(frame, "InitializeNavigationFrame", function(this) -- QN:293
+		this.navFrame = world.nav.frame
+		this:SetShown(this.navFrame ~= nil)
+		if this.navFrame then
+			this:SetPoint("CENTER", this.navFrame)
+		end
+	end, true)
+	self:defineMethod(frame, "ShutdownNavigationFrame", function(this) -- QN:319
+		this:ClearAllPoints()
+		this.navFrame = nil
+	end, true)
+	self:defineMethod(frame, "GetTargetAlpha", function(this) -- QN:80-117
+		if not world.nav.valid then
+			return 0
+		end
+		if this.transparentUntil and this.transparentUntil > world.time then
+			return 0
+		end
+		this.transparentUntil = nil
+		local alpha = targetAlpha[world.nav.state]
+		if alpha and alpha > 0 and this.isClamped then
+			alpha = 1
+		end
+		local t = math.min(1, math.max(0, 0.1 * world.tick * TARGET_FRAME_PER_SEC))
+		local from = this:GetAlpha()
+		return from + (alpha - from) * t
+	end, true)
+	self:defineMethod(frame, "SetTargetAlphaForState", function(_, state, alpha) -- QN:119
+		targetAlpha[state] = alpha
+	end, true)
+	self:defineMethod(frame, "UpdateAlpha", function(this) -- QN:123
+		this:SetAlpha(this:GetTargetAlpha())
+	end, true)
+	self:defineMethod(frame, "ForceTransparentUntil", function(this, time) -- QN:127
+		this:SetAlpha(0)
+		this.transparentUntil = time
+	end, true)
+	self:defineMethod(frame, "OnUpdate", function(this, elapsed) -- QN:31-53
+		world.tick = elapsed
+		if not this.navFrame then
+			this:InitializeNavigationFrame()
+		end
+		if this.navFrame then
+			this.isClamped = world.nav.clamped
+			this:UpdateAlpha()
+		end
+	end, true)
+end
+
+-- The client starts or stops super-tracking: kind is a SuperTrackingType name ("UserWaypoint",
+-- "Quest", …) or nil. Starting creates the navigation frame if there is none and fires
+-- NAVIGATION_FRAME_CREATED; every change fires SUPER_TRACKING_CHANGED (QN:17-27). Stopping leaves the
+-- navigation frame in place with no valid screen position (in game it is destroyed some seconds later).
+function World:superTrack(kind)
+	local frame = self.superTrackedFrame
+	self:blizzard(function()
+		if kind then
+			self.nav.valid = true
+			if not self.nav.frame then
+				self.nav.frame = self:newWidget("Frame", nil, self.UIParent, true)
+				frame:InitializeNavigationFrame()
+			end
+		else
+			self.nav.valid = false
+		end
+		frame:ForceTransparentUntil(self.time + 0.2)
+	end)
+end
+
+-- Renders n frames (default 1) of dt seconds each (default 1/60): advances GetTime and runs
+-- SuperTrackedFrame's OnUpdate while it is shown.
+function World:renderFrames(n, dt)
+	dt = dt or 1 / 60
+	for _ = 1, n or 1 do
+		self.time = self.time + dt
+		if self.superTrackedFrame and self.superTrackedFrame:IsShown() then
+			self:blizzard(self.superTrackedFrame.OnUpdate, self.superTrackedFrame, dt)
+		end
+	end
 end
 
 -- Blizzard: objective tracker (Blizzard_ObjectiveTracker, not load-on-demand; build 1.60.1) ------------
