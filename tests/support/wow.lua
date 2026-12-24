@@ -138,7 +138,16 @@
 	     r, g, b (Blizzard_SharedXML/ClassColors.lua). The player's raid index varies in the client;
 	     the emulator puts them at raid1 unless a test picks another. Pets are "pet" for the player
 	     and partypetN or raidpetN for the matching party or raid unit; UnitClass on a pet isn't
-	     modelled (it returns nothing).
+	     modelled (it returns nothing). UnitCreatureFamily(unit) returns the family's name and ID,
+	     secret when the unit's identity is restricted (U:996-1010);
+	     C_CreatureInfo.GetCreatureFamilyInfo(id) returns a new { id, name, iconFile? } each call and
+	     takes a secret only from untainted code (CreatureInfoDocumentation.lua:35-48, 137-145). The
+	     Voidwalker's family (16) and icon (136221) are from an in-game sample (recorder, build
+	     1.60.1); the other IDs and icons are placeholders, and the Imp and Felhunter have none
+	     here only to exercise the fallback. CLASS_ICON_TCOORDS (Blizzard_SharedXML/
+	     SharedConstants.lua:27-42) maps a classFilename to its cell of the
+	     UI-CharacterCreate-Classes texture (Blizzard_RaidUI.lua:56).
+	     SetPortraitTexture(texture, unit) puts the unit's portrait on a texture (U:572-582).
 	 15. Secret values: FontString:SetFormattedText and StatusBar:SetValue take them from addon code
 	     (SimpleFontStringAPIDocumentation.lua:539, SimpleStatusBarAPIDocumentation.lua:355).
 	     issecretvalue tells them apart.
@@ -304,7 +313,7 @@ local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Bl
 
 local COSMETIC = {
 	"SetJustifyH", "SetJustifyV", "SetWordWrap", "SetHighlightTexture", "SetTexture", "SetAutoFocus",
-	"SetCursorPosition", "SetTexCoord",
+	"SetCursorPosition",
 }
 
 -- Widget calls refused on a protected frame in combat (#secureframe on warcraft.wiki.gg Widget_API);
@@ -338,6 +347,12 @@ function wow.new(opts)
 		systemFrames = {},
 		player = opts.player or "Tester",
 		playerClass = opts.playerClass or "MAGE",
+		atlases = {
+			["classicon-warrior"] = { width = 64, height = 64 },
+			["classicon-mage"] = { width = 64, height = 64 },
+			["classicon-rogue"] = { width = 64, height = 64 },
+			["classicon-priest"] = { width = 64, height = 64 },
+		},
 		realm = opts.realm or "TestRealm",
 		savedInit = opts.saved and deepcopy(opts.saved) or nil,
 	}, World)
@@ -767,6 +782,12 @@ function World:buildMethods()
 		GetFontObject = function(o)
 			return st(o).font
 		end,
+		SetTextScale = function(o, scale)
+			st(o).textScale = scale
+		end,
+		GetTextScale = function(o)
+			return st(o).textScale or 1
+		end,
 		SetTextColor = function(o, r, g, b, a)
 			st(o).textColor = { r, g, b, a }
 		end,
@@ -779,6 +800,26 @@ function World:buildMethods()
 	local texture = extend(region, {
 		SetColorTexture = function(o, r, g, b, a)
 			st(o).color = { r, g, b, a }
+		end,
+		-- A file, an atlas or a unit's portrait (SetPortraitTexture): the last one set replaces the
+		-- others.
+		SetTexture = function(o, file)
+			local s = st(o)
+			s.texture, s.portrait, s.atlas = file, nil, nil
+		end,
+		SetAtlas = function(o, atlas)
+			local s = st(o)
+			s.texture, s.portrait, s.atlas, s.texCoord = nil, nil, atlas, nil
+		end,
+		GetAtlas = function(o)
+			return st(o).atlas
+		end,
+		GetTexture = function(o)
+			return st(o).texture
+		end,
+		-- Records the four-value form (left, right, top, bottom) as given.
+		SetTexCoord = function(o, ...)
+			st(o).texCoord = { ... }
 		end,
 	})
 
@@ -1304,6 +1345,21 @@ function World:buildGlobals()
 			return u.class:sub(1, 1) .. u.class:sub(2):lower(), u.class
 		end
 	end)
+	-- Blizzard_SharedXML/SharedConstants.lua:27-42.
+	self:blizzardTable("CLASS_ICON_TCOORDS", {
+		WARRIOR = { 0, 0.25, 0, 0.25 },
+		MAGE = { 0.25, 0.49609375, 0, 0.25 },
+		ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
+		PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 },
+	})
+	-- TextureUtilsDocumentation.lua:75-89: an atlas's info, or nothing when the client has no such
+	-- atlas. Only the class icons (classicon-<class>, GetClassAtlas in SharedConstants.lua:44) are
+	-- modelled, in world.atlases; whether this client has them is unverified.
+	set("C_Texture", {
+		GetAtlasInfo = function(atlas)
+			return world.atlases[atlas]
+		end,
+	})
 	-- Blizzard_SharedXML/ClassColors.lua: filled from C_ClassColor.GetClassColor at load.
 	self:blizzardTable("RAID_CLASS_COLORS", {
 		WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
@@ -1344,6 +1400,36 @@ function World:buildGlobals()
 		if c then
 			return c[1], c[2], c[3]
 		end
+	end)
+	-- Pets only: a pet spec's family = { name, id }, secretFamily = boolean.
+	set("UnitCreatureFamily", function(unit)
+		local u = world:groupUnit(unit)
+		local family = u and u.family
+		if not family then
+			return
+		end
+		if u.secretFamily then
+			return wow.secret(family[1]), wow.secret(family[2])
+		end
+		return family[1], family[2]
+	end)
+	local FAMILIES = { [1] = { name = "Wolf", iconFile = 132203 }, [15] = { name = "Felhunter" },
+		[16] = { name = "Voidwalker", iconFile = 136221 }, [23] = { name = "Imp" } }
+	set("C_CreatureInfo", {
+		GetCreatureFamilyInfo = function(id)
+			if wow.isSecret(id) and world.depth == 0 then
+				error("GetCreatureFamilyInfo: secret argument from tainted code", 2)
+			end
+			world.familyInfoQueries = (world.familyInfoQueries or 0) + 1
+			local family = FAMILIES[id]
+			return family and { id = id, name = family.name, iconFile = family.iconFile }
+		end,
+	})
+	-- Records the unit and whose portrait it was when drawn (portraitOf: its name then).
+	set("SetPortraitTexture", function(texture, unit)
+		local s = world.ws[texture]
+		local u = world:groupUnit(unit)
+		s.texture, s.atlas, s.portrait, s.portraitOf = nil, nil, unit, u and u.name
 	end)
 	set("UnitGUID", function(unit)
 		if unit == "player" then
@@ -1585,7 +1671,8 @@ end
 -- The player, a group member or a pet a unit token names: { name, class?, threat?, isPlayer?,
 -- pet? }, or nil. In a party the members are party1..partyN; in a raid the player is
 -- raid<playerIndex> (1 by default) and the members fill the other raid units in order. A unit's
--- pet ({ name, threat? }) is "pet" for the player, partypetN or raidpetN for the matching unit.
+-- pet ({ name, threat?, family?, secretFamily? }; see setPet) is "pet" for the player, partypetN
+-- or raidpetN for the matching unit.
 function World:groupUnit(unit)
 	if unit == "player" then
 		self.playerUnit = self.playerUnit or { name = self.player, class = self.playerClass, isPlayer = true }
@@ -1637,7 +1724,8 @@ function World:setMemberThreat(name, threat)
 	self:fire("UNIT_THREAT_LIST_UPDATE", "target")
 end
 
--- Gives the player a pet ({ name, threat? }, nil to dismiss it), as summoning one does.
+-- Gives the player a pet ({ name, threat?, family = { name, id }?, secretFamily? }, nil to dismiss
+-- it), as summoning one does.
 function World:setPet(pet)
 	self.playerPet = pet
 	self:fire("UNIT_PET", "player")
