@@ -1,0 +1,300 @@
+-- WaypointMarker: Blizzard's in-world marker for what the player super-tracks (a map pin, a quest),
+-- which the Forever client leaves at alpha 0, shown from a checkbox on the settings page.
+
+local wow = require("support.wow")
+local A = require("support.assert")
+
+local LABEL = "Show waypoint marker"
+local FAR = 400 -- yards, beyond the default hide range
+
+local function setup(opts)
+	opts = opts or {}
+	local world = wow.new({ saved = opts.saved })
+	world:loadAddon()
+	world.nav.distance = FAR
+	return world
+end
+
+local function reload(world)
+	return setup({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
+end
+
+local function checkbox(world)
+	return world:findCheckbox(world:openSettings("TinyTweaks"), LABEL)
+end
+
+local function setShown(world, on)
+	local box = checkbox(world)
+	if box:GetChecked() ~= on then
+		world:click(box)
+	end
+	world:closeSettings()
+end
+
+-- Tracks something and renders past Blizzard's 0.2 s of transparency after a tracking change.
+local function track(world, kind)
+	world:superTrack(kind or "UserWaypoint")
+	world:renderFrames(20)
+end
+
+-- The hide range slider and the text showing its value.
+local function hideRange(world)
+	local page = world:openSettings("TinyTweaks")
+	local label = world:findText(page, "Hide within")
+	local slider = label and world:findAnchoredTo(page, label, "Frame")
+	return slider, slider and world:findAnchoredTo(page, slider, "FontString")
+end
+
+local function setHideRange(world, yards)
+	world:dragSlider(hideRange(world), yards)
+	world:closeSettings()
+end
+
+local function alpha(world)
+	return world.superTrackedFrame:GetAlpha()
+end
+
+local function visible(world)
+	return world.superTrackedFrame:IsShown() and alpha(world) > 0.99
+end
+
+test("given_the_default_when_a_pin_is_tracked_then_the_marker_stays_hidden_as_blizzard_leaves_it", function()
+	-- Given
+	local world = setup()
+	-- When
+	track(world)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+	A.eq(world:saved().waypointMarker, nil, "saved setting")
+end)
+
+test("given_the_checkbox_on_when_a_pin_is_tracked_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_checkbox_on_when_a_quest_is_tracked_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "Quest")
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_checkbox_on_and_a_pin_tracked_when_frames_keep_rendering_then_the_marker_stays_shown", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world:renderFrames(300)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_checkbox_on_when_tracking_changes_then_the_marker_keeps_blizzards_brief_hide", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world:superTrack("Quest")
+	world:renderFrames(6) -- 0.1 s, inside Blizzard's 0.2 s
+	local during = alpha(world)
+	world:renderFrames(14)
+	-- Then
+	A.eq(during, 0, "alpha within Blizzard's transparency window")
+	A.truthy(visible(world), "marker shown after it")
+end)
+
+test("given_the_checkbox_on_when_tracking_stops_then_the_marker_hides", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world:superTrack(nil)
+	world:renderFrames(20)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_checkbox_on_when_the_target_has_no_screen_position_then_the_marker_hides", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.valid = false
+	world:renderFrames(1)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_checkbox_on_when_the_client_reports_a_real_navigation_state_then_blizzards_alpha_stands", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.state = world.Enum.NavigationState.Disabled
+	world:renderFrames(120)
+	-- Then
+	A.truthy(alpha(world) < 0.01, "marker fades out as Blizzard has it, alpha " .. alpha(world))
+end)
+
+test("given_the_marker_shown_when_the_checkbox_is_turned_off_then_it_fades_out_as_blizzard_has_it", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	setShown(world, false)
+	world:renderFrames(120)
+	-- Then
+	A.truthy(alpha(world) < 0.01, "marker alpha " .. alpha(world))
+	A.eq(world:saved().waypointMarker, nil, "saved setting")
+end)
+
+test("given_the_checkbox_on_when_the_game_reloads_then_the_marker_shows_without_touching_it", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	local after = reload(world)
+	track(after)
+	-- Then
+	A.truthy(visible(after), "marker shown at full alpha")
+	A.truthy(checkbox(after):GetChecked(), "checkbox checked")
+	after:closeSettings()
+end)
+
+test("given_the_checkbox_on_when_in_combat_then_the_marker_still_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	world:setCombat(true)
+	-- When
+	track(world)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_settings_page_when_hovering_the_checkbox_then_it_says_how_to_track_a_pin", function()
+	-- Given
+	local world = setup()
+	local box = checkbox(world)
+	-- When
+	local tooltip = world:hover(box)
+	-- Then
+	A.eq(box:GetChecked(), false, "checkbox state")
+	A.eq(tooltip[1], LABEL)
+	A.truthy(tooltip[2] and tooltip[2]:find("Ctrl-click", 1, true), "says how to place a pin")
+	world:closeSettings()
+end)
+
+test("given_a_client_without_the_navigation_marker_when_the_page_opens_then_there_is_no_checkbox", function()
+	-- Given
+	local world = wow.new()
+	world.loaded.Blizzard_QuestNavigation = true -- reported loaded, but its frame isn't there
+	-- When
+	world:loadAddon()
+	-- Then
+	A.eq(world:findCheckbox(world:openSettings("TinyTweaks"), LABEL), nil, "checkbox")
+	world:closeSettings()
+end)
+
+test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fades_out_as_blizzard_has_it", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.distance = 140
+	world:renderFrames(120)
+	-- Then
+	A.truthy(alpha(world) < 0.01, "marker alpha " .. alpha(world))
+end)
+
+test("given_the_player_near_the_target_when_moving_beyond_the_hide_range_then_the_marker_shows_again", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	world.nav.distance = 20
+	track(world)
+	-- When
+	world.nav.distance = 160
+	world:renderFrames(1)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_settings_page_when_opened_then_the_hide_range_shows_150_yards", function()
+	-- Given
+	local world = setup()
+	-- When
+	local slider, value = hideRange(world)
+	-- Then
+	A.eq(slider:GetValue(), 150, "slider value")
+	A.eq(world.ws[value].text, "150 yd", "value text")
+	world:closeSettings()
+end)
+
+test("given_a_hide_range_of_50_yards_when_60_yards_away_then_the_marker_shows_and_the_range_is_saved", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	setHideRange(world, 50)
+	world.nav.distance = 60
+	track(world)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+	A.eq(world:saved().waypointMarker, { show = true, hideWithin = 50 })
+end)
+
+test("given_a_hide_range_of_0_when_at_the_target_then_the_marker_never_hides", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 0)
+	-- When
+	world.nav.distance = 0.2
+	track(world)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+	local _, value = hideRange(world)
+	A.eq(world.ws[value].text, "Never", "value text")
+	world:closeSettings()
+end)
+
+test("given_a_hide_range_set_when_the_game_reloads_then_it_is_kept", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 300)
+	-- When
+	local after = reload(world)
+	local slider = hideRange(after)
+	-- Then
+	A.eq(slider:GetValue(), 300, "slider value")
+	after:closeSettings()
+end)
+
+test("given_the_hide_range_back_at_150_when_saved_then_only_the_checkbox_is_stored", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 60)
+	-- When
+	setHideRange(world, 150)
+	-- Then
+	A.eq(world:saved().waypointMarker, { show = true })
+end)

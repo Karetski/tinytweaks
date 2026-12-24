@@ -282,3 +282,73 @@ test("given_compact_on_when_the_tracker_lays_out_then_tinytweaks_adds_one_call_p
 	expected["QuestObjectiveTracker:SetHeight"] = expected["QuestObjectiveTracker:SetHeight"] + 1
 	A.eq(added, expected)
 end)
+
+-- The waypoint marker's hook runs on Blizzard's every-frame alpha update (T3, decision D13).
+local function markerWorld(withAddon, on)
+	local world = wow.new()
+	if withAddon then
+		world:loadAddon()
+	else
+		world:loadBlizzardAddon("Blizzard_QuestNavigation")
+	end
+	if on ~= nil then
+		local box = world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker")
+		world:click(box) -- on, which adds the hook
+		if not on then
+			world:click(box)
+		end
+		world:closeSettings()
+	end
+	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
+	world:superTrack("UserWaypoint")
+	world:renderFrames(20)
+	return world
+end
+
+test("given_the_waypoint_marker_never_on_when_frames_render_then_tinytweaks_makes_no_call_on_the_marker", function()
+	-- Given
+	local world, reference = markerWorld(true), markerWorld(false)
+	-- When
+	world:renderFrames(60)
+	reference:renderFrames(60)
+	-- Then
+	A.eq(world:calls(world.superTrackedFrame, "SetAlpha"), reference:calls(reference.superTrackedFrame, "SetAlpha"))
+end)
+
+test("given_the_waypoint_marker_on_when_frames_render_then_tinytweaks_adds_one_set_alpha_per_frame", function()
+	-- Given
+	local world = markerWorld(true, true)
+	local before = world:calls(world.superTrackedFrame, "SetAlpha")
+	-- When
+	world:renderFrames(60)
+	-- Then: Blizzard's own call and TinyTweaks' each frame
+	A.eq(world:calls(world.superTrackedFrame, "SetAlpha") - before, 120)
+end)
+
+-- Against a world where the hook is installed but the setting is off, so the emulator's
+-- hooksecurefunc wrapper allocates the same in both and only TinyTweaks' work differs.
+test("given_the_waypoint_marker_on_when_frames_render_then_tinytweaks_allocates_nothing", function()
+	-- Given
+	local on, off = markerWorld(true, true), markerWorld(true, false)
+	-- When
+	local onKB = allocatedKB(function()
+		on:renderFrames(1)
+	end, 200)
+	local offKB = allocatedKB(function()
+		off:renderFrames(1)
+	end, 200)
+	-- Then
+	A.truthy(onKB - offKB < 0.01, string.format("on %.3f KB, off %.3f KB per frame", onKB, offKB))
+end)
+
+test("given_the_waypoint_marker_turned_on_off_and_on_when_frames_render_then_its_hook_runs_once_per_frame", function()
+	-- Given
+	local world = markerWorld(true, false) -- on, then off
+	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker"))
+	world:closeSettings()
+	local before = world:calls(world.superTrackedFrame, "SetAlpha")
+	-- When
+	world:renderFrames(60)
+	-- Then: Blizzard's own call and one from TinyTweaks each frame
+	A.eq(world:calls(world.superTrackedFrame, "SetAlpha") - before, 120)
+end)

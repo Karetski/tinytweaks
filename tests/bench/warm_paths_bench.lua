@@ -114,3 +114,31 @@ end)
 bench("threat update, meter showing, 40-player raid", function()
 	return threatBench(39, true)
 end)
+
+-- One rendered frame of Blizzard's marker update while a pin is tracked.
+local function markerBench(withAddon, on)
+	local world = wow.new()
+	if withAddon then
+		world:loadAddon()
+	else
+		world:loadBlizzardAddon("Blizzard_QuestNavigation")
+	end
+	if on then
+		world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker"))
+		world:closeSettings()
+	end
+	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
+	world:superTrack("UserWaypoint")
+	world:renderFrames(20)
+	return function()
+		world:renderFrames(1)
+	end
+end
+
+bench("waypoint marker frame, Blizzard only (baseline)", function()
+	return markerBench(false)
+end)
+
+bench("waypoint marker frame, marker on", function()
+	return markerBench(true, true)
+end)

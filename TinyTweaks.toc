@@ -10,4 +10,5 @@ EditModePosition.lua
 RaidGroupGrid.lua
 ThreatMeter.lua
 QuestTracker.lua
+WaypointMarker.lua
 Options.lua
