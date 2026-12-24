@@ -1,4 +1,4 @@
--- ThreatMeter: the player's threat on their target, next to the Target frame, in combat.
+-- ThreatMeter: who has the most threat on the player's target, next to the Target frame, in combat.
 
 local wow = require("support.wow")
 local A = require("support.assert")
@@ -37,16 +37,46 @@ local function meter(world)
 	end
 end
 
+-- The first row's status bar.
 local function bar(world)
 	return world:findKind(meter(world), "StatusBar")
 end
 
+-- The shown rows, top to bottom, as { name, percentage } texts.
+local function rows(world)
+	local out = {}
+	for _, obj in ipairs(world:descendants(meter(world))) do
+		if obj:GetObjectType() == "StatusBar" and obj:IsVisible() then
+			local texts = world:state(obj).children
+			out[#out + 1] = { texts[1]:GetText(), texts[2]:GetText() }
+		end
+	end
+	return out
+end
+
+-- The first row's percentage.
 local function meterText(world)
-	return world:findKind(meter(world), "FontString"):GetText()
+	local first = rows(world)[1]
+	return first and first[2]
+end
+
+-- Threat events are coalesced to one update per frame.
+local function threat(world, values, secret)
+	world:setThreat(values, secret)
+	world:nextFrame()
 end
 
 local function section(world)
 	return checkbox(world):GetParent()
+end
+
+-- The settings section's typed boxes, by their tooltip titles.
+local function paddingBox(world)
+	return world:findByTooltip(section(world), "Padding")
+end
+
+local function widthBox(world)
+	return world:findByTooltip(section(world), "Width")
 end
 
 local function place(world)
@@ -77,10 +107,10 @@ local function listening(world)
 end
 
 -- In combat with a hostile target, at this threat: { isTanking, status, scaled, raw, rawThreat }.
-local function fighting(world, threat, secret)
+local function fighting(world, values, secret)
 	world:setTarget({ hostile = true, secret = secret })
 	world:setCombat(true)
-	world:setThreat(threat)
+	threat(world, values)
 end
 
 -- Off by default ------------------------------------------------------------------------------
@@ -109,9 +139,7 @@ test("given_the_meter_on_when_fighting_a_hostile_target_then_it_shows_the_player
 	A.truthy(shown(world))
 	A.eq(meterText(world), "87%")
 	A.eq(bar(world):GetValue(), 87.4)
-	local label = world:findKind(meter(world), "FontString")
-	A.eq(label:GetParent(), bar(world), "the percentage is on the bar")
-	A.eq({ label:GetPoint(1) }, { "CENTER", bar(world), "CENTER", 0, 0 })
+	A.eq(rows(world), { { "Tester", "87%" } })
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, 2 })
 	A.eq({ bar(world):GetMinMaxValues() }, { 0, 100 })
 	A.eq({ bar(world):GetStatusBarColor() }, { 1, 0.6, 0, 1 })
@@ -123,7 +151,7 @@ test("given_the_meter_showing_when_the_players_threat_changes_then_it_follows", 
 	turnOn(world)
 	fighting(world, { false, 0, 40, 30, 3000 })
 	-- When
-	world:setThreat({ true, 3, 100, 120, 12000 })
+	threat(world, { true, 3, 100, 120, 12000 })
 	-- Then
 	A.eq(meterText(world), "100%")
 	A.eq(bar(world):GetValue(), 100)
@@ -187,10 +215,13 @@ test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_sh
 	local page = world:openSettings("TinyTweaks")
 	-- When
 	world:click(world:findCheckbox(page, "Show threat meter"))
-	-- Then: a sample where the meter goes, gone with the page
+	-- Then: a sample list of the default 5 rows where the meter goes, gone with the page
 	A.truthy(shown(world))
-	A.eq(meterText(world), "75%")
-	A.eq({ bar(world):GetStatusBarColor() }, { 1, 0.6, 0, 1 })
+	A.eq(rows(world), {
+		{ "Tank", "100%" }, { "Tester", "85%" },
+		{ "Group member", "60%" }, { "Group member", "54%" }, { "Group member", "48%" },
+	})
+	A.eq({ bar(world):GetStatusBarColor() }, { 1, 0, 0, 1 })
 	world:closeSettings()
 	A.falsy(shown(world))
 end)
@@ -277,7 +308,7 @@ test("given_the_meter_on_when_the_player_isnt_on_the_targets_threat_list_then_it
 	turnOn(world)
 	fighting(world, { false, 1, 87, 70, 7000 })
 	-- When
-	world:setThreat(nil)
+	threat(world, nil)
 	-- Then
 	A.falsy(shown(world))
 end)
@@ -289,7 +320,7 @@ test("given_the_meter_showing_when_unchecked_then_it_hides_and_stops_watching_th
 	fighting(world, { false, 1, 87, 70, 7000 })
 	-- When
 	world:click(checkbox(world))
-	world:setThreat({ false, 2, 95, 80, 8000 })
+	threat(world, { false, 2, 95, 80, 8000 })
 	-- Then
 	A.falsy(shown(world))
 	A.falsy(listening(world))
@@ -340,6 +371,318 @@ test("given_the_meter_showing_when_another_units_threat_list_changes_then_it_doe
 	A.eq(world.threatQueries, queries)
 end)
 
+-- Group list ---------------------------------------------------------------------------------
+
+-- A party: threat is { isTanking, status, scaled, raw, rawThreat }; Frosty isn't on the list.
+local function party()
+	return {
+		{ name = "Tankard", class = "WARRIOR", threat = { true, 3, 100, 100, 10000 } },
+		{ name = "Shadow", class = "ROGUE", threat = { false, 0, 64, 70, 7000 } },
+		{ name = "Halo", class = "PRIEST", threat = { false, 0, 20, 30, 3000 } },
+		{ name = "Frosty", class = "MAGE" },
+	}
+end
+
+local function rowFrame(world, index)
+	local n = 0
+	for _, obj in ipairs(world:descendants(meter(world))) do
+		if obj:GetObjectType() == "StatusBar" and obj:IsVisible() then
+			n = n + 1
+			if n == index then
+				return obj:GetParent(), obj
+			end
+		end
+	end
+end
+
+local function setRows(world, limit)
+	local page = world:openSettings("TinyTweaks")
+	for _ = limit, 4 do
+		world:click(world:findButton(page, "-"))
+	end
+	for _ = 6, limit do
+		world:click(world:findButton(page, "+"))
+	end
+	world:closeSettings()
+end
+
+test("given_a_party_fighting_when_threat_updates_then_the_meter_lists_everyone_on_the_threat_list_most_threat_first", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: sorted by raw threat; Frosty isn't on the list
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Halo", "20%" } })
+	A.eq(meter(world):GetHeight(), 4 * 16 + 2)
+end)
+
+test("given_a_party_when_a_members_threat_overtakes_the_players_then_the_rows_reorder", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- When
+	world:setMemberThreat("Shadow", { false, 1, 86, 95, 9500 })
+	world:nextFrame()
+	-- Then
+	A.eq(rows(world)[2], { "Shadow", "86%" })
+	A.eq(rows(world)[3], { "Tester", "81%" })
+end)
+
+test("given_a_party_when_the_player_isnt_on_the_threat_list_then_the_others_show_without_a_player_row", function()
+	-- Given: a healer who hasn't drawn threat yet
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	-- When
+	fighting(world, nil)
+	-- Then
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Shadow", "64%" }, { "Halo", "20%" } })
+end)
+
+test("given_two_rows_when_the_player_is_third_then_the_top_two_show_with_the_player_below_them", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	setRows(world, 2)
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 0, 45, 50, 5000 })
+	-- Then
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Shadow", "64%" }, { "Tester", "45%" } })
+end)
+
+test("given_two_rows_when_the_player_is_in_the_top_two_then_only_two_rows_show", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	setRows(world, 2)
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" } })
+	A.eq(meter(world):GetHeight(), 2 * 16 + 2)
+end)
+
+test("given_a_raid_when_fighting_then_the_player_is_listed_once", function()
+	-- Given: the player is raid3, between members
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party(), true, 3)
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Halo", "20%" } })
+end)
+
+test("given_the_list_when_shown_then_names_take_their_class_color_and_the_players_row_has_a_gold_border", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	local tank, tankBar = rowFrame(world, 1)
+	local you = rowFrame(world, 2)
+	local warrior = world.G.RAID_CLASS_COLORS.WARRIOR
+	A.eq({ world:state(tankBar).children[1]:GetTextColor() }, { warrior.r, warrior.g, warrior.b, nil })
+	A.eq(world:state(you).backdropBorderColor, { 1, 0.82, 0, 1 })
+	A.eq(world:state(tankBar).children[1]:GetFontObject(), "GameFontNormalSmallOutline", "outlined, readable on any bar color")
+	A.eq(world:state(tank).backdropBorderColor, { 0.6, 0.6, 0.6, 1 })
+end)
+
+test("given_secret_threat_values_in_a_group_when_fighting_then_only_the_players_row_shows", function()
+	-- Given: a boss, whose values the client hides, so the list can't be sorted
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 }, true)
+	-- Then
+	A.eq(rows(world), { { "Tester", "81%" } })
+end)
+
+test("given_a_burst_of_threat_events_in_one_frame_when_the_frame_ends_then_the_list_is_read_once", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	local queries = world.threatQueries
+	-- When
+	for _ = 1, 10 do
+		world:fire("UNIT_THREAT_LIST_UPDATE", "target")
+	end
+	world:nextFrame()
+	-- Then: one query for the player, each of the 4 party members and each of their 5 pet slots
+	A.eq(world.threatQueries - queries, 10)
+end)
+
+test("given_secret_threat_values_in_a_raid_when_threat_updates_then_only_the_player_is_queried", function()
+	-- Given: only the player's row can show, so the 39 others aren't asked
+	local world = setup()
+	turnOn(world)
+	local members = {}
+	for i = 1, 39 do
+		members[i] = { name = "Member" .. i, class = "WARRIOR", threat = { false, 0, i, i, i * 100 } }
+	end
+	world:setGroup(members, true)
+	fighting(world, { false, 1, 81, 90, 9000 }, true)
+	local queries = world.threatQueries
+	-- When
+	world:fire("UNIT_THREAT_LIST_UPDATE", "target")
+	world:nextFrame()
+	-- Then
+	A.eq(world.threatQueries - queries, 1)
+	A.eq(rows(world), { { "Tester", "81%" } })
+end)
+
+test("given_a_burst_of_roster_changes_in_combat_when_the_frame_ends_then_the_list_is_read_once", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	local queries = world.threatQueries
+	-- When
+	for _ = 1, 10 do
+		world:fire("GROUP_ROSTER_UPDATE")
+	end
+	world:nextFrame()
+	-- Then: the player, 4 members and 5 pet slots, once
+	A.eq(world.threatQueries - queries, 10)
+end)
+
+test("given_pets_on_the_threat_list_when_fighting_then_they_are_listed_in_indented_rows_in_their_owners_class_color", function()
+	-- Given: the player's imp and the warrior's pet
+	local world = setup()
+	turnOn(world)
+	local members = party()
+	members[1].pet = { name = "Fang", threat = { false, 0, 50, 60, 6000 } }
+	world:setGroup(members)
+	world:setPet({ name = "Imp", threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: sorted with the players; a pet's row keeps its colors and is indented, right edges aligned
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Fang", "50%" }, { "Imp", "30%" } })
+	local fang, fangBar = rowFrame(world, 4)
+	local warrior = world.G.RAID_CLASS_COLORS.WARRIOR
+	A.eq({ world:state(fangBar).children[1]:GetTextColor() }, { warrior.r, warrior.g, warrior.b })
+	A.eq({ fangBar:GetStatusBarColor() }, { 0.69, 0.69, 0.69, 1 })
+	local shadow = rowFrame(world, 3)
+	A.eq({ select(4, fang:GetPoint(1)) }, { 12, -3 * 16 })
+	A.eq(fang:GetWidth(), 122 - 12)
+	A.eq({ select(4, shadow:GetPoint(1)) }, { 0, -2 * 16 })
+	A.eq(shadow:GetWidth(), 122)
+end)
+
+test("given_a_pets_row_when_a_player_takes_its_place_then_the_row_is_full_width_again", function()
+	-- Given: the imp is ahead of the player
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", threat = { true, 3, 100, 100, 9000 } })
+	fighting(world, { false, 1, 60, 70, 7000 })
+	A.eq(rowFrame(world, 1):GetWidth(), 110)
+	-- When: the player overtakes it
+	threat(world, { true, 3, 100, 100, 9900 })
+	-- Then
+	A.eq(rows(world)[1][1], "Tester")
+	A.eq({ select(4, rowFrame(world, 1):GetPoint(1)) }, { 0, 0 })
+	A.eq(rowFrame(world, 1):GetWidth(), 122)
+end)
+
+test("given_an_indented_pet_row_when_the_width_changes_then_it_stays_indented_and_aligned", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setPet({ name = "Imp", threat = { true, 3, 100, 100, 9000 } })
+	fighting(world, { false, 1, 60, 70, 7000 })
+	-- When
+	world:typeInto(widthBox(world), "200")
+	-- Then
+	A.eq(rowFrame(world, 1):GetWidth(), 206 - 12)
+	A.eq(rowFrame(world, 2):GetWidth(), 206)
+end)
+
+test("given_a_raid_when_the_player_has_a_pet_then_it_is_listed_once", function()
+	-- Given: the player's pet is both "pet" and their raidpet unit
+	local world = setup()
+	turnOn(world)
+	world:setGroup(party(), true, 2)
+	world:setPet({ name = "Imp", threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	local imps = 0
+	for _, row in ipairs(rows(world)) do
+		imps = imps + (row[1] == "Imp" and 1 or 0)
+	end
+	A.eq(imps, 1)
+end)
+
+test("given_include_pets_unchecked_when_fighting_then_pets_are_left_out_and_it_is_kept_after_reload", function()
+	-- Given
+	local world = setup()
+	local page = world:openSettings("TinyTweaks")
+	world:click(world:findCheckbox(page, "Show threat meter"))
+	-- When
+	world:click(world:findCheckbox(page, "Include pets"))
+	world:closeSettings()
+	world:setPet({ name = "Imp", threat = { false, 0, 30, 40, 4000 } })
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world), { { "Tester", "81%" } })
+	A.eq(world:saved().threatMeter, { enabled = true, pets = false })
+	local after = reload(world)
+	A.falsy(after:findCheckbox(after:openSettings("TinyTweaks"), "Include pets"):GetChecked())
+end)
+
+test("given_the_defaults_when_the_settings_page_opens_then_include_pets_is_checked", function()
+	-- Given / When
+	local world = setup()
+	-- Then
+	A.truthy(world:findCheckbox(world:openSettings("TinyTweaks"), "Include pets"):GetChecked())
+end)
+
+test("given_the_rows_setting_when_stepped_then_it_stays_within_1_to_10_and_is_kept_after_reload", function()
+	-- Given
+	local world = setup()
+	local page = world:openSettings("TinyTweaks")
+	local minus, plus = world:findButton(page, "-"), world:findButton(page, "+")
+	-- When / Then
+	for _ = 1, 4 do
+		world:click(minus)
+	end
+	A.truthy(world:findText(section(world), "1"))
+	A.falsy(minus:IsEnabled())
+	for _ = 1, 9 do
+		world:click(plus)
+	end
+	A.truthy(world:findText(section(world), "10"))
+	A.falsy(plus:IsEnabled())
+	A.eq(world:saved().threatMeter, { rows = 10 })
+	local after = reload(world)
+	after:openSettings("TinyTweaks")
+	A.truthy(after:findText(section(after), "10"))
+end)
+
+test("given_one_row_and_a_target_when_the_settings_page_is_open_then_the_preview_shows_the_tank_and_the_player", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	setRows(world, 1)
+	world:setTarget({ hostile = false })
+	-- When
+	world:openSettings("TinyTweaks")
+	-- Then
+	A.eq(rows(world), { { "Tank", "100%" }, { "Tester", "85%" } })
+end)
+
 -- Position -----------------------------------------------------------------------------------
 
 test("given_the_defaults_when_the_meter_shows_then_it_sits_2_above_the_name_strip_centered_on_the_bars", function()
@@ -347,7 +690,7 @@ test("given_the_defaults_when_the_meter_shows_then_it_sits_2_above_the_name_stri
 	local world = setup()
 	-- Then
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, 2 })
-	A.eq(world:findKind(section(world), "EditBox"):GetText(), "2")
+	A.eq(paddingBox(world):GetText(), "2")
 end)
 
 test("given_each_side_when_picked_then_the_meter_anchors_to_the_visible_part_on_that_side", function()
@@ -372,7 +715,7 @@ test("given_a_typed_padding_when_entered_then_the_meter_moves_that_far_from_the_
 	local page = world:openSettings("TinyTweaks")
 	world:click(world:findButton(page, "Below"))
 	-- When
-	world:typeInto(world:findKind(section(world), "EditBox"), "24")
+	world:typeInto(paddingBox(world), "24")
 	-- Then
 	A.eq(place(world), { "TOP", "manaBar", "BOTTOM", 0, -24 })
 	A.eq(world:saved().threatMeter, { side = "BOTTOM", padding = 24 })
@@ -382,7 +725,7 @@ test("given_a_negative_padding_when_entered_then_the_meter_overlaps_the_frame_by
 	-- Given
 	local world = setup()
 	local page = world:openSettings("TinyTweaks")
-	local box = world:findKind(section(world), "EditBox")
+	local box = paddingBox(world)
 	-- When / Then: on every side the meter moves toward and over the frame
 	world:typeInto(box, "-8")
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, -8 })
@@ -396,7 +739,7 @@ end)
 test("given_a_padding_out_of_range_or_not_a_number_when_entered_then_it_is_clamped_or_ignored", function()
 	-- Given
 	local world = setup()
-	local box = world:findKind(section(world), "EditBox")
+	local box = paddingBox(world)
 	-- When / Then
 	world:typeInto(box, "250")
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, 100 })
@@ -408,13 +751,48 @@ test("given_a_padding_out_of_range_or_not_a_number_when_entered_then_it_is_clamp
 	A.eq(box:GetText(), "-100")
 end)
 
+test("given_a_typed_width_when_entered_then_the_meter_and_every_row_take_it_and_it_is_kept_after_reload", function()
+	-- Given
+	local world = setup()
+	-- When
+	world:typeInto(widthBox(world), "180")
+	-- Then: the bar's width plus its 3-pixel border on each side
+	A.eq(meter(world):GetWidth(), 186)
+	A.eq(bar(world):GetParent():GetWidth(), 186)
+	A.eq(world:saved().threatMeter, { width = 180 })
+	local after = reload(world)
+	A.eq(meter(after):GetWidth(), 186)
+	A.eq(widthBox(after):GetText(), "180")
+end)
+
+test("given_a_width_out_of_range_when_entered_then_it_is_clamped_to_60_to_300", function()
+	-- Given
+	local world = setup()
+	local box = widthBox(world)
+	-- When / Then
+	world:typeInto(box, "20")
+	A.eq(meter(world):GetWidth(), 66)
+	world:typeInto(box, "999")
+	A.eq(meter(world):GetWidth(), 306)
+	A.eq(box:GetText(), "300")
+end)
+
+test("given_the_defaults_when_loaded_then_the_bars_are_116_wide_2_above_the_frame", function()
+	-- Given / When
+	local world = setup()
+	-- Then: the bar's width plus its 3-pixel border on each side
+	A.eq(meter(world):GetWidth(), 122)
+	A.eq(widthBox(world):GetText(), "116")
+	A.eq(paddingBox(world):GetText(), "2")
+end)
+
 test("given_a_custom_position_when_the_ui_reloads_or_the_meter_is_turned_off_then_it_is_kept", function()
 	-- Given
 	local world = setup()
 	local page = world:openSettings("TinyTweaks")
 	world:click(world:findCheckbox(page, "Show threat meter"))
 	world:click(world:findButton(page, "Left"))
-	world:typeInto(world:findKind(section(world), "EditBox"), "10")
+	world:typeInto(paddingBox(world), "10")
 	-- When
 	world:click(world:findCheckbox(page, "Show threat meter"))
 	local after = reload(world)
@@ -445,10 +823,10 @@ test("given_the_settings_page_when_opened_then_show_threat_meter_sits_below_the_
 	local page = world:openSettings("TinyTweaks")
 	-- Then: it is anchored below the minimap checkbox, and the next section below it
 	local minimap = world:findCheckbox(page, "Show minimap button")
-	local threat = world:findCheckbox(page, "Show threat meter")
-	local _, relativeTo = threat:GetParent():GetPoint(1)
+	local box = world:findCheckbox(page, "Show threat meter")
+	local _, relativeTo = box:GetParent():GetPoint(1)
 	A.eq(relativeTo, minimap)
-	A.truthy(world:findAnchoredTo(page, threat:GetParent()), "the next section hangs below it")
+	A.truthy(world:findAnchoredTo(page, box:GetParent()), "the next section hangs below it")
 end)
 
 test("given_a_client_without_the_threat_api_when_loaded_then_there_is_no_threat_meter_setting_and_no_error", function()
@@ -468,5 +846,5 @@ test("given_the_threat_meter_checkbox_when_hovered_then_the_tooltip_says_what_it
 	-- When
 	local lines = world:hover(checkbox(world))
 	-- Then
-	A.eq(lines, { "Show threat meter", "Shows your threat on your target next to the Target frame while you're in combat." })
+	A.eq(lines, { "Show threat meter", "Lists who has the most threat on your target, and your own threat, next to the Target frame while you're in combat." })
 end)

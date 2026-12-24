@@ -86,15 +86,31 @@ bench("Edit Mode dialog update for a fine-tunable frame", function()
 	end
 end)
 
-bench("threat update, meter showing", function()
+local function threatBench(size, raid)
 	local world = wow.new()
 	world:loadAddon()
 	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
+	world:closeSettings()
+	local members = {}
+	for i = 1, size do
+		members[i] = { name = "Member" .. i, class = "WARRIOR", threat = { false, 0, i, i, i * 100 } }
+	end
+	world:setGroup(members, raid)
 	world:setTarget({ hostile = true })
 	world:setCombat(true)
 	world:setThreat({ false, 1, 50, 40, 4000 })
+	world:nextFrame()
 	local meter = world:findAnchoredTo(world.UIParent, world.targetParts.name, "Frame")
 	return function()
 		world:runScript(meter, "OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
+		world:nextFrame()
 	end
+end
+
+bench("threat update, meter showing, solo", function()
+	return threatBench(0)
+end)
+
+bench("threat update, meter showing, 40-player raid", function()
+	return threatBench(39, true)
 end)
