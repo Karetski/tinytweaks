@@ -51,7 +51,7 @@ Select the raid frames in Edit Mode to open the **Group Layout** panel. It only 
 ### Threat meter
 A short list next to the Target frame shows who in your party or raid has the most threat on your target while you're in combat, and your own threat.
 
-- Each row shows a player's class icon, their name in their class color and their share of the threat needed to pull aggro: at 100% the target attacks them. The most threat is at the top.
+- Each row shows a player's class icon, their name in their class color, their group role (tank, healer or damage) and their share of the threat needed to pull aggro: at 100% the target attacks them. The most threat is at the top. Players with no role assigned, and pets, show no role icon.
 - Your own row has a gold border. When you're not among the top rows, it's added below them.
 - Pets, yours and your group's, are listed too. A pet's row looks like its owner's, in the owner's class color and with your gold border for your own pet, but is shorter, with smaller text and an icon of its kind (a wolf, an imp…). Temporary summons such as guardians and totems can't be listed.
 - A bar's color is the game's threat color for that player:
@@ -65,10 +65,11 @@ A short list next to the Target frame shows who in your party or raid has the mo
 Turn it on with **Show threat meter** on the **Combat** tab of TinyTweaks settings. It's off by default. Below it, once it's on:
 
 - **Rows**: how many players the list shows, from 1 to 10 (5 by default).
-- **Width**: how wide the bars are, from 60 to 300 (116 by default). Names that don't fit are cut off.
+- **Width**: how wide the bars are, from 100 to 300 (116 by default). Names that don't fit are cut off.
 - **Position**: the side of the Target frame the meter sits on: *Above* (the default), *Below*, *Left* or *Right*. If the target's buffs are on the same side, pick another.
 - **Padding**: the space between the meter and the Target frame's border, from -100 to 100. Below 0 the meter overlaps the frame.
 - **Include pets**: uncheck it to list players only.
+- **Show roles**: uncheck it to hide the role icons.
 
 While the Combat tab is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
 

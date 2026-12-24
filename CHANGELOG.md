@@ -13,10 +13,11 @@ player can notice; development tooling and refactors don't belong here.
   the other sections), with the quests moved up into the room they leave. Turn it on with
   **Compact quest tracker** on the Map & Quests tab of the settings.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
-  on your target while you're in combat, and your own threat, each player with their class icon.
+  on your target while you're in combat, and your own threat, each player with their class icon
+  and group role.
   Pets are listed too, in shorter rows like their owner's with an icon of their kind. Turn it on with **Show threat
   meter** on the Combat tab of the settings, and pick how many rows it shows, how wide they are,
-  the side of the Target frame it sits on and how far from it.
+  the side of the Target frame it sits on and how far from it, and whether it shows roles.
 - TinyTweaks settings, in their own window that works in combat too: drag it anywhere (**Reset**
   puts it back), close it with Escape. Settings are on tabs (General, Combat, Map & Quests); each
   number has a slider and a box to type the value, and settings that depend on another one are

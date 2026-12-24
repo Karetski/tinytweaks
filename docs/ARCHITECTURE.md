@@ -274,9 +274,9 @@ TinyTweaksDB = {
 	window = { -- Options; account-wide, absent while the settings window is in the middle
 		x = number, y = number, -- its center from the screen's center, whole pixels
 	},
-	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2, 5 rows, width 116, pets)
+	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2, 5 rows, width 116, pets, roles)
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
-		width = 60..300?, pets = false?,
+		width = 100..300?, pets = false?, roles = false?,
 	},
 	questTracker = { -- QuestTracker; account-wide, absent while off
 		compact = true,

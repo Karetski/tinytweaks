@@ -78,6 +78,12 @@ local function rowIcon(world, index)
 	return world:state(rowBar).children[3]
 end
 
+-- A row's role icon, after its class icon on the bar.
+local function roleIcon(world, index)
+	local _, rowBar = rowFrame(world, index)
+	return world:state(rowBar).children[4]
+end
+
 -- The first row's percentage.
 local function meterText(world)
 	local first = rows(world)[1]
@@ -262,6 +268,11 @@ test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_sh
 		A.truthy(rowIcon(world, i):IsShown(), "row " .. i .. " has an icon")
 	end
 	A.eq(world:state(rowFrame(world, 3)).backdropBorderColor, { 1, 0.82, 0, 1 })
+	-- The sample tank's role, and the player's own (none here); pets have none
+	A.eq(roleIcon(world, 1):GetAtlas(), "roleicon-tiny-tank")
+	A.falsy(roleIcon(world, 2):IsShown())
+	A.falsy(roleIcon(world, 3):IsShown())
+	A.eq(roleIcon(world, 4):GetAtlas(), "roleicon-tiny-dps")
 	world:closeTinyTweaks()
 	A.falsy(shown(world))
 end)
@@ -873,6 +884,182 @@ test("given_the_defaults_when_the_settings_window_opens_then_include_pets_is_che
 	A.truthy(world:findKind(setting(world, "Include pets"), "CheckButton"):GetChecked())
 end)
 
+-- Roles --------------------------------------------------------------------------------------
+
+-- Where a row's name ends on its bar.
+local function nameEnd(world, index)
+	local _, rowBar = rowFrame(world, index)
+	for i = 1, 2 do
+		local point, _, _, x = world:state(rowBar).children[1]:GetPoint(i)
+		if point == "RIGHT" then
+			return x
+		end
+	end
+end
+
+-- The party with group roles: the warrior tanks, the priest heals, the rogue has none.
+local function partyWithRoles()
+	local members = party()
+	members[1].role, members[2].role, members[3].role = "TANK", "NONE", "HEALER"
+	return members
+end
+
+test("given_a_party_with_roles_when_listed_then_each_players_row_has_their_role_icon_before_the_percentage", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(partyWithRoles())
+	world:setRole("player", "DAMAGER")
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: tank, the player's damage and the healer, as tall as the bar, left of the percentage
+	A.eq(rows(world), { { "Tankard", "100%" }, { "Tester", "81%" }, { "Shadow", "64%" }, { "Halo", "20%" } })
+	A.truthy(roleIcon(world, 1):IsShown())
+	A.eq(roleIcon(world, 1):GetAtlas(), "roleicon-tiny-tank")
+	A.eq(roleIcon(world, 2):GetAtlas(), "roleicon-tiny-dps")
+	A.eq(roleIcon(world, 4):GetAtlas(), "roleicon-tiny-healer")
+	A.eq({ roleIcon(world, 1):GetSize() }, { 12, 12 })
+	A.eq({ roleIcon(world, 1):GetPoint(1) }, { "RIGHT", select(2, rowFrame(world, 1)), "RIGHT", -32, 0 })
+	A.eq(nameEnd(world, 1), -46, "the name ends 2 pixels before the role icon")
+end)
+
+test("given_a_player_without_a_role_when_listed_then_their_row_has_no_role_icon_and_the_name_reaches_the_percentage", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(partyWithRoles())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: the rogue and the player (no role set) have none
+	A.eq(rows(world)[3][1], "Shadow")
+	A.falsy(roleIcon(world, 3):IsShown())
+	A.eq(nameEnd(world, 3), -32)
+	A.falsy(roleIcon(world, 2):IsShown())
+end)
+
+test("given_a_role_icon_when_the_row_shows_a_player_without_one_then_the_icon_hides_and_the_name_reaches_the_percentage", function()
+	-- Given: the tank at the top
+	local world = setup()
+	turnOn(world)
+	world:setGroup(partyWithRoles())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- When: the rogue takes the top row
+	world:setMemberThreat("Shadow", { true, 3, 100, 100, 20000 })
+	world:nextFrame()
+	-- Then
+	A.eq(rows(world)[1][1], "Shadow")
+	A.falsy(roleIcon(world, 1):IsShown())
+	A.eq(nameEnd(world, 1), -32)
+	A.eq(roleIcon(world, 2):GetAtlas(), "roleicon-tiny-tank")
+	A.eq(nameEnd(world, 2), -46)
+end)
+
+test("given_a_meter_in_combat_when_a_role_is_assigned_then_the_row_shows_it_at_once", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setGroup(partyWithRoles())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- When
+	world:setRole("Shadow", "DAMAGER")
+	-- Then: without waiting for the throttle
+	A.truthy(roleIcon(world, 3):IsShown())
+	A.eq(roleIcon(world, 3):GetAtlas(), "roleicon-tiny-dps")
+end)
+
+test("given_pets_on_the_threat_list_when_fighting_then_their_rows_have_no_role_icon", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world:setRole("player", "DAMAGER")
+	world:setPet({ name = "Wolfie", family = WOLF, threat = { false, 0, 30, 40, 4000 } })
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world), { { "Tester", "81%" }, { "Wolfie", "30%" } })
+	A.truthy(roleIcon(world, 1):IsShown())
+	A.falsy(roleIcon(world, 2):IsShown())
+end)
+
+test("given_a_secret_role_when_listed_then_the_row_has_no_role_icon_and_no_error", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	local members = partyWithRoles()
+	members[1].secretRole = true
+	world:setGroup(members)
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world)[1][1], "Tankard")
+	A.falsy(roleIcon(world, 1):IsShown())
+	A.eq(world.errors, {})
+end)
+
+test("given_a_client_without_the_role_icon_atlas_when_listed_then_rows_have_no_role_icon", function()
+	-- Given
+	local world = setup()
+	turnOn(world)
+	world.atlases["roleicon-tiny-tank"] = nil
+	world:setGroup(partyWithRoles())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then: the tank has none, the healer still does
+	A.falsy(roleIcon(world, 1):IsShown())
+	A.eq(nameEnd(world, 1), -32)
+	A.truthy(roleIcon(world, 4):IsShown())
+end)
+
+test("given_a_client_without_group_roles_when_listed_then_rows_have_no_role_icon_and_no_error", function()
+	-- Given
+	local world = wow.new()
+	rawset(world.G, "UnitGroupRolesAssigned", nil)
+	world:loadAddon()
+	turnOn(world)
+	world:setGroup(partyWithRoles())
+	-- When
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world)[1][1], "Tankard")
+	A.falsy(roleIcon(world, 1):IsShown())
+	A.eq(world.errors, {})
+end)
+
+test("given_show_roles_unchecked_when_fighting_then_rows_have_no_role_icon_and_it_is_kept_after_reload", function()
+	-- Given
+	local world = setup()
+	openOn(world)
+	-- When
+	world:click(world:findKind(setting(world, "Show roles"), "CheckButton"))
+	world:closeTinyTweaks()
+	world:setGroup(partyWithRoles())
+	fighting(world, { false, 1, 81, 90, 9000 })
+	-- Then
+	A.eq(rows(world)[1][1], "Tankard")
+	A.falsy(roleIcon(world, 1):IsShown())
+	A.eq(nameEnd(world, 1), -32)
+	A.eq(world:saved().threatMeter, { enabled = true, roles = false })
+	local after = reload(world)
+	A.falsy(after:findKind(after:settingRow("Combat", "Show roles"), "CheckButton"):GetChecked())
+end)
+
+test("given_the_defaults_when_the_settings_window_opens_then_show_roles_is_checked", function()
+	-- Given / When
+	local world = setup()
+	-- Then
+	A.truthy(world:findKind(setting(world, "Show roles"), "CheckButton"):GetChecked())
+end)
+
+test("given_the_show_roles_checkbox_when_hovered_then_the_tooltip_says_what_it_shows", function()
+	-- Given
+	local world = setup()
+	openOn(world)
+	-- When
+	local lines = world:hover(world:findKind(setting(world, "Show roles"), "CheckButton"))
+	-- Then
+	A.eq(lines, { "Show roles", "Shows each player's group role (tank, healer or damage) before their threat. Players without a role show none." })
+end)
+
 test("given_the_rows_setting_when_set_then_it_stays_within_1_to_10_and_is_kept_after_reload", function()
 	-- Given
 	local world = setup()
@@ -984,17 +1171,26 @@ test("given_a_typed_width_when_entered_then_the_meter_and_every_row_take_it_and_
 	A.eq(widthBox(after):GetText(), "180")
 end)
 
-test("given_a_width_out_of_range_when_entered_then_it_is_clamped_to_60_to_300", function()
+test("given_a_width_out_of_range_when_entered_then_it_is_clamped_to_100_to_300", function()
 	-- Given
 	local world = setup()
 	openOn(world)
 	local box = widthBox(world)
-	-- When / Then
+	-- When / Then: at 100 the name keeps 40 pixels between the class and role icons
 	world:typeInto(box, "20")
-	A.eq(meter(world):GetWidth(), 66)
+	A.eq(meter(world):GetWidth(), 106)
+	A.eq(box:GetText(), "100")
 	world:typeInto(box, "999")
 	A.eq(meter(world):GetWidth(), 306)
 	A.eq(box:GetText(), "300")
+end)
+
+test("given_a_saved_width_below_the_minimum_when_loaded_then_the_bars_take_the_minimum", function()
+	-- Given / When: a width saved while 60 was the minimum
+	local world = setup({ saved = { TinyTweaksDB = { threatMeter = { width = 80 } } } })
+	-- Then
+	A.eq(meter(world):GetWidth(), 106)
+	A.eq(widthBox(world):GetText(), "100")
 end)
 
 test("given_the_defaults_when_loaded_then_the_bars_are_116_wide_2_above_the_frame", function()
@@ -1043,7 +1239,7 @@ test("given_the_settings_window_when_opened_on_combat_then_the_threat_meter_sect
 	-- Then: under its title, each row below the one before
 	local title = world:findText(window, "Threat Meter")
 	A.truthy(title and title:IsVisible())
-	local labels = { "Show threat meter", "Rows", "Width", "Position", "Padding", "Include pets" }
+	local labels = { "Show threat meter", "Rows", "Width", "Position", "Padding", "Include pets", "Show roles" }
 	local last = 0
 	for _, label in ipairs(labels) do
 		local _, _, _, _, y = setting(world, label):GetPoint(1)
@@ -1059,6 +1255,7 @@ test("given_the_meter_off_when_the_window_is_open_then_its_other_settings_are_di
 	A.falsy(paddingBox(world):IsEnabled())
 	A.falsy(sideButton(world, "Below"):IsEnabled())
 	A.falsy(world:findKind(setting(world, "Include pets"), "CheckButton"):IsEnabled())
+	A.falsy(world:findKind(setting(world, "Show roles"), "CheckButton"):IsEnabled())
 	A.eq(world:hover(sideButton(world, "Below")), {
 		"Position", "The side of the Target frame the meter sits on.", 'Turn on "Show threat meter" first.',
 	})

@@ -74,6 +74,7 @@ read_globals = {
 	"UnitCreatureFamily",
 	"UnitDetailedThreatSituation",
 	"UnitExists",
+	"UnitGroupRolesAssigned",
 	"UnitGUID",
 	"UnitIsUnit",
 	"UnitName",

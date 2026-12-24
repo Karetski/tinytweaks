@@ -15,7 +15,10 @@
 	    its portrait when the family has none or is secret. Guardians and totems have no unit
 	    token, so they can't be listed.
 	  * Each row shows the class icon (the classicon-<class> atlas, else the class's cell of the
-	    character creation texture; none while the class is unknown or secret), the name in its class color and the scaled percentage from
+	    character creation texture; none while the class is unknown or secret), the name in its
+	    class color, the player's group role (Show roles, on by default: UnitGroupRolesAssigned, as
+	    the roleicon-tiny-<role> atlas party frames use; none for pets, while the role is "NONE" or
+	    secret, or on a client without the atlas) and the scaled percentage from
 	    UnitDetailedThreatSituation(unit, "target"): 100% means the target attacks that player. It is
 	    truncated, so a row reads 100% only once it is. The bar takes the threat status's color
 	    (GetThreatStatusColor). Rows are sorted by raw threat, which compares across players; the
@@ -48,18 +51,19 @@
 	    away from the frame on those sides, since the anchor holds the edge that faces it.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.threatMeter = { enabled = true?,
-	side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?, width = 60..300?,
-	pets = false? }, each key absent at its default (off, above, padding 2, 5 rows, width 116, pets
-	included) and the table absent while all are.
+	side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?, width = 100..300?,
+	pets = false?, roles = false? }, each key absent at its default (off, above, padding 2, 5 rows,
+	width 116, pets included, roles shown) and the table absent while all are.
 
 	Performance: threat list and roster updates come in bursts, in a raid nearly every frame, so they
 	are throttled to one update per THROTTLE (0.2 s), which keeps the meter out of per-frame work. An update queries each group member once (up to 40) and sorts the ones
 	on the list, reusing its tables; it allocates only when the group is larger than any before it.
 	Once a value is secret it stops querying, since only the player's row will show. A family's
-	icon is looked up once per session (the lookup returns a new table), and a row's icon,
-	height, anchors and text scale are set only when they change.
+	icon is looked up once per session (the lookup returns a new table), so is whether the client
+	has each role's atlas, and a row's icons, height, anchors and text scale are set only when they
+	change.
 
-	Taint notes: Blizzard's UI is only read (unit, group, threat and creature family queries,
+	Taint notes: Blizzard's UI is only read (unit, group, role, threat and creature family queries,
 	RAID_CLASS_COLORS, the Target frame's parts); SetPortraitTexture draws only on the meter's own
 	texture, and a secret family ID is never passed on. The meter is an addon frame parented to
 	UIParent and anchored to a part of the Target frame (read, never written); it isn't protected, so it shows, hides and moves in
@@ -85,9 +89,12 @@ local ICON_CROP = 0.08 -- the edge of an icon file, cut off like Blizzard's acti
 -- frame cut off.
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local VALUE_WIDTH = 32 -- "100%" at the right end of the bar
+-- A group role's icon (PlayerFrame.lua, PartyMemberFrame.lua); "NONE" has none.
+local ROLE_ATLASES = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 -- The number settings: stored under `key`, whole numbers from min to max, absent at the default.
 local PADDING = { key = "padding", min = -100, max = 100, default = 2 }
-local WIDTH = { key = "width", min = 60, max = 300, default = 116 }
+-- At its minimum a name keeps 40 pixels between the class and role icons.
+local WIDTH = { key = "width", min = 100, max = 300, default = 116 }
 local DEFAULT_ROWS, MAX_ROWS = 5, 10
 local ROWS = { key = "rows", min = 1, max = MAX_ROWS, default = DEFAULT_ROWS }
 local HIDDEN_COLOR = { 0.3, 0.5, 1 } -- the bar while the status is secret: not a threat color
@@ -95,7 +102,7 @@ local PLAYER_BORDER = { 1, 0.82, 0 } -- the player's own row
 local OTHER_BORDER = { 0.6, 0.6, 0.6 }
 local UNIT_EVENTS = { UNIT_THREAT_LIST_UPDATE = "target", UNIT_THREAT_SITUATION_UPDATE = "player" }
 local EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
-	"UNIT_PET" }
+	"UNIT_PET", "PLAYER_ROLES_ASSIGNED" }
 local BURSTY = { UNIT_THREAT_LIST_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true, GROUP_ROSTER_UPDATE = true,
 	UNIT_PET = true }
 local THROTTLE = 0.2 -- seconds between updates from bursty events
@@ -107,16 +114,18 @@ local BACKDROP = {
 	insets = { left = 2, right = 2, top = 2, bottom = 2 },
 }
 
--- The preview's list: a tank, the player close to pulling, their pet, and the rest of a group well
--- below.
+-- The preview's list: a tank, the player close to pulling (with their own role), their pet, and the
+-- rest of a group well below.
 local SAMPLE = {
-	{ name = "Tank", classFile = "WARRIOR", scaled = 100, status = 3 },
+	{ name = "Tank", classFile = "WARRIOR", role = "TANK", scaled = 100, status = 3 },
 	{ unit = "player", isPlayer = true, scaled = 85, status = 1 },
 	{ name = "Pet", owner = "player", icon = "Interface\\Icons\\Ability_Hunter_Pet_Wolf", scaled = 70, status = 0 },
 }
 local SAMPLE_CLASSES = { "ROGUE", "MAGE", "PRIEST", "HUNTER", "DRUID", "PALADIN", "SHAMAN", "WARLOCK" }
 for i = 4, MAX_ROWS + 1 do
-	SAMPLE[i] = { name = "Group member", classFile = SAMPLE_CLASSES[i - 3], scaled = 60 - (i - 4) * 6, status = 0 }
+	local classFile = SAMPLE_CLASSES[i - 3]
+	SAMPLE[i] = { name = "Group member", classFile = classFile, role = classFile == "PRIEST" and "HEALER" or "DAMAGER",
+		scaled = 60 - (i - 4) * 6, status = 0 }
 end
 
 -- The player's row when the list can't be sorted.
@@ -156,6 +165,7 @@ local shownRows = 0
 local meterHeight -- the height last set on the meter
 local familyIcons = {} -- creature family ID → its icon file, or false when it has none
 local classIcons = {} -- classFile → its atlas, its cell of CLASS_ICONS { l, r, t, b }, or false
+local roleIcons = {} -- role → whether the client has its atlas
 local pending = false -- a throttled update is scheduled
 local settings -- the meter's section of the settings window
 
@@ -185,12 +195,21 @@ local function GetSide()
 	return SIDE_BY_KEY[Get("side")] or DEFAULT_SIDE
 end
 
+-- Within the setting's range, should a stored value be from a time the range was wider.
 local function GetNumber(spec)
-	return Get(spec.key) or spec.default
+	local value = Get(spec.key)
+	if value == nil then
+		return spec.default
+	end
+	return math.max(spec.min, math.min(spec.max, value))
 end
 
 local function IncludesPets()
 	return Get("pets") ~= false
+end
+
+local function ShowsRoles()
+	return Get("roles") ~= false
 end
 
 local function GetRowLimit()
@@ -327,6 +346,16 @@ local function ClassIcon(classFile)
 	return icon or nil
 end
 
+-- A group role's atlas, or nil for "NONE" or when the client lacks it. Looked up once per role.
+local function RoleIcon(role)
+	local atlas = ROLE_ATLASES[role]
+	if atlas and roleIcons[role] == nil then
+		roleIcons[role] = C_Texture ~= nil and type(C_Texture.GetAtlasInfo) == "function"
+			and C_Texture.GetAtlasInfo(atlas) ~= nil
+	end
+	return roleIcons[role] and atlas or nil
+end
+
 -- Compute ---------------------------------------------------------------------------------------
 
 local function BarColor(status)
@@ -399,6 +428,30 @@ local function ShowIcon(row, entry, classFile)
 	row.Icon:SetShown(key ~= nil)
 end
 
+-- The icon before the percentage: a player's group role (a sample's given one); none for pets, for
+-- a role that is "NONE" or secret, and while Show roles is off. The name ends before it. Set only
+-- when it changes.
+local function ShowRole(row, entry)
+	local atlas
+	if ShowsRoles() and not entry.owner then
+		local role = entry.role
+		if entry.unit and type(UnitGroupRolesAssigned) == "function" then
+			role = UnitGroupRolesAssigned(entry.unit)
+		end
+		if not IsSecret(role) then
+			atlas = RoleIcon(role)
+		end
+	end
+	if row.roleAtlas ~= atlas then
+		row.roleAtlas = atlas
+		if atlas then
+			row.Role:SetAtlas(atlas)
+		end
+		row.Role:SetShown(atlas ~= nil)
+		row.Name:SetPoint("RIGHT", atlas and -(VALUE_WIDTH + ROW_HEIGHT + 2) or -VALUE_WIDTH, 0)
+	end
+end
+
 -- Fills row i from an entry: a unit's (name and class looked up) or a sample's (given). A pet's
 -- class is its owner's.
 local function ShowRow(i, entry, scaled, status)
@@ -429,6 +482,7 @@ local function ShowRow(i, entry, scaled, status)
 		SetPetStyle(row, isPet)
 	end
 	ShowIcon(row, entry, classFile)
+	ShowRole(row, entry)
 	-- BackdropTemplateMixin colors each border piece in Lua, so only on a change.
 	local border = (entry.isPlayer or entry.owner == "player") and PLAYER_BORDER or OTHER_BORDER
 	if row.border ~= border then
@@ -557,9 +611,9 @@ local function SetWatching(on)
 	Update()
 end
 
--- [# Name          87%]: a status bar in a thin tooltip border, an icon (class or pet kind) and the
--- name in its class color at the left, the percentage at the right. Rows stack from the meter's
--- top.
+-- [# Name        # 87%]: a status bar in a thin tooltip border, an icon (class or pet kind) and the
+-- name in its class color at the left, the role icon and the percentage at the right. Rows stack
+-- from the meter's top.
 local function CreateRow()
 	local row = CreateFrame("Frame", nil, meter, "BackdropTemplate")
 	row:SetHeight(RowHeight(false))
@@ -595,6 +649,12 @@ local function CreateRow()
 	icon:SetPoint("LEFT", 0, 0) -- flush with the bar's left edge
 	icon:Hide()
 	row.Icon = icon
+
+	local role = bar:CreateTexture(nil, "OVERLAY")
+	role:SetSize(ROW_HEIGHT, ROW_HEIGHT)
+	role:SetPoint("RIGHT", -VALUE_WIDTH, 0) -- left of the percentage
+	role:Hide()
+	row.Role = role
 	return row
 end
 
@@ -690,6 +750,21 @@ settings = {
 					Set("pets", nil)
 				else
 					Set("pets", false)
+				end
+				Update()
+			end,
+		},
+		{
+			kind = "toggle",
+			label = "Show roles",
+			tooltip = "Shows each player's group role (tank, healer or damage) before their threat. Players without a role show none.",
+			get = ShowsRoles,
+			set = function(on)
+				-- Stored only while off: absent means the default, shown.
+				if on then
+					Set("roles", nil)
+				else
+					Set("roles", false)
 				end
 				Update()
 			end,
