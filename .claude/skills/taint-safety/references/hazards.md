@@ -90,5 +90,20 @@ cause, the rule it violates, the fix in place. Add one entry per newly discovere
 - **Root cause:** `Settings.OpenToCategory` calls `C_SettingsUtil.OpenSettingsPanel`, which
   is restricted (`HasRestrictions`); the client refuses it from addon code in combat.
 - **Rule:** never call a restricted API from addon code while `InCombatLockdown()`.
-- **Fix:** in combat the button shows `ERR_NOT_IN_COMBAT` instead; the emulator flags the
-  call in combat as a blocked action.
+- **Fix:** settings moved to TinyTweaks' own window (decision D14), an addon frame that opens
+  in combat; nothing calls `Settings.OpenToCategory` any more, and the emulator still flags
+  the call in combat as a blocked action.
+
+## Blizzard's Escape handler registry (avoided, from source)
+
+- **Symptom (expected, not observed):** taint reported on Escape presses, on the game menu,
+  or inside a Blizzard load-on-demand addon (Professions, Calendar…) that loads after
+  TinyTweaks.
+- **Root cause:** `RegisterGameMenuEscHandler` (`Blizzard_GameMenuEsc.lua`) runs as the
+  caller: from addon code it writes its file-local `nextOrder` upvalue and inserts into and
+  re-sorts its `handlers` table tainted. `ToggleGameMenu` iterates that table on every Escape
+  outside any `securecall`, and every later registration reads `nextOrder`.
+- **Rule:** never call a Blizzard registration function that stores into Blizzard state; it
+  is a write to a Blizzard table by another name.
+- **Fix:** the settings window closes on Escape through `UISpecialFrames`, which Blizzard
+  reads only inside `securecall("CloseSpecialWindows")` (decision D14).

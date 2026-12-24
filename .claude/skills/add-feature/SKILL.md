@@ -16,9 +16,10 @@ of a feature (what it stores, where its controls appear, what it hooks) is their
 
 Answer these in a short plan. A question with no answer means the design isn't ready.
 
-- **What does the player see, and where?** Controls live next to the Edit Mode dialog of
-  the frame they affect (decision D1). What is the default? (It must be Blizzard's own
-  behavior.) What does the panel say when the feature can't apply, and why?
+- **What does the player see, and where?** Controls for one Edit Mode frame live next to
+  its Edit Mode dialog (decision D1); addon-wide settings go in the settings window, declared
+  as data (decision D15; follow the `settings` skill). What is the default? (It must be
+  Blizzard's own behavior.) What does the panel say when the feature can't apply, and why?
 - **What does Blizzard own, and what is the overlay?** (P1) Which Blizzard value is each
   stored delta made against, and when does it invalidate?
 - **What will it hook?** Name each Blizzard function, how often it runs, and confirm it

@@ -52,7 +52,8 @@ convenient ones, and the unsafe ones are refused mechanically:
 
 - Post-hooks only (`hooksecurefunc`, `HookScript`). Never replace or pre-hook a Blizzard
   function or script.
-- Read Blizzard state; never write fields into Blizzard frames or tables.
+- Read Blizzard state; never write fields into Blizzard frames or tables. The one exception
+  is the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14).
 - Never call a Blizzard function that changes Edit Mode state. Re-do only the *widget*
   call Blizzard's handler makes, through the original widget methods: `SetAlpha`, and on
   system frames `SetScaleBase`, `SetPointBase` and `ClearAllPointsBase`. Blizzard replaces
@@ -202,14 +203,14 @@ never rejected silently.
 
 ```
 TinyTweaks.toc          load order: Core first, then one file per feature
-Core.lua                the library: ns, events, WhenLoaded, layout storage, RunAfterCombat, ForEachSystemFrame, AddPageSection, CreateCheckbox, Print, ShowTooltip
+Core.lua                the library: ns, events, WhenLoaded, layout storage, RunAfterCombat, ForEachSystemFrame, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
 EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
-Options.lua             the TinyTweaks settings page (Options → AddOns) and the minimap button
+Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
 docs/                   this rubric, testing, performance
@@ -269,6 +270,9 @@ TinyTweaksDB = {
 	},
 	minimap = { -- Options; account-wide, absent while at the defaults (shown, at 225 degrees)
 		hide = true?, angle = 0..360, -- degrees counterclockwise from the right of the minimap
+	},
+	window = { -- Options; account-wide, absent while the settings window is in the middle
+		x = number, y = number, -- its center from the screen's center, whole pixels
 	},
 	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2, 5 rows, width 116, pets)
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
@@ -355,7 +359,8 @@ made; change an entry only by superseding it.
   load, which costs a pass over the saved layouts and needs no bookkeeping. *Why:* a
   version number earns its place only when a migration can't safely run twice; add
   `TinyTweaksDB.version` with that migration.
-- **D9. Addon-wide settings live on one page in the game's settings.** Supersedes D1 for
+- **D9. Addon-wide settings live on one page in the game's settings.** *(Superseded in part
+  by D14: the settings moved to an addon window; the page now only opens it.)* Supersedes D1 for
   settings that belong to no Edit Mode frame (the minimap button, debug recording): they go on
   a canvas page registered under Options → AddOns; per-frame settings stay next to the Edit
   Mode dialog. A minimap button, shown by default and hideable from the page, opens it, so
@@ -368,7 +373,7 @@ made; change an entry only by superseding it.
   (T3): following the cursor needs a per-frame read, so it isn't throttled. It is set on drag
   start and cleared on drop or hide, and moves the button only when the cursor's angle changes;
   `tests/invariants/budget_spec.lua` pins both.
-- **D10. Modules add their own sections to the settings page.** A module whose settings belong
+- **D10. Modules add their own sections to the settings page.** *(Superseded by D15.)* A module whose settings belong
   on the page (D9) registers a builder with `ns:AddPageSection`; Options builds the page once in
   its `Init`, which runs last, and stacks the sections between its minimap checkbox and Debug.
   The module owns its controls, storage keys and refresh (its section's `OnShow`). *Why:* P3
@@ -424,6 +429,44 @@ made; change an entry only by superseding it.
   0 every frame, so a skipped frame would make the marker flicker. An own marker frame was the
   alternative: free of Blizzard's frame, but a second per-frame update on top of Blizzard's, and
   only a lookalike. *Why:* the native marker for one repeated widget call.
+
+- **D14. Addon-wide settings live in an addon window, closed by Escape through
+  `UISpecialFrames`.** Supersedes D9 for where the settings are: a movable window (an addon frame
+  on `UIParent`, at DIALOG strata, clamped to the screen) with tabs, opened by the minimap button
+  and by an **Open Settings** button on the page under Options → AddOns, which stays so players
+  can find it. *Why:* the game's settings panel can't be opened from addon code in combat
+  (`OpenSettingsPanel` is restricted), and a single page grew into one long list; an addon window
+  opens, moves and changes settings in combat. Its position is stored account-wide as an offset
+  from the screen's center (`TinyTweaksDB.window`) rather than left to the client's own frame
+  cache, so it is the same for every character and Reset can clear it. Escape: the window's name
+  is appended to `UISpecialFrames`, the one write to a Blizzard table TinyTweaks makes, and the
+  reason the window has a global name (`TinyTweaksSettings`; its template derives a few more,
+  such as `TinyTweaksSettingsBg`). Blizzard reads that list only inside
+  `securecall("CloseSpecialWindows")` (`UIParentPanelManager.lua`, `CloseWindows`), which keeps an
+  addon entry's taint inside that call, and Questie does the same on this client. In game (1.60.1)
+  taint.log shows one line per run of `CloseSpecialWindows` (Escape, a loading screen): "Execution
+  tainted by TinyTweaks while reading global TinyTweaksSettings" at `UIParentPanelManager.lua:1109`.
+  That is this contained read, and no blocked action followed it in testing. Rejected:
+  `RegisterGameMenuEscHandler`, Blizzard's handler registry, which addon code would write (its
+  `nextOrder` upvalue and sorted handler table) and every later Escape press and every Blizzard
+  load-on-demand addon that registers would read tainted; keyboard capture, because
+  `EnableKeyboard` is protected and `SetPropagateKeyboardInput` restricted in combat; a post-hook
+  on `ToggleGameMenu`, which can't keep the game menu from opening as well. The close button is
+  `UIPanelCloseButtonNoScripts` with its own `OnClick`, since `UIPanelCloseButton`'s runs
+  `HideUIPanel`.
+
+- **D15. Settings are declared as data, with a fixed set of controls.** Supersedes D10. A module
+  adds a section with `ns:AddSettings({ tab, title, controls, onShow?, onHide? })`; each control
+  is one of four kinds (toggle, number, choice, button) with a label, a tooltip and get/set or run;
+  Options builds, lays out and refreshes every control, so a module writes no settings UI. A
+  control can depend on a toggle (`dependsOn`: indented, disabled while it is off) or carry its
+  own reason to be disabled (`disabled`), which its tooltip shows (P12). Tabs are a fixed list in
+  Options (General, Combat, Map & Quests, Debug); a tab with no section isn't shown. When to use
+  which control, and how to split tabs and sections, is the `settings` skill. *Why:* settings had
+  grown into a mix of steppers, lone number boxes, sliders with text and button rows, each built
+  by hand; one set of controls built in one place keeps them consistent, and keeps each module's
+  settings next to its own storage (P3) without a module reading another's keys. The Edit Mode
+  panels (Position, Group Layout) keep their own controls, next to Blizzard's dialog (D1).
 
 ## Sources
 

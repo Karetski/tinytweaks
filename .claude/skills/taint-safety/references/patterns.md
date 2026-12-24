@@ -69,25 +69,34 @@ hooksecurefunc(dialog, "UpdateDialog", Update)
 
 `Update` reads `dialog.attachedToSystem` and never writes to the dialog.
 
-## Settings page and minimap button
+## Settings window, its page and minimap button
 
 ```lua
+window = CreateFrame("Frame", "TinyTweaksSettings", UIParent, "DefaultPanelFlatTemplate")
+window:SetMovable(true)                              -- an addon frame: shows and moves in combat
+close = CreateFrame("Button", nil, window, "UIPanelCloseButtonNoScripts")
+close:SetScript("OnClick", function() window:Hide() end) -- never HideUIPanel
+table.insert(UISpecialFrames, "TinyTweaksSettings")  -- Escape; the one Blizzard table write (D14)
+
 page = CreateFrame("Frame")                          -- no parent: the panel reparents it
-page:Hide()                                          -- so each display runs OnShow
-page:SetScript("OnShow", UpdatePanel)
+page:Hide()
 category = Settings.RegisterCanvasLayoutCategory(page, "TinyTweaks")
-Settings.RegisterAddOnCategory(category)
-Settings.OpenToCategory(category:GetID())           -- the only way to open it
+Settings.RegisterAddOnCategory(category)             -- the page only holds "Open Settings"
 
 button = CreateFrame("Button", nil, Minimap)         -- Minimap, never MinimapCluster
 ```
 
-`Settings.OpenToCategory` is a C call that opens the panel as secure code.
-`SettingsPanel:Open` and `:OpenToCategory` run `ShowUIPanel` and the whole panel as addon
-code; the emulator and the lint flag them. Don't set `OnRefresh`, `OnCommit` or `OnDefault`
-on the page (the panel calls them), and don't add `StaticPopupDialogs` entries (a Blizzard
-table). `MinimapCluster` is an Edit Mode system and a resize-layout frame that walks its
-direct children. Live example: `Options.lua`.
+The window is never a UI panel: no `ShowUIPanel`/`HideUIPanel` (they run the panel manager's
+secure layout as addon code), and its close button is the `NoScripts` template because
+`UIPanelCloseButton`'s `OnClick` calls `HideUIPanel`. Escape goes through `UISpecialFrames`,
+which Blizzard reads only inside `securecall("CloseSpecialWindows")`; don't use
+`RegisterGameMenuEscHandler` (see `hazards.md`). Opening the game's settings panel from addon
+code is `Settings.OpenToCategory(category:GetID())` only, and never in combat: `SettingsPanel:Open`
+and `:OpenToCategory` run `ShowUIPanel` and the whole panel as addon code (the emulator and the
+lint flag them). Don't set `OnRefresh`, `OnCommit` or `OnDefault` on the page (the panel calls
+them), and don't add `StaticPopupDialogs` entries (a Blizzard table). `MinimapCluster` is an
+Edit Mode system and a resize-layout frame that walks its direct children. Live example:
+`Options.lua`.
 
 ## Decorate a Blizzard pooled widget
 

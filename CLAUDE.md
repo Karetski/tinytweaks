@@ -10,7 +10,8 @@ is described in `README.md`.
 ## The invariant
 
 **Blizzard's UI stays authoritative and untainted.** TinyTweaks only post-hooks, reads
-Blizzard state and repeats widget calls; it never writes Blizzard tables or frame fields,
+Blizzard state and repeats widget calls; it never writes Blizzard tables or frame fields
+(one recorded exception: the settings window's name in `UISpecialFrames`, decision D14),
 never calls Blizzard's Edit Mode functions, never parents into Blizzard layout frames,
 and never touches protected frames in combat. Without TinyTweaks the UI must work exactly
 as Blizzard's. Load the `taint-safety` skill before touching any code that interacts with
@@ -23,7 +24,7 @@ a Blizzard frame.
 | `TinyTweaks.toc` | Load order and metadata. Every addon `.lua` file is listed here. |
 | `Core.lua` | Shared library: `ns`, events (`ns:On`), `ns:WhenLoaded`, per-layout storage (`ns:GetLayoutDB`) |
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
-| `Options.lua` | The settings page (Options → AddOns), minimap button and debug recording toggle |
+| `Options.lua` | The settings window and its controls, minimap button, the page under Options → AddOns, debug recording toggle |
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |
 | `docs/TESTING.md` | Test tiers, the client emulator, conventions |
 | `docs/PERFORMANCE.md` | Frequency tiers, budgets, measuring |
@@ -73,6 +74,7 @@ Project skills:
 | `taint-safety` | The taint contract, safe patterns, known hazards. Any code touching Blizzard frames. |
 | `blizzard-source` | Look up how Blizzard's UI code behaves (forked, returns a cited answer). |
 | `add-feature` | End-to-end procedure for a new or changed feature. |
+| `settings` | Adding or changing a setting in the settings window: tabs, sections, which control. |
 | `ingame-verify` | Manual test script for the user, then read taint.log and SavedVariables. |
 | `addon-review` | Review a change against this project's rubric; ship / revise / reject (forked). |
 | `perf-audit` | Frequency-tier audit of hooks and handlers (forked). |
@@ -85,7 +87,8 @@ coding conduct imported above comes from the same place.
 
 ## Conventions
 
-- Lua 5.1. Tabs. Everything `local`; the only global is `TinyTweaksDB`.
+- Lua 5.1. Tabs. Everything `local`; the only globals are `TinyTweaksDB` and the settings
+  window's frame name (decision D14).
 - Each module: `local M = {}; table.insert(ns.modules, M)` and an `M:Init()`.
 - Blizzard API: probe before use (`Enum.X and Enum.X.Y`, `type(obj.Method) == "function"`).
 - Player-facing text: short, plain, Blizzard's tone; numbers without trailing zeros;

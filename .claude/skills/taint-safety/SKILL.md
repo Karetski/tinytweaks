@@ -28,7 +28,7 @@ hooksecurefunc*, and the Patch 12.0.0 API notes on secret values.
 | Addon frames parented to `UIParent`, anchored to a Blizzard frame | Parenting an addon frame to a Blizzard layout frame (the settings dialog, raid container, `MinimapCluster`) whose layout code iterates children |
 | Addon state in local tables keyed by the Blizzard frame (`applied[frame]`, weak-keyed `inputs[slider]`) | Storing addon state as fields on Blizzard frames, including pooled ones |
 | Deferring protected-frame work to `PLAYER_REGEN_ENABLED` | Moving, scaling or showing a protected frame while `InCombatLockdown()` |
-| `local` everything; the only global is `TinyTweaksDB` | Any other global (it can collide with, or be read by, secure code) |
+| `local` everything; the only globals are `TinyTweaksDB` and the settings window's name, appended to `UISpecialFrames` for Escape (decision D14, the one recorded exception to "never write a Blizzard table") | Any other global (it can collide with, or be read by, secure code); any other write into a Blizzard list or registry |
 
 When in doubt, the question is: *will Blizzard's secure code ever read something this
 line wrote, or run because this line called it?* If yes, it is forbidden.
@@ -52,7 +52,7 @@ Load only what the work needs:
 
 | Need | Reference |
 |---|---|
-| Safe recipes: apply a value after Blizzard, follow every system frame, defer for combat, an Edit Mode side panel, a settings page and minimap button, a validated overlay | `references/patterns.md` |
+| Safe recipes: apply a value after Blizzard, follow every system frame, defer for combat, an Edit Mode side panel, the settings window with its page and minimap button, a validated overlay | `references/patterns.md` |
 | Hazards already discovered in this project, with symptoms and root causes | `references/hazards.md` |
 
 ## Red flags in a diff
