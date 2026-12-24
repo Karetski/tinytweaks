@@ -8,9 +8,10 @@ player can notice; development tooling and refactors don't belong here.
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
   the other sections), with the quests moved up into the room they leave. Turn it on with
   **Compact quest tracker** on the settings page.
-- Threat meter: your threat on your target, as a percentage and a bar next to the Target frame,
-  while you're in combat. Turn it on with **Show threat meter** on the settings page, and pick the
-  side of the Target frame it sits on and how far from it.
+- Threat meter: a short list next to the Target frame of who in your group has the most threat
+  on your target while you're in combat, pets included, and your own threat. Turn it on with **Show threat
+  meter** on the settings page, and pick how many rows it shows, how wide they are, the side of the
+  Target frame it sits on and how far from it.
 - TinyTweaks has a settings page under Options → AddOns, and a minimap button that opens it.
   Drag the button around the minimap's edge, or hide it from the page.
 - Typed sizes no longer run Blizzard's Edit Mode code, which could taint Edit Mode. Frames keep

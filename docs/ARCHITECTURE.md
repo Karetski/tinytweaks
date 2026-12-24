@@ -206,7 +206,7 @@ Core.lua                the library: ns, events, WhenLoaded, layout storage, Run
 EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
-ThreatMeter.lua         feature: the player's threat on their target, next to the Target frame
+ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers
 Options.lua             the TinyTweaks settings page (Options → AddOns) and the minimap button
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
@@ -269,8 +269,9 @@ TinyTweaksDB = {
 	minimap = { -- Options; account-wide, absent while at the defaults (shown, at 225 degrees)
 		hide = true?, angle = 0..360, -- degrees counterclockwise from the right of the minimap
 	},
-	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2)
-		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?,
+	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2, 5 rows, width 116, pets)
+		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
+		width = 60..300?, pets = false?,
 	},
 	questTracker = { -- QuestTracker; account-wide, absent while off
 		compact = true,
@@ -380,8 +381,10 @@ made; change an entry only by superseding it.
   Placement is a choice because no fixed side is always clear: the target's auras are below
   the frame, or above it with the Edit Mode option Buffs On Top. Values the client marks secret
   are shown only through widget setters that take secrets (`SetFormattedText`, `SetValue`),
-  never compared or computed with; the bar then takes a color no threat status has. *Why:* this
-  is the only shape that adds a threat display without running or changing Blizzard's code.
+  never compared or computed with; the bar then takes a color no threat status has. The meter
+  lists the group's top threats sorted by raw threat, which needs comparisons, so when any value
+  comes back secret it falls back to the player's own row. *Why:* this is the only shape that
+  adds a threat display without running or changing Blizzard's code.
 
 - **D12. The compact quest tracker follows Blizzard's widget calls, not its layout functions.**
   Blizzard keeps fixed room for the objective tracker's headers: the first section starts 38

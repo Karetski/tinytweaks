@@ -49,23 +49,28 @@ Every cell is the size of the largest group. Cells keep their place when a group
 Select the raid frames in Edit Mode to open the **Group Layout** panel. It only applies when Groups is set to Separate. Settings are saved per Edit Mode layout.
 
 ### Threat meter
-A slim bar next to the Target frame shows your threat on your target while you're in combat, with the percentage on it.
+A short list next to the Target frame shows who in your party or raid has the most threat on your target while you're in combat, and your own threat.
 
-- The number is your share of the threat needed to pull aggro: at 100% the target attacks you.
-- The bar's color is the game's threat color:
+- Each row shows a player's name in their class color and their share of the threat needed to pull aggro: at 100% the target attacks them. The most threat is at the top.
+- Your own row has a gold border. When you're not among the top rows, it's added below them.
+- Pets, yours and your group's, are listed too, named in their owner's class color. A pet's row is indented. Temporary summons such as guardians and totems can't be listed.
+- A bar's color is the game's threat color for that player:
   - gray: the target attacks someone else
-  - yellow: you're about to pull it
-  - orange: it attacks you, but someone else has more threat
-  - red: it attacks you, and you have the most threat
+  - yellow: they're about to pull it
+  - orange: it attacks them, but someone else has more threat
+  - red: it attacks them, and they have the most threat
   - blue: the game hides your threat details (see *Limitations*)
-- It shows only in combat, with a hostile target that you're on the threat list of.
+- It shows only in combat, with a hostile target that someone in your group is on the threat list of.
 
 Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off by default. Below it:
 
+- **Rows**: how many players the list shows, from 1 to 10 (5 by default).
+- **Width**: how wide the bars are, from 60 to 300 (116 by default). Names that don't fit are cut off.
 - **Position**: the side of the Target frame the meter sits on: *Above* (the default), *Below*, *Left* or *Right*. If the target's buffs are on the same side, pick another.
 - **Padding**: the space between the meter and the Target frame's border, from -100 to 100. Below 0 the meter overlaps the frame.
+- **Include pets**: uncheck it to list players only.
 
-While the settings page is open and the meter is on, it shows a sample (75%) where it goes whenever you have a target, so you can see how it looks and where it sits.
+While the settings page is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
 
 ### Compact quest tracker
 Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
@@ -80,7 +85,8 @@ TinyTweaks has a page in the game's settings under **Options → AddOns → Tiny
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game doesn't let addons open its settings during combat, so the minimap button only opens the page out of combat.
 - With a tracker height set in Edit Mode, the compact quest tracker can leave out a quest a few pixels before the tracker is full, because the game still counts its own header sizes when it decides what fits.
-- The game can hide threat details from addons, for example on bosses. The threat meter still shows the number then, but the bar is blue instead of the threat color.
+- For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
+- The game can hide threat details from addons, for example on bosses. The threat meter can't sort the group then, so it shows only your own row, with a blue bar instead of the threat color.
 
 ## Installation
 Copy or symlink this folder into `World of Warcraft/_forever_/Interface/AddOns/TinyTweaks`.
