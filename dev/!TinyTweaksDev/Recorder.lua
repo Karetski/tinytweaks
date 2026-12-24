@@ -25,7 +25,7 @@
 	    whether the client has the warrior's classicon-warrior atlas (C_Texture.GetAtlasInfo), as a
 	    sign of whether it has the classicon-<class> atlases the threat meter prefers.
 
-	"Record debug sessions" on the TinyTweaks settings page is its switch: unchecking it disables this
+	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
 
 	Everything goes to TinyTweaksDevLog, which the client writes on /reload or logout. The session

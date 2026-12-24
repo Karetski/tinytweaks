@@ -1,29 +1,55 @@
 --[[
-	Options: the TinyTweaks page in the game's settings (Options → AddOns) and a minimap button that
-	opens it. The page holds addon-wide settings; per-frame settings stay next to the Edit Mode dialog.
+	Options: the TinyTweaks settings window, the minimap button that opens it, and a page in the
+	game's settings (Options → AddOns) that opens it too. The window holds addon-wide settings;
+	per-frame settings stay next to the Edit Mode dialog.
 
-	  * Minimap button: on the minimap's edge; click opens the page, drag moves it around the edge.
-	    "Show minimap button" on the page hides it.
-	  * Module sections: other modules add their own controls with ns:AddPageSection; the page stacks
-	    them below "Show minimap button" and above Debug, in TOC order.
-	  * Debug: only when the dev recorder (!TinyTweaksDev) is installed. "Record debug sessions"
+	  * Window: an addon frame, so it opens, closes and moves in combat. Drag it anywhere on screen;
+	    Reset (General tab) puts it back in the middle. Escape closes it. It is built the first time
+	    it opens and remembers its tab while the session lasts.
+	  * Tabs: TABS, in that order; a tab with no sections isn't shown. Each tab stacks its sections
+	    in the order modules added them (TOC order), each under its title.
+	  * Minimap button: on the minimap's edge; click opens or closes the window, drag moves the button
+	    around the edge. "Show minimap button" hides it.
+	  * Debug tab: only when the dev recorder (!TinyTweaksDev) is installed. "Record debug sessions"
 	    enables or disables the recorder for every character and saves that at once (the AddOns
 	    list reverts unsaved changes when it closes without Okay); turning it off also turns taint
 	    logging off at once (the recorder turns it on when it loads). The recorder change takes
-	    effect on reload, which the page offers while the setting differs from what is loaded.
+	    effect on reload, which Reload UI does; it is enabled while the setting differs from what is
+	    loaded.
+
+	Sections (ns:AddSettings): { tab = one of TABS, title = "Feature Name"?, controls = { ... },
+	onShow = fn?, onHide = fn? }. onShow and onHide run when the section comes on screen and leaves
+	it (window opened or closed, tab switched); ns:IsSettingsShown(section) tells whether it is.
+	Every control has kind, label (the row's text, left) and tooltip (one plain sentence or two),
+	and optionally:
+	  dependsOn = <a toggle of the same section>: indented under it, disabled while it is off;
+	  disabled = fn() → reason or nil: disabled, with the reason in its tooltip, while it returns one.
+	Kinds:
+	  toggle  get() → boolean, set(boolean). A check button: on/off.
+	  number  get() → number, set(number), min, max, step? (1), unit? ("yd"). A slider with steppers
+	          and a box to type the value; whole numbers, snapped to step and clamped to the range.
+	  choice  get() → value, set(value), options = { { value =, label = }, ... } (2-4). Buttons side
+	          by side; the selected one is lit.
+	  button  text, run(). An action, not a state.
+	set and run are called only with a changed value or on a click; after either, every control on
+	screen reads its value again, so controls that depend on each other stay in step.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.minimap = { hide = true?, angle = degrees? },
-	absent while everything is at its default (shown, at DEFAULT_ANGLE). The recorder's enable state
-	is the client's own; nothing about it is stored here.
+	absent while everything is at its default (shown, at DEFAULT_ANGLE); TinyTweaksDB.window =
+	{ x = number, y = number }, the window's center from the screen's center, absent while it is
+	in the middle. The recorder's enable state is the client's own; nothing about it is stored here.
 
-	Taint notes: the page is an addon frame registered with Settings.RegisterCanvasLayoutCategory and
-	Settings.RegisterAddOnCategory, which hand it to the panel through Blizzard's forbidden delegate;
-	the panel reparents it into its canvas while it is displayed. The page is opened only with
-	Settings.OpenToCategory, which opens the panel as secure code; SettingsPanel's own Open and
-	OpenToCategory would run ShowUIPanel and the panel tainted. The button is parented to Minimap,
-	never to MinimapCluster (an Edit Mode system and resize-layout frame that walks its children).
-	The page sets no fields Blizzard reads (OnRefresh, OnCommit, OnDefault) and uses no StaticPopup,
-	whose dialogs live in a Blizzard table.
+	Taint notes: the window and everything in it are addon frames on UIParent, none protected. Its
+	templates (DefaultPanelFlatTemplate, TabSystemTemplate, UIPanelCloseButtonNoScripts) run
+	Blizzard's mixin code on the window's own frames only; the close button is the NoScripts one,
+	since UIPanelCloseButton's OnClick runs HideUIPanel. Escape: the window's name is appended to
+	UISpecialFrames, the one Blizzard table TinyTweaks writes and the reason the window has a global
+	name (decision D14). Blizzard reads that list only inside securecall("CloseSpecialWindows"),
+	which keeps an addon entry's taint inside that call. The page in the game's settings is
+	registered with Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory and
+	sets no fields Blizzard reads (OnRefresh, OnCommit, OnDefault). The button is parented to
+	Minimap, never to MinimapCluster (an Edit Mode system and resize-layout frame that walks its
+	children). No StaticPopup (its dialogs live in a Blizzard table).
 ]]
 
 local ADDON_NAME, ns = ...
@@ -32,33 +58,59 @@ local M = {}
 table.insert(ns.modules, M)
 
 local TITLE = "TinyTweaks"
+local WINDOW_NAME = "TinyTweaksSettings" -- global: UISpecialFrames holds names
+local TABS = { "General", "Combat", "Map & Quests", "Debug" }
 local RECORDER = "!TinyTweaksDev"
 local DEFAULT_ANGLE = 225 -- degrees, counterclockwise from the right: bottom left
 local BUTTON_SIZE = 31
-local EDGE_OFFSET = 10 -- button center beyond the minimap's radius
+-- Size and place of minimap buttons as LibDBIcon has them on Mainline clients, so the button lines up
+-- with other addons' buttons.
+local EDGE_OFFSET = 5 -- button center beyond the minimap's radius
+local BORDER_SIZE = 50
+
+-- Window layout, in pixels.
+local WIDTH = 480
+local TOP = 34 -- the title bar and a gap above the first section
+local BOTTOM = 18
+local TABS_HEIGHT = 32 -- the tabs hanging below the window
+local SECTION_GAP = 14
+local HEADER_HEIGHT = 24
+local ROW_HEIGHT = 32
+local LABEL_X = 24 -- a row's label
+local INDENT = 16 -- a dependent control's label, further in
+local CONTROL_X = 210 -- a row's control
+local CONTROL_WIDTH = 240
+local SLIDER_WIDTH = 150
+local BOX_WIDTH = 44
+local CHOICE_GAP = 4
+local ACTION_WIDTH = 120
+local GOLD = { 1, 0.82, 0 }
+local WHITE = { 1, 1, 1 }
+local GRAY = { 0.5, 0.5, 0.5 }
+local RED = { 1, 0.13, 0.13 }
 
 local category
-local page
-local button
+local button -- the minimap button
+local window
+local refreshers = {} -- one per control: reads its value and whether it is enabled
 
--- Storage -------------------------------------------------------------------------------------
+-- Storage ---------------------------------------------------------------------------------------
 
-local function GetMinimapDB(create)
-	local db = ns.db.minimap
-	if not db and create then
-		db = {}
-		ns.db.minimap = db
-	end
-	return db
+-- Stores one value under ns.db[key] (nil clears it) and drops the table once nothing differs from
+-- the defaults.
+local function SetStored(key, field, value)
+	local db = ns.db[key] or {}
+	db[field] = value
+	ns.db[key] = next(db) ~= nil and db or nil
 end
 
--- Stores one value (nil clears it) and drops the table once nothing differs from the defaults.
-local function SetMinimapValue(key, value)
-	local db = GetMinimapDB(true)
-	db[key] = value
-	if next(db) == nil then
-		ns.db.minimap = nil
-	end
+local function GetMinimapDB()
+	return ns.db.minimap
+end
+
+local function SavedAngle()
+	local db = GetMinimapDB()
+	return db and db.angle or DEFAULT_ANGLE
 end
 
 -- Compute ---------------------------------------------------------------------------------------
@@ -76,29 +128,37 @@ local function RoundAngle(angle)
 	return math.floor(angle * 10 + 0.5) / 10 % 360
 end
 
--- Apply -----------------------------------------------------------------------------------------
+local function Round(value)
+	return math.floor(value + 0.5)
+end
+
+-- A number control's value: on its step from min, within its range.
+local function Snap(value, spec)
+	local step = spec.step or 1
+	value = spec.min + Round((value - spec.min) / step) * step
+	return math.max(spec.min, math.min(spec.max, value))
+end
+
+-- A typed number: spaces dropped, a decimal comma read as a point; nil if it isn't a number.
+local function ParseNumber(text)
+	return tonumber((text:gsub("%s", ""):gsub(",", ".")))
+end
+
+-- Why a control is disabled, or nil while it is enabled.
+local function DisabledReason(spec)
+	if spec.dependsOn and not spec.dependsOn.get() then
+		return 'Turn on "' .. spec.dependsOn.label .. '" first.'
+	end
+	return spec.disabled and spec.disabled() or nil
+end
+
+-- Minimap button --------------------------------------------------------------------------------
 
 local function PlaceButton(angle)
 	local x, y = ButtonOffset(angle, Minimap:GetWidth() / 2 + EDGE_OFFSET)
 	button:ClearAllPoints()
 	button:SetPoint("CENTER", Minimap, "CENTER", x, y)
 end
-
-local function SavedAngle()
-	local db = GetMinimapDB()
-	return db and db.angle or DEFAULT_ANGLE
-end
-
--- The client blocks opening the settings panel from addon code in combat.
-local function OpenPage()
-	if InCombatLockdown() then
-		UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
-		return
-	end
-	Settings.OpenToCategory(category:GetID())
-end
-
--- Minimap button --------------------------------------------------------------------------------
 
 local dragAngle
 
@@ -112,6 +172,8 @@ local function OnDragUpdate()
 		PlaceButton(angle)
 	end
 end
+
+local ToggleWindow -- defined with the window
 
 local function CreateButton()
 	button = CreateFrame("Button", nil, Minimap)
@@ -132,13 +194,15 @@ local function CreateButton()
 	icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
 	icon:SetPoint("CENTER")
 	local border = button:CreateTexture(nil, "OVERLAY")
-	border:SetSize(53, 53)
+	border:SetSize(BORDER_SIZE, BORDER_SIZE)
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 	border:SetPoint("TOPLEFT")
 
-	button:SetScript("OnClick", OpenPage)
+	button:SetScript("OnClick", function()
+		ToggleWindow()
+	end)
 	button:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, TITLE, "Click to open settings. Drag to move.", "ANCHOR_LEFT")
+		ns:ShowTooltip(self, TITLE, "Click to open or close settings. Drag to move.", "ANCHOR_LEFT")
 	end)
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	button:SetScript("OnDragStart", function(self)
@@ -150,7 +214,7 @@ local function CreateButton()
 		self:SetScript("OnUpdate", nil)
 		if dragAngle then
 			local angle = RoundAngle(dragAngle)
-			SetMinimapValue("angle", angle ~= DEFAULT_ANGLE and angle or nil)
+			SetStored("minimap", "angle", angle ~= DEFAULT_ANGLE and angle or nil)
 		end
 		PlaceButton(SavedAngle())
 	end)
@@ -164,9 +228,376 @@ local function CreateButton()
 	button:SetShown(not (db and db.hide))
 end
 
--- Page ------------------------------------------------------------------------------------------
+-- Controls --------------------------------------------------------------------------------------
+-- Each Create<Kind>(row, spec, changed) puts one control kind in a row and returns its refresh(reason),
+-- which shows the control's value and enables it unless `reason` says why not. changed() refreshes
+-- every control after a value changes.
 
--- What the debug section needs; without any of it the section isn't built.
+local function ShowControlTooltip(owner, spec)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetText(spec.label)
+	GameTooltip:AddLine(spec.tooltip, WHITE[1], WHITE[2], WHITE[3], true)
+	local reason = DisabledReason(spec)
+	if reason then
+		GameTooltip:AddLine(reason, RED[1], RED[2], RED[3], true)
+	end
+	GameTooltip:Show()
+end
+
+local function AddTooltip(region, spec)
+	region:SetScript("OnEnter", function(self)
+		ShowControlTooltip(self, spec)
+	end)
+	region:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- The slider template's parts cover it, so they show the tooltip; hooked, since their own scripts
+-- set the slider's interaction state.
+local function AddSliderTooltip(slider, spec)
+	for _, part in ipairs({ slider.Slider, slider.Back, slider.Forward }) do
+		part:HookScript("OnEnter", function(self)
+			ShowControlTooltip(self, spec)
+		end)
+		part:HookScript("OnLeave", GameTooltip_Hide)
+	end
+end
+
+local function CreateToggle(row, spec, changed)
+	local box = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	box:SetPoint("LEFT", row, "LEFT", CONTROL_X - 6, 0)
+	box:SetMotionScriptsWhileDisabled(true)
+	box:SetScript("OnClick", function(self)
+		spec.set(self:GetChecked())
+		changed()
+	end)
+	AddTooltip(box, spec)
+	return function(reason)
+		box:SetChecked(spec.get())
+		box:SetEnabled(not reason)
+	end
+end
+
+local function CreateNumber(row, spec, changed)
+	local step = spec.step or 1
+	local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+	slider:SetWidth(SLIDER_WIDTH)
+	slider:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+	box:SetSize(BOX_WIDTH, 20)
+	box:SetPoint("LEFT", slider, "RIGHT", 12, 0)
+	box:SetAutoFocus(false)
+	box:SetJustifyH("CENTER")
+	box:SetMaxLetters(math.max(#tostring(spec.min), #tostring(spec.max)))
+	if spec.unit then
+		local unit = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
+		unit:SetText(spec.unit)
+	end
+
+	local shown -- the value on the slider
+	local function Apply(value)
+		value = Snap(value, spec)
+		if value ~= spec.get() then
+			spec.set(value)
+		end
+		changed()
+	end
+	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+		if value ~= shown then
+			shown = value
+			Apply(value)
+		end
+	end, row)
+	box:SetScript("OnEnterPressed", function(self)
+		local value = ParseNumber(self:GetText())
+		if value then
+			Apply(value)
+		end
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		self:ClearFocus()
+	end)
+	-- Shows the value again: the typed one, snapped, or the one it had.
+	box:SetScript("OnEditFocusLost", changed)
+	AddSliderTooltip(slider, spec)
+	AddTooltip(box, spec)
+
+	return function(reason)
+		local value = spec.get()
+		if value ~= shown then
+			shown = value -- before Init, which can call back with it
+			slider:Init(value, spec.min, spec.max, (spec.max - spec.min) / step)
+		end
+		slider:SetEnabled(not reason)
+		box:SetEnabled(not reason)
+		if not box:HasFocus() then
+			box:SetText(tostring(value))
+		end
+	end
+end
+
+local function CreateChoice(row, spec, changed)
+	local count = #spec.options
+	local width = (CONTROL_WIDTH - (count - 1) * CHOICE_GAP) / count
+	local buttons = {}
+	for i, option in ipairs(spec.options) do
+		local choice = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+		choice:SetSize(width, 22)
+		choice:SetPoint("LEFT", row, "LEFT", CONTROL_X + (i - 1) * (width + CHOICE_GAP), 0)
+		choice:SetText(option.label)
+		choice:SetMotionScriptsWhileDisabled(true)
+		choice:SetScript("OnClick", function()
+			if option.value ~= spec.get() then
+				spec.set(option.value)
+			end
+			changed()
+		end)
+		AddTooltip(choice, spec)
+		buttons[i] = choice
+	end
+	return function(reason)
+		local current = spec.get()
+		for i, choice in ipairs(buttons) do
+			local selected = spec.options[i].value == current
+			local color = reason and GRAY or selected and GOLD or WHITE
+			choice:SetEnabled(not reason)
+			if selected then
+				choice:LockHighlight()
+			else
+				choice:UnlockHighlight()
+			end
+			choice:GetFontString():SetTextColor(color[1], color[2], color[3])
+		end
+	end
+end
+
+local function CreateAction(row, spec, changed)
+	local action = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+	action:SetSize(ACTION_WIDTH, 22)
+	action:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	action:SetText(spec.text)
+	action:SetMotionScriptsWhileDisabled(true)
+	action:SetScript("OnClick", function()
+		spec.run()
+		changed()
+	end)
+	AddTooltip(action, spec)
+	return function(reason)
+		action:SetEnabled(not reason)
+	end
+end
+
+local KINDS = { toggle = CreateToggle, number = CreateNumber, choice = CreateChoice, button = CreateAction }
+
+local function Refresh()
+	for _, refresh in ipairs(refreshers) do
+		refresh()
+	end
+end
+
+-- One row: the label on the left, the control on the right. The row shows the tooltip too, and lets
+-- clicks through to the window, so it can be dragged from there.
+local function CreateRow(parent, spec, y)
+	local create = KINDS[spec.kind]
+	if not create then
+		error("TinyTweaks: unknown settings control kind " .. tostring(spec.kind))
+	end
+	local row = CreateFrame("Frame", nil, parent)
+	row:SetPoint("TOPLEFT", 0, y)
+	row:SetPoint("TOPRIGHT", 0, y)
+	row:SetHeight(ROW_HEIGHT)
+	row:SetMouseMotionEnabled(true)
+	AddTooltip(row, spec)
+
+	local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	local x = LABEL_X + (spec.dependsOn and INDENT or 0)
+	label:SetPoint("LEFT", x, 0)
+	label:SetWidth(CONTROL_X - x - 8)
+	label:SetJustifyH("LEFT")
+	label:SetText(spec.label)
+
+	local refresh = create(row, spec, Refresh)
+	table.insert(refreshers, function()
+		local reason = DisabledReason(spec)
+		label:SetFontObject(reason and "GameFontDisable" or "GameFontHighlight")
+		refresh(reason)
+	end)
+end
+
+-- A section's frame: its title, then a row per control. Returns its height.
+local function CreateSection(page, section, y)
+	local frame = CreateFrame("Frame", nil, page)
+	frame:SetPoint("TOPLEFT", 0, y)
+	frame:SetPoint("TOPRIGHT", 0, y)
+	local top = 0
+	if section.title then
+		local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		title:SetPoint("TOPLEFT", LABEL_X - 8, 0)
+		title:SetText(section.title)
+		top = -HEADER_HEIGHT
+	end
+	for _, spec in ipairs(section.controls) do
+		CreateRow(frame, spec, top)
+		top = top - ROW_HEIGHT
+	end
+	frame:SetHeight(-top)
+	if section.onShow then
+		frame:SetScript("OnShow", section.onShow)
+	end
+	if section.onHide then
+		frame:SetScript("OnHide", section.onHide)
+	end
+	section.frame = frame
+	return -top
+end
+
+-- Window ----------------------------------------------------------------------------------------
+
+local function PlaceWindow()
+	local db = ns.db.window
+	window:ClearAllPoints()
+	window:SetPoint("CENTER", UIParent, "CENTER", db and db.x or 0, db and db.y or 0)
+end
+
+-- After a drag: the window's center from the screen's, in whole pixels; nothing while it is in the
+-- middle.
+local function SaveWindowPosition()
+	local x, y = window:GetCenter()
+	x, y = Round(x - UIParent:GetWidth() / 2), Round(y - UIParent:GetHeight() / 2)
+	ns.db.window = (x ~= 0 or y ~= 0) and { x = x, y = y } or nil
+	PlaceWindow()
+	Refresh()
+end
+
+-- Sections by tab, in TABS order; tabs without sections are left out.
+local function GroupByTab()
+	local byTab = {}
+	for _, section in ipairs(ns.settingsSections) do
+		local list = byTab[section.tab]
+		if not list then
+			list = {}
+			byTab[section.tab] = list
+		end
+		table.insert(list, section)
+	end
+	local groups = {}
+	for _, tab in ipairs(TABS) do
+		if byTab[tab] then
+			table.insert(groups, { tab = tab, sections = byTab[tab] })
+			byTab[tab] = nil
+		end
+	end
+	local unknown = next(byTab)
+	if unknown then
+		error("TinyTweaks: unknown settings tab " .. tostring(unknown))
+	end
+	return groups
+end
+
+local function CreateWindow()
+	window = CreateFrame("Frame", WINDOW_NAME, UIParent, "DefaultPanelFlatTemplate")
+	window:Hide()
+	window:SetFrameStrata("DIALOG")
+	window:SetToplevel(true)
+	window:SetClampedToScreen(true)
+	window:SetClampRectInsets(0, 0, 0, -TABS_HEIGHT) -- the tabs below it stay on screen too
+	window:SetDontSavePosition(true)
+	window:SetMovable(true)
+	window:EnableMouse(true)
+	window:RegisterForDrag("LeftButton")
+	window:SetScript("OnDragStart", function(self)
+		self:StartMoving()
+	end)
+	window:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		SaveWindowPosition()
+	end)
+	window:SetScript("OnShow", Refresh)
+	window.TitleContainer.TitleText:SetText(TITLE)
+	PlaceWindow()
+
+	local close = CreateFrame("Button", nil, window, "UIPanelCloseButtonNoScripts")
+	close:SetPoint("TOPRIGHT", -6, 0) -- centered on the title bar, left of the right border
+	close:SetScript("OnClick", function()
+		window:Hide()
+	end)
+
+	local pages, height = {}, 0
+	local tabs = CreateFrame("Frame", nil, window, "TabSystemTemplate")
+	tabs:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 22, 2)
+	for _, group in ipairs(GroupByTab()) do
+		local page = CreateFrame("Frame", nil, window)
+		page:SetPoint("TOPLEFT", 0, -TOP)
+		page:SetPoint("BOTTOMRIGHT")
+		page:Hide()
+		local y = 0
+		for i, section in ipairs(group.sections) do
+			if i > 1 then
+				y = y - SECTION_GAP
+			end
+			y = y - CreateSection(page, section, y)
+		end
+		height = math.max(height, -y)
+		pages[tabs:AddTab(group.tab)] = page
+	end
+	tabs:SetTabSelectedCallback(function(id)
+		for tabID, page in pairs(pages) do
+			page:SetShown(tabID == id)
+		end
+		Refresh()
+	end)
+	tabs:SetTab(1)
+	window:SetSize(WIDTH, TOP + height + BOTTOM)
+
+	-- Escape closes the window (decision D14).
+	table.insert(UISpecialFrames, WINDOW_NAME) -- taint-ok: read only inside securecall("CloseSpecialWindows")
+end
+
+function ToggleWindow()
+	if not window then
+		CreateWindow()
+	end
+	window:SetShown(not window:IsShown())
+end
+
+local function OpenWindow()
+	if not (window and window:IsShown()) then
+		ToggleWindow()
+	end
+end
+
+-- Page in Options → AddOns --------------------------------------------------------------------------
+
+local function CreatePage()
+	local page = CreateFrame("Frame")
+	page:Hide() -- shown by the settings panel
+
+	local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText(TITLE)
+
+	local version = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+	version:SetText("Version " .. tostring(C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")))
+
+	local open = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+	open:SetSize(140, 22)
+	open:SetPoint("TOPLEFT", version, "BOTTOMLEFT", 0, -16)
+	open:SetText("Open Settings")
+	open:SetScript("OnClick", OpenWindow)
+
+	local note = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	note:SetPoint("LEFT", open, "RIGHT", 10, 0)
+	note:SetText("TinyTweaks settings open in their own window, in combat too.")
+
+	category = Settings.RegisterCanvasLayoutCategory(page, TITLE)
+	Settings.RegisterAddOnCategory(category)
+end
+
+-- Own settings ----------------------------------------------------------------------------------
+
+-- What the Debug tab needs; without any of it there is no Debug tab.
 local function HasAddOnAPI()
 	return type(C_AddOns.DoesAddOnExist) == "function" and type(C_AddOns.GetAddOnEnableState) == "function"
 		and type(C_AddOns.EnableAddOn) == "function" and type(C_AddOns.DisableAddOn) == "function"
@@ -178,117 +609,93 @@ local function IsRecorderEnabled()
 	return C_AddOns.GetAddOnEnableState(RECORDER, UnitGUID("player")) > Enum.AddOnEnableState.None
 end
 
--- Debug section, built only when the recorder is installed.
-local function CreateDebugSection(anchor)
-	local section = CreateFrame("Frame", nil, page)
-	section:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
-	section:SetSize(400, 100)
-
-	local header = section:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	header:SetPoint("TOPLEFT", 4, 0)
-	header:SetText("Debug")
-
-	local record = ns:CreateCheckbox(section, "Record debug sessions")
-	record:SetPoint("TOPLEFT", header, "BOTTOMLEFT", -4, -6)
-	record:SetScript("OnClick", function(self)
-		if self:GetChecked() then
-			C_AddOns.EnableAddOn(RECORDER)
-		else
-			C_AddOns.DisableAddOn(RECORDER)
-			C_CVar.SetCVar("taintLog", "0")
-		end
-		-- Unsaved, the change would be undone when the AddOns list closes without Okay.
-		C_AddOns.SaveAddOns()
-		M:UpdatePanel()
-	end)
-	record:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, "Record debug sessions", "Records Lua errors, blocked actions and frame state for testing, and turns on the taint log.")
-	end)
-	record:SetScript("OnLeave", GameTooltip_Hide)
-
-	local reload = CreateFrame("Button", nil, section, "UIPanelButtonTemplate")
-	reload:SetSize(120, 22)
-	reload:SetPoint("TOPLEFT", record, "BOTTOMLEFT", 4, -4)
-	reload:SetText("Reload UI")
-	reload:SetScript("OnClick", function()
-		ReloadUI()
-	end)
-
-	local note = section:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	note:SetPoint("LEFT", reload, "RIGHT", 8, 0)
-	note:SetText("Reload to apply.")
-
-	page.Record, page.Reload, page.ReloadNote = record, reload, note
+local function IsRecorderPending()
+	return IsRecorderEnabled() ~= (C_AddOns.IsAddOnLoaded(RECORDER) and true or false)
 end
 
-local function CreatePage()
-	page = CreateFrame("Frame")
-	page:Hide() -- shown by the settings panel, so each display runs OnShow
-
-	local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-	title:SetPoint("TOPLEFT", 16, -16)
-	title:SetText(TITLE)
-
-	local version = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-	version:SetText("Version " .. tostring(C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")))
-
-	local last = version
+local function AddGeneralSettings()
+	local controls = {}
 	if button then
-		local show = ns:CreateCheckbox(page, "Show minimap button")
-		show:SetPoint("TOPLEFT", version, "BOTTOMLEFT", -4, -16)
-		show:SetScript("OnClick", function(self)
-			SetMinimapValue("hide", not self:GetChecked() or nil)
-			button:SetShown(self:GetChecked())
-		end)
-		page.ShowButton = show
-		last = show
+		table.insert(controls, {
+			kind = "toggle",
+			label = "Show minimap button",
+			tooltip = "A button on the edge of the minimap that opens these settings.",
+			get = function()
+				local db = GetMinimapDB()
+				return not (db and db.hide)
+			end,
+			set = function(on)
+				SetStored("minimap", "hide", not on or nil)
+				button:SetShown(on)
+			end,
+		})
 	end
-
-	for _, build in ipairs(ns.pageSections) do
-		local section = build(page)
-		section:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -16)
-		last = section
-	end
-
-	if HasAddOnAPI() and C_AddOns.DoesAddOnExist(RECORDER) then
-		CreateDebugSection(last)
-	end
-
-	page:SetScript("OnShow", function()
-		M:UpdatePanel()
-	end)
+	table.insert(controls, {
+		kind = "button",
+		label = "Window position",
+		text = "Reset",
+		tooltip = "Puts this window back in the middle of the screen.",
+		disabled = function()
+			return not ns.db.window and "The window is in the middle of the screen." or nil
+		end,
+		run = function()
+			ns.db.window = nil
+			PlaceWindow()
+		end,
+	})
+	ns:AddSettings({ tab = "General", controls = controls })
 end
 
-function M:UpdatePanel()
-	if page.ShowButton then
-		local db = GetMinimapDB()
-		page.ShowButton:SetChecked(not (db and db.hide))
-	end
-	if page.Record then
-		local enabled = IsRecorderEnabled()
-		local pending = enabled ~= (C_AddOns.IsAddOnLoaded(RECORDER) and true or false)
-		page.Record:SetChecked(enabled)
-		page.Reload:SetShown(pending)
-		page.ReloadNote:SetShown(pending)
-	end
+local function AddDebugSettings()
+	ns:AddSettings({
+		tab = "Debug",
+		controls = {
+			{
+				kind = "toggle",
+				label = "Record debug sessions",
+				tooltip = "Records Lua errors, blocked actions and frame state for testing, and turns on the taint log.",
+				get = IsRecorderEnabled,
+				set = function(on)
+					if on then
+						C_AddOns.EnableAddOn(RECORDER)
+					else
+						C_AddOns.DisableAddOn(RECORDER)
+						C_CVar.SetCVar("taintLog", "0")
+					end
+					-- Unsaved, the change would be undone when the AddOns list closes without Okay.
+					C_AddOns.SaveAddOns()
+				end,
+			},
+			{
+				kind = "button",
+				label = "Apply",
+				text = "Reload UI",
+				tooltip = "Debug recording turns on or off when the UI reloads.",
+				disabled = function()
+					return not IsRecorderPending() and "Nothing to apply." or nil
+				end,
+				run = ReloadUI,
+			},
+		},
+	})
 end
 
 -- Init ------------------------------------------------------------------------------------------
 
 local function HasSettingsAPI()
 	return Settings and type(Settings.RegisterCanvasLayoutCategory) == "function"
-		and type(Settings.RegisterAddOnCategory) == "function" and type(Settings.OpenToCategory) == "function"
+		and type(Settings.RegisterAddOnCategory) == "function"
 end
 
 function M:Init()
-	if not HasSettingsAPI() then
-		return
-	end
 	if Minimap then
 		CreateButton()
 	end
-	CreatePage()
-	category = Settings.RegisterCanvasLayoutCategory(page, TITLE)
-	Settings.RegisterAddOnCategory(category)
+	if HasSettingsAPI() then
+		CreatePage()
+	end
+	AddGeneralSettings()
+	if HasAddOnAPI() and C_AddOns.DoesAddOnExist(RECORDER) then
+		AddDebugSettings()
+	end
 end

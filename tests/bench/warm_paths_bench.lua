@@ -89,8 +89,8 @@ end)
 local function threatBench(size, raid)
 	local world = wow.new()
 	world:loadAddon()
-	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
-	world:closeSettings()
+	world:click(world:settingCheckbox("Combat", "Show threat meter"))
+	world:closeTinyTweaks()
 	local members = {}
 	for i = 1, size do
 		members[i] = { name = "Member" .. i, class = "WARRIOR", threat = { false, 0, i, i, i * 100 } }
@@ -124,8 +124,8 @@ local function markerBench(withAddon, on)
 		world:loadBlizzardAddon("Blizzard_QuestNavigation")
 	end
 	if on then
-		world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker"))
-		world:closeSettings()
+		world:click(world:settingCheckbox("Map & Quests", "Show waypoint marker"))
+		world:closeTinyTweaks()
 	end
 	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
 	world:superTrack("UserWaypoint")

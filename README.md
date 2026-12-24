@@ -62,7 +62,7 @@ A short list next to the Target frame shows who in your party or raid has the mo
   - blue: the game hides your threat details (see *Limitations*)
 - It shows only in combat, with a hostile target that someone in your group is on the threat list of.
 
-Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off by default. Below it:
+Turn it on with **Show threat meter** on the **Combat** tab of TinyTweaks settings. It's off by default. Below it, once it's on:
 
 - **Rows**: how many players the list shows, from 1 to 10 (5 by default).
 - **Width**: how wide the bars are, from 60 to 300 (116 by default). Names that don't fit are cut off.
@@ -70,25 +70,30 @@ Turn it on with **Show threat meter** on the TinyTweaks settings page. It's off 
 - **Padding**: the space between the meter and the Target frame's border, from -100 to 100. Below 0 the meter overlaps the frame.
 - **Include pets**: uncheck it to list players only.
 
-While the settings page is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
+While the Combat tab is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
 
 ### Compact quest tracker
 Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
 
-Turn it on with **Compact quest tracker** on the TinyTweaks settings page. It's off by default.
+Turn it on with **Compact quest tracker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default.
 
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
 
-Turn it on with **Show waypoint marker** on the TinyTweaks settings page. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default; drag it to 0 to never hide it) and comes back when you move away.
+Turn it on with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it) and comes back when you move away.
 
 ### Settings and minimap button
-TinyTweaks has a page in the game's settings under **Options → AddOns → TinyTweaks**. A minimap button opens it: click it to open the page, drag it to move it around the minimap's edge. To hide the button, uncheck **Show minimap button** on the page.
+TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
+
+- The settings are on tabs: **General**, **Combat** and **Map & Quests**.
+- Drag the window anywhere. **Reset** on the General tab puts it back in the middle of the screen. Press Escape or click the X to close it. Like the game's own windows, it also closes on a loading screen and when you lose control of your character.
+- Settings that only matter while another one is on are grayed out until it is.
+- A number setting has a slider and a box: drag the slider, or type a value and press Enter.
+- Click the minimap button to open or close the window, and drag it to move it around the minimap's edge. To hide it, uncheck **Show minimap button** on the General tab.
 
 ## Limitations
 - Raid frames are protected in combat. If the roster changes during combat, the affected groups use Blizzard's layout until combat ends.
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
-- The game doesn't let addons open its settings during combat, so the minimap button only opens the page out of combat.
 - With a tracker height set in Edit Mode, the compact quest tracker can leave out a quest a few pixels before the tracker is full, because the game still counts its own header sizes when it decides what fits.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
 - The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.

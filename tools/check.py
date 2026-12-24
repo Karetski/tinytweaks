@@ -13,7 +13,10 @@ toc     The TOC is the addon's manifest: every listed file exists, every addon *
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
         it at runtime). Over the addon's sources, outside comments:
           - SetScript on a Blizzard global, or on a local alias of one (use HookScript)
-          - assigning a field on a Blizzard global or an alias (never write Blizzard tables)
+          - assigning a field on a Blizzard global or an alias, or inserting into one (never write
+            Blizzard tables)
+          - calling a Blizzard registry that stores into Blizzard's own tables
+            (RegisterGameMenuEscHandler)
           - calling a Blizzard method that changes Edit Mode / raid layout state (hook it with
             hooksecurefunc instead of calling it)
           - CreateFrame parented to EditModeSystemSettingsDialog or MinimapCluster (they iterate
@@ -99,8 +102,10 @@ BLIZZARD_GLOBALS = {
     "GameTooltip", "UIErrorsFrame", "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame",
     "Minimap", "ObjectiveTrackerFrame", "ChatFrame1", "MainMenuBar", "BuffFrame", "DebuffFrame",
     "PlayerCastingBarFrame", "PartyFrame", "BossTargetFrameContainer", "MinimapCluster",
-    "SettingsPanel", "Settings",
+    "SettingsPanel", "Settings", "UISpecialFrames",
 }
+# Blizzard functions that store what they're given in Blizzard's own tables, run as the caller.
+BLIZZARD_REGISTRIES = {"RegisterGameMenuEscHandler"}
 LAYOUT_PARENTS = {"EditModeSystemSettingsDialog", "MinimapCluster"}
 
 # SettingsPanel methods that open it through ShowUIPanel. Called from addon code they run the whole
@@ -198,6 +203,8 @@ def check_taint():
         field_write = re.compile(r"\b(" + names + r")((?:\.\w+|\[[^\]]+\])+)\s*=(?!=)")
         parent_names = "|".join(sorted(layout_parents))
         create_parented = re.compile(r"\bCreateFrame\s*\([^,()]*,[^,()]*,\s*(" + parent_names + r")\b")
+        list_insert = re.compile(r"\b(?:table\.insert|tinsert)\s*\(\s*(" + names + r")\b")
+        registry_call = re.compile(r"\b(" + "|".join(sorted(BLIZZARD_REGISTRIES)) + r")\s*\(")
         panel_open = re.compile(
             r"\b(" + "|".join(sorted(settings_panels)) + r")\s*[:.]\s*(" + "|".join(sorted(SETTINGS_PANEL_OPENERS)) + r")\s*\("
         )
@@ -212,6 +219,12 @@ def check_taint():
             m = field_write.search(line)
             if m and not line.lstrip().startswith("local "):
                 error(where, f"writes {m.group(1)}{m.group(2)}: never write fields on Blizzard frames or tables")
+            m = list_insert.search(line)
+            if m:
+                error(where, f"inserts into Blizzard table {m.group(1)}: never write Blizzard tables")
+            m = registry_call.search(line)
+            if m:
+                error(where, f"calls {m.group(1)}, which stores into Blizzard's tables as addon code")
             m = STATE_CHANGING_PATTERN.search(line)
             if m:
                 error(where, f"calls Blizzard state-changing method {m.group(1)}: post-hook it with hooksecurefunc instead")

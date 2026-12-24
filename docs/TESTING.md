@@ -95,6 +95,6 @@ That step is click-and-look for the person playing; recording is automatic:
   lint and luacheck cover it.
 
 Taint logging costs a little. When not developing, uncheck **Record debug sessions** on the
-TinyTweaks settings page (minimap button, or Options → AddOns → TinyTweaks) and click Reload UI:
-that disables the recorder and turns `taintLog` off. Check it again to resume recording. The
-section is shown only while the recorder is installed.
+Debug tab of TinyTweaks settings (minimap button, or Options → AddOns → TinyTweaks → Open
+Settings) and click Reload UI: that disables the recorder and turns `taintLog` off. Check it
+again to resume recording. The tab is shown only while the recorder is installed.

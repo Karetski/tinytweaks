@@ -1,7 +1,7 @@
 --[[
 	WaypointMarker: shows Blizzard's in-world marker for what the player super-tracks: a map pin
-	(Ctrl-click on the world map, then click the pin) or a quest. Off by default; a checkbox on the
-	TinyTweaks settings page turns it on.
+	(Ctrl-click on the world map, then click the pin) or a quest. Off by default; "Show waypoint marker"
+	on the Map & Quests tab of the TinyTweaks settings window turns it on.
 
 	  * Blizzard's SuperTrackedFrame draws the marker (icon, distance, arrow at the screen edge) and
 	    sets its alpha every frame from the navigation state the client reports. The Forever client
@@ -11,7 +11,7 @@
 	    is Invalid, the target has a valid screen position and Blizzard's brief hide after a tracking
 	    change is over. Any other state keeps Blizzard's alpha, so a client that reports real states
 	    is left alone.
-	  * Within the hide range (Hide within on the page, default 150 yards, 0 for never) the marker is
+	  * Within the hide range (Hide within in its settings, default 150 yards in steps of 10, 0 for never) the marker is
 	    left to Blizzard too, which fades it out; it shows again beyond the range. The client reports
 	    the same Invalid state right at the target, so the distance is all there is to go by.
 	  * Turning it off leaves the marker to Blizzard, which fades it out.
@@ -67,16 +67,6 @@ local function SetValue(key, value)
 	ns.db.waypointMarker = next(db) and db or nil
 end
 
--- Compute ---------------------------------------------------------------------------------------
-
-local function RoundToStep(yards)
-	return math.floor(yards / HIDE_WITHIN_STEP + 0.5) * HIDE_WITHIN_STEP
-end
-
-local function FormatHideWithin(yards)
-	return yards == 0 and "Never" or (yards .. " yd")
-end
-
 -- Blizzard hook -------------------------------------------------------------------------------
 
 -- After Blizzard sets the marker's alpha (SuperTrackedFrame.lua, UpdateAlpha, every frame).
@@ -111,45 +101,37 @@ local function Toggle(on)
 	end
 end
 
--- Settings page section -------------------------------------------------------------------------
+-- Settings ----------------------------------------------------------------------------------------
 
-local function BuildSection(page)
-	local section = CreateFrame("Frame", nil, page)
-	section:SetSize(400, 64)
+local show = {
+	kind = "toggle",
+	label = LABEL,
+	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest.",
+	get = IsOn,
+	set = Toggle,
+}
 
-	local box = ns:CreateCheckbox(section, LABEL)
-	box:SetPoint("TOPLEFT")
-	box:SetScript("OnClick", function(self)
-		Toggle(self:GetChecked())
-	end)
-	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, LABEL, "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest.")
-	end)
-	box:SetScript("OnLeave", GameTooltip_Hide)
-
-	-- Hide within [<]----o----[>] 150 yd
-	local label = section:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	label:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 30, -8)
-	label:SetText("Hide within")
-	local slider = CreateFrame("Frame", nil, section, "MinimalSliderWithSteppersTemplate")
-	slider:SetWidth(200)
-	slider:SetPoint("LEFT", label, "RIGHT", 4, 0)
-	local value = section:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	value:SetPoint("LEFT", slider, "RIGHT", 4, 0)
-	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, yards)
-		yards = RoundToStep(yards)
-		SetValue("hideWithin", yards ~= DEFAULT_HIDE_WITHIN and yards or nil)
-		value:SetText(FormatHideWithin(yards))
-	end, section)
-
-	section:SetScript("OnShow", function()
-		box:SetChecked(IsOn())
-		local yards = HideWithin()
-		slider:Init(yards, 0, MAX_HIDE_WITHIN, MAX_HIDE_WITHIN / HIDE_WITHIN_STEP)
-		value:SetText(FormatHideWithin(yards))
-	end)
-	return section
-end
+local settings = {
+	tab = "Map & Quests",
+	title = "Waypoint Marker",
+	controls = {
+		show,
+		{
+			kind = "number",
+			label = "Hide within",
+			tooltip = "The marker fades out when you're closer than this, and comes back when you move away. 0 never hides it.",
+			min = 0,
+			max = MAX_HIDE_WITHIN,
+			step = HIDE_WITHIN_STEP,
+			unit = "yd",
+			dependsOn = show,
+			get = HideWithin,
+			set = function(yards)
+				SetValue("hideWithin", yards ~= DEFAULT_HIDE_WITHIN and yards or nil)
+			end,
+		},
+	},
+}
 
 -- Init ------------------------------------------------------------------------------------------
 
@@ -173,6 +155,6 @@ function M:Init()
 		end
 	end)
 	if marker then
-		ns:AddPageSection(BuildSection)
+		ns:AddSettings(settings)
 	end
 end

@@ -1,11 +1,11 @@
 --[[
 	ThreatMeter: who has the most threat on the player's target, as a short list of bars next to the
 	Target frame, while the player is in combat and the target is hostile. Off by default; the
-	meter's section on the TinyTweaks settings page turns it on, sets how many rows it lists and
-	places it.
+	Threat Meter section on the Combat tab of the TinyTweaks settings window turns it on, sets how
+	many rows it lists and places it.
 
 	  * Rows: the player and their party or raid members on the target's threat list, most threat
-	    first, the top N of them (Rows on the settings page, 1-10), as bars Width pixels wide. The
+	    first, the top N of them (Rows in its settings, 1-10), as bars Width pixels wide. The
 	    player's own row is added below the top N when they aren't in it, and has a gold border.
 	  * Pets (Include pets, on by default): the player's pet and each member's pet (pet, partypetN,
 	    raidpetN) compete for the rows like players. A pet's row is its owner's (full width, the
@@ -34,9 +34,11 @@
 	    with; issecretvalue is checked first. Names are only passed to SetText, never joined.
 	  * Hidden out of combat, without a hostile target, and while nobody in the group is on the
 	    target's threat list. The one exception is a preview: while the meter is on, its settings
-	    section is visible and the player has a target (any target, so the Target frame is on
-	    screen), it shows a sample list where the meter goes. Whether the section is visible is read
-	    on each update rather than kept in a flag, so a missed OnHide can't leave it on screen.
+	    section is on screen (ns:IsSettingsShown) and the player is out of combat with a target
+	    (any target, so the Target frame is on screen), it shows a sample list where the meter
+	    goes. In combat it never does, since the window opens in combat too. Whether the section is
+	    on screen is read on each update rather than kept in a flag, so a missed OnHide can't leave
+	    it on screen.
 	  * Position: a side of the Target frame (above by default) and the padding between the two, so
 	    the meter can be kept clear of the target's auras wherever Edit Mode puts them. Each side is
 	    anchored to the visible part of the frame on that side, not to the frame, whose 232x100 box
@@ -83,16 +85,14 @@ local ICON_CROP = 0.08 -- the edge of an icon file, cut off like Blizzard's acti
 -- frame cut off.
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local VALUE_WIDTH = 32 -- "100%" at the right end of the bar
--- The typed settings: stored under `key`, whole numbers from min to max, absent at the default.
-local PADDING = { key = "padding", min = -100, max = 100, default = 2, label = "Padding",
-	tooltip = "Space between the meter and the Target frame, from -100 to 100. Below 0 the meter overlaps the frame." }
-local WIDTH = { key = "width", min = 60, max = 300, default = 116, label = "Width",
-	tooltip = "Width of the bars, from 60 to 300. Names longer than a bar has room for are cut off." }
+-- The number settings: stored under `key`, whole numbers from min to max, absent at the default.
+local PADDING = { key = "padding", min = -100, max = 100, default = 2 }
+local WIDTH = { key = "width", min = 60, max = 300, default = 116 }
 local DEFAULT_ROWS, MAX_ROWS = 5, 10
+local ROWS = { key = "rows", min = 1, max = MAX_ROWS, default = DEFAULT_ROWS }
 local HIDDEN_COLOR = { 0.3, 0.5, 1 } -- the bar while the status is secret: not a threat color
 local PLAYER_BORDER = { 1, 0.82, 0 } -- the player's own row
 local OTHER_BORDER = { 0.6, 0.6, 0.6 }
-local SELECTED_COLOR = { 1, 0.82, 0 }
 local UNIT_EVENTS = { UNIT_THREAT_LIST_UPDATE = "target", UNIT_THREAT_SITUATION_UPDATE = "player" }
 local EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
 	"UNIT_PET" }
@@ -157,7 +157,7 @@ local meterHeight -- the height last set on the meter
 local familyIcons = {} -- creature family ID → its icon file, or false when it has none
 local classIcons = {} -- classFile → its atlas, its cell of CLASS_ICONS { l, r, t, b }, or false
 local pending = false -- a throttled update is scheduled
-local section -- the settings page section, once the page is built
+local settings -- the meter's section of the settings window
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -194,7 +194,7 @@ local function IncludesPets()
 end
 
 local function GetRowLimit()
-	return Get("rows") or DEFAULT_ROWS
+	return GetNumber(ROWS)
 end
 
 -- Read ------------------------------------------------------------------------------------------
@@ -336,18 +336,11 @@ local function BarColor(status)
 	return GetThreatStatusColor(status)
 end
 
--- A typed number as a whole number within the setting's range, or nil if it isn't a number.
-local function ParseNumber(input, spec)
-	local value = tonumber(input)
-	if value then
-		return math.max(spec.min, math.min(spec.max, math.floor(value)))
-	end
-end
-
 -- Apply -----------------------------------------------------------------------------------------
 
+-- Out of combat only: in combat the meter shows the real list, or nothing.
 local function IsPreviewing()
-	return section ~= nil and section:IsVisible() and UnitExists("target")
+	return ns:IsSettingsShown(settings) and UnitExists("target") and not UnitAffectingCombat("player")
 end
 
 local function RowHeight(isPet)
@@ -625,177 +618,86 @@ local function CreateMeter()
 	meter:SetScript("OnEvent", OnEvent)
 end
 
--- Settings page section -------------------------------------------------------------------------
+-- Settings ----------------------------------------------------------------------------------------
 
-local function CreateLabel(parent, label)
-	local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	fs:SetText(label)
-	return fs
-end
-
--- Rows [-] 5 [+]
-local function CreateRowStepper(parent, label)
-	local minus = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	minus:SetSize(24, 22)
-	minus:SetPoint("LEFT", label, "LEFT", 70, 0)
-	minus:SetText("-")
-	local value = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	value:SetSize(26, 22)
-	value:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-	local plus = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	plus:SetSize(24, 22)
-	plus:SetPoint("LEFT", value, "RIGHT", 2, 0)
-	plus:SetText("+")
-
-	local function Step(delta)
-		local limit = GetRowLimit() + delta
-		if limit >= 1 and limit <= MAX_ROWS then
-			Set("rows", limit ~= DEFAULT_ROWS and limit or nil)
-			Update()
-			M:UpdateSection()
-		end
-	end
-	minus:SetScript("OnClick", function()
-		Step(-1)
-	end)
-	plus:SetScript("OnClick", function()
-		Step(1)
-	end)
-	for _, button in ipairs({ minus, plus }) do
-		button:SetScript("OnEnter", function(self)
-			ns:ShowTooltip(self, "Rows", "How many players the meter lists, most threat first, from 1 to " .. MAX_ROWS .. ". Your own row is added below them when you aren't among them.")
-		end)
-		button:SetScript("OnLeave", GameTooltip_Hide)
-	end
-	return { Minus = minus, Value = value, Plus = plus }
-end
-
--- Position [Above] [Below] [Left] [Right]
-local function CreateSideButtons(parent, label)
-	local buttons = {}
-	for i, side in ipairs(SIDES) do
-		local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-		button:SetSize(64, 22)
-		button:SetPoint("LEFT", label, "LEFT", 70 + (i - 1) * 68, 0)
-		button:SetText(side.name)
-		button.side = side
-		button:SetScript("OnClick", function()
-			Set("side", side ~= DEFAULT_SIDE and side.key or nil)
-			Place()
-			M:UpdateSection()
-		end)
-		buttons[i] = button
-	end
-	return buttons
-end
-
--- Padding [ 2 ]: a typed setting; apply() puts a new value into effect.
-local function CreateNumberBox(parent, label, spec, apply)
-	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-	box:SetSize(36, 20)
-	box:SetPoint("LEFT", label, "LEFT", 76, 0)
-	box:SetAutoFocus(false)
-	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(math.max(#tostring(spec.min), #tostring(spec.max)))
-	box:SetScript("OnEnterPressed", function(self)
-		local value = ParseNumber(self:GetText(), spec)
-		if value then
+-- A number setting: stored under spec.key, absent at its default; apply() puts a new value into
+-- effect.
+local function NumberSetting(spec, label, tooltip, apply)
+	return {
+		kind = "number",
+		label = label,
+		tooltip = tooltip,
+		min = spec.min,
+		max = spec.max,
+		get = function()
+			return GetNumber(spec)
+		end,
+		set = function(value)
 			Set(spec.key, value ~= spec.default and value or nil)
 			apply()
-		end
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEscapePressed", function(self)
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEditFocusLost", function()
-		M:UpdateSection()
-	end)
-	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, spec.label, spec.tooltip)
-	end)
-	box:SetScript("OnLeave", GameTooltip_Hide)
-	return box
+		end,
+	}
 end
 
-local function BuildSection(page)
-	section = CreateFrame("Frame", nil, page)
-	section:SetSize(400, 176)
-
-	local box = ns:CreateCheckbox(section, LABEL)
-	box:SetPoint("TOPLEFT")
-	box:SetScript("OnClick", function(self)
-		local on = self:GetChecked()
+local enable = {
+	kind = "toggle",
+	label = LABEL,
+	tooltip = "Lists who has the most threat on your target, and your own threat, next to the Target frame while you're in combat.",
+	get = IsEnabled,
+	set = function(on)
 		Set("enabled", on or nil)
 		SetWatching(on)
-	end)
-	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, LABEL, "Lists who has the most threat on your target, and your own threat, next to the Target frame while you're in combat.")
-	end)
-	box:SetScript("OnLeave", GameTooltip_Hide)
-	section.Enable = box
+	end,
+}
 
-	local rowsLabel = CreateLabel(section, "Rows")
-	rowsLabel:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 4, -6)
-	section.Rows = CreateRowStepper(section, rowsLabel)
-	local width = CreateLabel(section, WIDTH.label)
-	width:SetPoint("TOPLEFT", rowsLabel, "BOTTOMLEFT", 0, -16)
-	section.Width = CreateNumberBox(section, width, WIDTH, ApplyWidth)
-	local position = CreateLabel(section, "Position")
-	position:SetPoint("TOPLEFT", width, "BOTTOMLEFT", 0, -16)
-	section.Sides = CreateSideButtons(section, position)
-	local padding = CreateLabel(section, PADDING.label)
-	padding:SetPoint("TOPLEFT", position, "BOTTOMLEFT", 0, -16)
-	section.Padding = CreateNumberBox(section, padding, PADDING, Place)
-
-	local pets = ns:CreateCheckbox(section, "Include pets")
-	pets:SetPoint("TOPLEFT", padding, "BOTTOMLEFT", -4, -10)
-	pets:SetScript("OnClick", function(self)
-		-- Stored only while off: absent means the default, included.
-		if self:GetChecked() then
-			Set("pets", nil)
-		else
-			Set("pets", false)
-		end
-		Update()
-	end)
-	pets:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, "Include pets", "Lists pets with the players, in shorter rows like their owner's, with an icon of their kind.")
-	end)
-	pets:SetScript("OnLeave", GameTooltip_Hide)
-	section.Pets = pets
-
-	section:SetScript("OnShow", function()
-		M:UpdateSection()
-		Update()
-	end)
-	section:SetScript("OnHide", Update)
-	return section
+local SIDE_OPTIONS = {}
+for i, side in ipairs(SIDES) do
+	SIDE_OPTIONS[i] = { value = side.key, label = side.name }
 end
 
-function M:UpdateSection()
-	section.Enable:SetChecked(IsEnabled())
-	section.Pets:SetChecked(IncludesPets())
-	local limit = GetRowLimit()
-	section.Rows.Value:SetText(tostring(limit))
-	section.Rows.Minus:SetEnabled(limit > 1)
-	section.Rows.Plus:SetEnabled(limit < MAX_ROWS)
-	local current = GetSide()
-	for _, button in ipairs(section.Sides) do
-		local fs = button:GetFontString()
-		if button.side == current then
-			button:LockHighlight()
-			fs:SetTextColor(SELECTED_COLOR[1], SELECTED_COLOR[2], SELECTED_COLOR[3])
-		else
-			button:UnlockHighlight()
-			fs:SetTextColor(1, 1, 1)
-		end
-	end
-	for box, spec in pairs({ [section.Width] = WIDTH, [section.Padding] = PADDING }) do
-		if not box:HasFocus() then
-			box:SetText(tostring(GetNumber(spec)))
-		end
-	end
+settings = {
+	tab = "Combat",
+	title = "Threat Meter",
+	onShow = Update,
+	onHide = Update,
+	controls = {
+		enable,
+		NumberSetting(ROWS, "Rows", "How many players the meter lists, most threat first. Your own row is added below them when you aren't among them.", Update),
+		NumberSetting(WIDTH, "Width", "Width of the bars. Names longer than a bar has room for are cut off.", ApplyWidth),
+		{
+			kind = "choice",
+			label = "Position",
+			tooltip = "The side of the Target frame the meter sits on.",
+			options = SIDE_OPTIONS,
+			get = function()
+				return GetSide().key
+			end,
+			set = function(key)
+				local side = SIDE_BY_KEY[key]
+				Set("side", side ~= DEFAULT_SIDE and key or nil)
+				Place()
+			end,
+		},
+		NumberSetting(PADDING, "Padding", "Space between the meter and the Target frame. Below 0 the meter overlaps the frame.", Place),
+		{
+			kind = "toggle",
+			label = "Include pets",
+			tooltip = "Lists pets with the players, in shorter rows like their owner's, with an icon of their kind.",
+			get = IncludesPets,
+			set = function(on)
+				-- Stored only while off: absent means the default, included.
+				if on then
+					Set("pets", nil)
+				else
+					Set("pets", false)
+				end
+				Update()
+			end,
+		},
+	},
+}
+for i = 2, #settings.controls do
+	settings.controls[i].dependsOn = enable
 end
 
 -- Init ------------------------------------------------------------------------------------------
@@ -814,7 +716,7 @@ function M:Init()
 		return
 	end
 	CreateMeter()
-	ns:AddPageSection(BuildSection)
+	ns:AddSettings(settings)
 	if IsEnabled() then
 		SetWatching(true)
 	end

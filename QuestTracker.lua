@@ -1,6 +1,6 @@
 --[[
-	QuestTracker: a compact objective tracker. Off by default; a checkbox on the TinyTweaks settings
-	page turns it on.
+	QuestTracker: a compact objective tracker. Off by default; "Compact quest tracker" on the Map &
+	Quests tab of the TinyTweaks settings window turns it on.
 
 	  * Every header of the tracker ("All Objectives" and each section's: Quests, Campaign,
 	    Achievements…) is drawn at HEADER_SCALE, text, art and collapse button together.
@@ -245,27 +245,21 @@ local function FollowSection(section)
 	end
 end
 
--- Settings page section -------------------------------------------------------------------------
+-- Settings ----------------------------------------------------------------------------------------
 
-local function BuildSection(page)
-	local section = CreateFrame("Frame", nil, page)
-	section:SetSize(400, 30)
-
-	local box = ns:CreateCheckbox(section, LABEL)
-	box:SetPoint("TOPLEFT")
-	box:SetScript("OnClick", function(self)
-		Toggle(self:GetChecked())
-	end)
-	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, LABEL, "Makes the headers in the objective tracker smaller, so it takes less room.")
-	end)
-	box:SetScript("OnLeave", GameTooltip_Hide)
-
-	section:SetScript("OnShow", function()
-		box:SetChecked(IsCompact())
-	end)
-	return section
-end
+local settings = {
+	tab = "Map & Quests",
+	title = "Quest Tracker",
+	controls = {
+		{
+			kind = "toggle",
+			label = LABEL,
+			tooltip = "Makes the headers in the objective tracker smaller, so it takes less room.",
+			get = IsCompact,
+			set = Toggle,
+		},
+	},
+}
 
 -- Init ------------------------------------------------------------------------------------------
 
@@ -291,6 +285,6 @@ function M:Init()
 		end)
 	end)
 	if tracker then
-		ns:AddPageSection(BuildSection)
+		ns:AddSettings(settings)
 	end
 end

@@ -2,8 +2,9 @@
 --
 -- The addon runs in the WoW client's Lua 5.1 with WoW's globals. Every WoW global the addon reads
 -- is listed below on purpose: a new global is a new dependency on Blizzard's API surface and
--- should be added here deliberately, not silenced. The addon writes exactly one global, its
--- SavedVariables table.
+-- should be added here deliberately, not silenced. The addon writes exactly one global from Lua,
+-- its SavedVariables table; the settings window's frame name is a global too, set by CreateFrame
+-- (decision D14).
 
 std = "lua51"
 max_line_length = false
@@ -66,6 +67,7 @@ read_globals = {
 	"TargetFrame",
 	"UIErrorsFrame",
 	"UIParent",
+	"UISpecialFrames",
 	"UnitAffectingCombat",
 	"UnitCanAttack",
 	"UnitClass",

@@ -1,5 +1,5 @@
 -- WaypointMarker: Blizzard's in-world marker for what the player super-tracks (a map pin, a quest),
--- which the Forever client leaves at alpha 0, shown from a checkbox on the settings page.
+-- which the Forever client leaves at alpha 0, shown from a setting on the Map & Quests tab.
 
 local wow = require("support.wow")
 local A = require("support.assert")
@@ -19,8 +19,12 @@ local function reload(world)
 	return setup({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
 end
 
+local function setting(world, label)
+	return world:settingRow("Map & Quests", label)
+end
+
 local function checkbox(world)
-	return world:findCheckbox(world:openSettings("TinyTweaks"), LABEL)
+	return world:findKind(setting(world, LABEL), "CheckButton")
 end
 
 local function setShown(world, on)
@@ -28,7 +32,7 @@ local function setShown(world, on)
 	if box:GetChecked() ~= on then
 		world:click(box)
 	end
-	world:closeSettings()
+	world:closeTinyTweaks()
 end
 
 -- Tracks something and renders past Blizzard's 0.2 s of transparency after a tracking change.
@@ -37,17 +41,15 @@ local function track(world, kind)
 	world:renderFrames(20)
 end
 
--- The hide range slider and the text showing its value.
+-- The hide range's slider and the box showing its value.
 local function hideRange(world)
-	local page = world:openSettings("TinyTweaks")
-	local label = world:findText(page, "Hide within")
-	local slider = label and world:findAnchoredTo(page, label, "Frame")
-	return slider, slider and world:findAnchoredTo(page, slider, "FontString")
+	local row = setting(world, "Hide within")
+	return world:findSlider(row), world:findKind(row, "EditBox")
 end
 
 local function setHideRange(world, yards)
 	world:dragSlider(hideRange(world), yards)
-	world:closeSettings()
+	world:closeTinyTweaks()
 end
 
 local function alpha(world)
@@ -173,7 +175,7 @@ test("given_the_checkbox_on_when_the_game_reloads_then_the_marker_shows_without_
 	-- Then
 	A.truthy(visible(after), "marker shown at full alpha")
 	A.truthy(checkbox(after):GetChecked(), "checkbox checked")
-	after:closeSettings()
+	after:closeTinyTweaks()
 end)
 
 test("given_the_checkbox_on_when_in_combat_then_the_marker_still_shows", function()
@@ -187,7 +189,7 @@ test("given_the_checkbox_on_when_in_combat_then_the_marker_still_shows", functio
 	A.truthy(visible(world), "marker shown at full alpha")
 end)
 
-test("given_the_settings_page_when_hovering_the_checkbox_then_it_says_how_to_track_a_pin", function()
+test("given_the_settings_window_when_hovering_the_checkbox_then_it_says_how_to_track_a_pin", function()
 	-- Given
 	local world = setup()
 	local box = checkbox(world)
@@ -197,18 +199,18 @@ test("given_the_settings_page_when_hovering_the_checkbox_then_it_says_how_to_tra
 	A.eq(box:GetChecked(), false, "checkbox state")
 	A.eq(tooltip[1], LABEL)
 	A.truthy(tooltip[2] and tooltip[2]:find("Ctrl-click", 1, true), "says how to place a pin")
-	world:closeSettings()
+	world:closeTinyTweaks()
 end)
 
-test("given_a_client_without_the_navigation_marker_when_the_page_opens_then_there_is_no_checkbox", function()
+test("given_a_client_without_the_navigation_marker_when_the_window_opens_then_there_is_no_marker_setting", function()
 	-- Given
 	local world = wow.new()
 	world.loaded.Blizzard_QuestNavigation = true -- reported loaded, but its frame isn't there
 	-- When
 	world:loadAddon()
 	-- Then
-	A.eq(world:findCheckbox(world:openSettings("TinyTweaks"), LABEL), nil, "checkbox")
-	world:closeSettings()
+	A.eq(world:findText(world:openTinyTweaks("Map & Quests"), LABEL), nil, "setting")
+	world:closeTinyTweaks()
 end)
 
 test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fades_out_as_blizzard_has_it", function()
@@ -236,15 +238,17 @@ test("given_the_player_near_the_target_when_moving_beyond_the_hide_range_then_th
 	A.truthy(visible(world), "marker shown at full alpha")
 end)
 
-test("given_the_settings_page_when_opened_then_the_hide_range_shows_150_yards", function()
+test("given_the_settings_window_when_opened_then_the_hide_range_shows_150_yards_and_waits_for_the_marker", function()
 	-- Given
 	local world = setup()
 	-- When
-	local slider, value = hideRange(world)
+	local slider, box = hideRange(world)
 	-- Then
 	A.eq(slider:GetValue(), 150, "slider value")
-	A.eq(world.ws[value].text, "150 yd", "value text")
-	world:closeSettings()
+	A.eq(box:GetText(), "150", "typed value")
+	A.truthy(world:findText(setting(world, "Hide within"), "yd"), "unit")
+	A.falsy(slider:IsEnabled(), "disabled while the marker is off")
+	world:closeTinyTweaks()
 end)
 
 test("given_a_hide_range_of_50_yards_when_60_yards_away_then_the_marker_shows_and_the_range_is_saved", function()
@@ -270,9 +274,9 @@ test("given_a_hide_range_of_0_when_at_the_target_then_the_marker_never_hides", f
 	track(world)
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
-	local _, value = hideRange(world)
-	A.eq(world.ws[value].text, "Never", "value text")
-	world:closeSettings()
+	local _, box = hideRange(world)
+	A.eq(box:GetText(), "0", "typed value")
+	world:closeTinyTweaks()
 end)
 
 test("given_a_hide_range_set_when_the_game_reloads_then_it_is_kept", function()
@@ -285,7 +289,7 @@ test("given_a_hide_range_set_when_the_game_reloads_then_it_is_kept", function()
 	local slider = hideRange(after)
 	-- Then
 	A.eq(slider:GetValue(), 300, "slider value")
-	after:closeSettings()
+	after:closeTinyTweaks()
 end)
 
 test("given_the_hide_range_back_at_150_when_saved_then_only_the_checkbox_is_stored", function()
@@ -297,4 +301,17 @@ test("given_the_hide_range_back_at_150_when_saved_then_only_the_checkbox_is_stor
 	setHideRange(world, 150)
 	-- Then
 	A.eq(world:saved().waypointMarker, { show = true })
+end)
+
+test("given_a_typed_hide_range_when_entered_then_it_snaps_to_10_yards_and_moves_the_slider", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	local slider, box = hideRange(world)
+	-- When
+	world:typeInto(box, "84")
+	-- Then
+	A.eq(box:GetText(), "80")
+	A.eq(slider:GetValue(), 80)
+	A.eq(world:saved().waypointMarker, { show = true, hideWithin = 80 })
 end)

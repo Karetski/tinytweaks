@@ -12,6 +12,8 @@ local function exercise(world)
 	world:switchLayout("Other")
 	world:nextFrame()
 	world:closeDialog()
+	world:openTinyTweaks("Combat")
+	world:closeTinyTweaks()
 end
 
 test("given_blizzard_addons_loaded_first_when_the_addon_loads_and_is_used_then_no_errors_or_violations", function()
@@ -46,6 +48,16 @@ test("given_the_addon_when_loaded_and_used_then_the_only_global_it_writes_is_its
 	A.eq(world.globalWrites, { TinyTweaksDB = true })
 end)
 
+test("given_the_addon_when_loaded_and_used_then_the_only_frame_it_names_is_the_settings_window", function()
+	-- Given
+	local world = wow.new()
+	-- When
+	world:loadAddon()
+	exercise(world)
+	-- Then: a frame's name is a global (decision D14)
+	A.eq(world.namedFrames, { TinyTweaksSettings = true })
+end)
+
 test("given_the_toc_when_read_then_it_lists_the_core_first", function()
 	-- Given / When
 	local files = wow.tocFiles()
@@ -65,6 +77,18 @@ test("given_addon_code_when_it_writes_a_field_on_a_blizzard_frame_then_the_emula
 	end, "taint: addon wrote myField on EditModeSystemSettingsDialog")
 	-- Then
 	A.eq(world:takeViolations(), { "taint: addon wrote myField on EditModeSystemSettingsDialog" })
+end)
+
+test("given_addon_code_when_it_registers_an_escape_handler_then_the_emulator_flags_taint", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	-- When
+	A.errors(function()
+		world.G.RegisterGameMenuEscHandler(8, function() end)
+	end, "taint: addon called RegisterGameMenuEscHandler")
+	-- Then
+	A.eq(world:takeViolations(), { "taint: addon called RegisterGameMenuEscHandler" })
 end)
 
 test("given_addon_code_when_it_calls_a_blizzard_edit_mode_method_then_the_emulator_flags_taint", function()

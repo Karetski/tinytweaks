@@ -163,8 +163,8 @@ end)
 local function threatWorld(size, raid)
 	local world = wow.new()
 	world:loadAddon()
-	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
-	world:closeSettings()
+	world:click(world:settingCheckbox("Combat", "Show threat meter"))
+	world:closeTinyTweaks()
 	local members = {}
 	for i = 1, size do
 		members[i] = { name = "Member" .. i, class = "WARRIOR", threat = { false, 0, i, i, i * 100 } }
@@ -217,8 +217,8 @@ local function trackerWorld(withAddon, compact)
 	world:addTrackerModule(CAMPAIGN)
 	world:nextFrame()
 	if compact then
-		world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Compact quest tracker"))
-		world:closeSettings()
+		world:click(world:settingCheckbox("Map & Quests", "Compact quest tracker"))
+		world:closeTinyTweaks()
 	end
 	return world
 end
@@ -292,12 +292,12 @@ local function markerWorld(withAddon, on)
 		world:loadBlizzardAddon("Blizzard_QuestNavigation")
 	end
 	if on ~= nil then
-		local box = world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker")
+		local box = world:settingCheckbox("Map & Quests", "Show waypoint marker")
 		world:click(box) -- on, which adds the hook
 		if not on then
 			world:click(box)
 		end
-		world:closeSettings()
+		world:closeTinyTweaks()
 	end
 	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
 	world:superTrack("UserWaypoint")
@@ -344,8 +344,8 @@ end)
 test("given_the_waypoint_marker_turned_on_off_and_on_when_frames_render_then_its_hook_runs_once_per_frame", function()
 	-- Given
 	local world = markerWorld(true, false) -- on, then off
-	world:click(world:findCheckbox(world:openSettings("TinyTweaks"), "Show waypoint marker"))
-	world:closeSettings()
+	world:click(world:settingCheckbox("Map & Quests", "Show waypoint marker"))
+	world:closeTinyTweaks()
 	local before = world:calls(world.superTrackedFrame, "SetAlpha")
 	-- When
 	world:renderFrames(60)

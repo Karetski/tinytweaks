@@ -26,7 +26,7 @@ local function blizzardOnly()
 end
 
 local function checkbox(world)
-	return world:findCheckbox(world:openSettings("TinyTweaks"), LABEL)
+	return world:findKind(world:settingRow("Map & Quests", LABEL), "CheckButton")
 end
 
 local function setCompact(world, on)
@@ -34,7 +34,7 @@ local function setCompact(world, on)
 	if box:GetChecked() ~= on then
 		world:click(box)
 	end
-	world:closeSettings()
+	world:closeTinyTweaks()
 end
 
 local CAMPAIGN = { name = "CampaignQuestObjectiveTracker", header = "Campaign", uiOrder = 3,
@@ -271,29 +271,23 @@ test("given_compact_on_when_a_section_places_its_header_in_from_the_left_then_it
 	A.near(x * header:GetScale(), 20, 0.001, "the header's left offset, as the player sees it")
 end)
 
--- Settings page ------------------------------------------------------------------------------------
+-- Settings -----------------------------------------------------------------------------------------
 
-test("given_the_settings_page_when_opened_then_compact_sits_between_the_threat_meter_and_debug", function()
+test("given_the_settings_window_when_opened_on_map_and_quests_then_the_quest_tracker_comes_before_the_waypoint_marker", function()
 	-- Given
-	local world = wow.new()
-	world:installAddon("!TinyTweaksDev", { enabled = true, loaded = true })
-	world:loadAddon()
-	world:enterWorld()
+	local world = setup()
 	-- When
-	local page = world:openSettings("TinyTweaks")
-	-- Then: each is anchored below the one before it
-	local threat = world:findCheckbox(page, "Show threat meter"):GetParent()
-	local compact = world:findCheckbox(page, LABEL):GetParent()
-	local debug = world:findText(page, "Debug"):GetParent()
-	local function anchorOf(frame)
-		local _, relativeTo = frame:GetPoint(1)
-		return relativeTo
-	end
-	A.eq(anchorOf(compact), threat)
-	A.eq(anchorOf(debug), compact)
+	local window = world:openTinyTweaks("Map & Quests")
+	-- Then: each section under its title, in the order the modules load
+	local tracker = world:findText(window, "Quest Tracker"):GetParent()
+	local marker = world:findText(window, "Waypoint Marker"):GetParent()
+	local _, _, _, _, trackerY = tracker:GetPoint(1)
+	local _, _, _, _, markerY = marker:GetPoint(1)
+	A.truthy(markerY < trackerY, "the waypoint marker is below the quest tracker")
+	A.truthy(world:findText(tracker, LABEL), "compact is in the quest tracker's section")
 end)
 
-test("given_the_settings_page_when_hovering_the_checkbox_then_it_says_what_compact_does", function()
+test("given_the_settings_window_when_hovering_the_checkbox_then_it_says_what_compact_does", function()
 	-- Given
 	local world = setup()
 	-- When
@@ -312,5 +306,5 @@ test("given_a_client_without_the_objective_tracker_when_loaded_then_there_is_no_
 	world:loadAddon()
 	world:enterWorld()
 	-- Then
-	A.isNil(world:findCheckbox(world:openSettings("TinyTweaks"), LABEL))
+	A.isNil(world:findText(world:openTinyTweaks("Map & Quests"), LABEL))
 end)

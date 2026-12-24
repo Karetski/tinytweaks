@@ -77,19 +77,25 @@ function ns:ForEachSystemFrame(fn)
 	end)
 end
 
--- Sections that modules add to the TinyTweaks settings page (Options → AddOns). Each build(page)
--- creates one section's controls on the page and returns the section's frame, sized to fit them; the
--- page stacks the sections below its own controls in the order they were added. A section refreshes
--- itself from its own OnShow, which runs each time the page is displayed. The page is built once,
--- in Options' Init, which runs after every other module's Init (Options is last in the TOC), so a
--- module adds its section from its Init or earlier.
-ns.pageSections = {}
+-- Sections that modules add to the TinyTweaks settings window. A section is data: its tab, an
+-- optional title and a list of controls of the kinds Options defines (toggle, number, choice,
+-- button); Options builds and lays out every control from it, so modules write no settings UI. The
+-- format is documented at the top of Options.lua. Sections appear on their tab in the order they
+-- were added. The window is built the first time it opens, after every module's Init, so a module
+-- adds its section from its Init.
+ns.settingsSections = {}
 
-function ns:AddPageSection(build)
-	table.insert(self.pageSections, build)
+function ns:AddSettings(section)
+	table.insert(self.settingsSections, section)
 end
 
--- A check button with its label in the highlight font, as on the settings page and the panels.
+-- Whether a section is on screen: the window is open on the section's tab. Options sets
+-- section.frame when it builds the section; nothing else touches it.
+function ns:IsSettingsShown(section)
+	return section.frame ~= nil and section.frame:IsVisible()
+end
+
+-- A check button with its label in the highlight font, as on the Edit Mode panels.
 function ns:CreateCheckbox(parent, label)
 	local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 	box.Text:SetFontObject("GameFontHighlight")

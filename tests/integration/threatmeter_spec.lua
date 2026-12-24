@@ -19,13 +19,18 @@ local function reload(world)
 	return setup({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
 end
 
+-- A setting's row on the Combat tab, with the window open on it.
+local function setting(world, label)
+	return world:settingRow("Combat", label)
+end
+
 local function checkbox(world)
-	return world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter")
+	return world:findKind(setting(world, "Show threat meter"), "CheckButton")
 end
 
 local function turnOn(world)
 	world:click(checkbox(world))
-	world:closeSettings()
+	world:closeTinyTweaks()
 end
 
 -- The meter: the addon's frame on UIParent that holds a status bar, and the status bar in it.
@@ -85,17 +90,26 @@ local function threat(world, values, secret)
 	world:nextFrame()
 end
 
-local function section(world)
-	return checkbox(world):GetParent()
-end
-
--- The settings section's typed boxes, by their tooltip titles.
+-- The number settings' typed boxes.
 local function paddingBox(world)
-	return world:findByTooltip(section(world), "Padding")
+	return world:findKind(setting(world, "Padding"), "EditBox")
 end
 
 local function widthBox(world)
-	return world:findByTooltip(section(world), "Width")
+	return world:findKind(setting(world, "Width"), "EditBox")
+end
+
+local function rowsBox(world)
+	return world:findKind(setting(world, "Rows"), "EditBox")
+end
+
+local function sideButton(world, name)
+	return world:findButton(setting(world, "Position"), name)
+end
+
+-- Turns the meter on with the window open on it, for the settings that depend on it.
+local function openOn(world)
+	world:click(checkbox(world))
 end
 
 local function place(world)
@@ -227,15 +241,15 @@ test("given_the_meter_showing_when_combat_ends_then_it_hides", function()
 	A.falsy(shown(world))
 end)
 
-test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_shows_until_the_page_closes", function()
+test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_shows_until_the_window_closes", function()
 	-- Given
 	local world = setup()
 	world:setTarget({ hostile = false })
-	local page = world:openSettings("TinyTweaks")
+	local box = checkbox(world)
 	-- When
-	world:click(world:findCheckbox(page, "Show threat meter"))
+	world:click(box)
 	-- Then: a sample list of the default 5 rows where the meter goes, the player's pet among them,
-	-- gone with the page
+	-- gone with the window
 	A.truthy(shown(world))
 	A.eq(rows(world), {
 		{ "Tank", "100%" }, { "Tester", "85%" }, { "Pet", "70%" },
@@ -248,44 +262,83 @@ test("given_a_target_out_of_combat_when_the_meter_is_turned_on_then_a_preview_sh
 		A.truthy(rowIcon(world, i):IsShown(), "row " .. i .. " has an icon")
 	end
 	A.eq(world:state(rowFrame(world, 3)).backdropBorderColor, { 1, 0.82, 0, 1 })
-	world:closeSettings()
+	world:closeTinyTweaks()
 	A.falsy(shown(world))
 end)
 
-test("given_the_meter_on_when_the_settings_page_opens_again_then_the_preview_returns", function()
+test("given_combat_with_nobody_on_the_threat_list_when_the_combat_tab_is_open_then_there_is_no_preview", function()
+	-- Given: the meter on, a target the group isn't fighting yet
+	local world = setup()
+	turnOn(world)
+	world:setTarget({ hostile = true })
+	world:setCombat(true)
+	-- When
+	world:openTinyTweaks("Combat")
+	world:nextFrame()
+	-- Then: no sample list in combat
+	A.falsy(shown(world))
+end)
+
+test("given_a_preview_when_combat_starts_then_it_goes", function()
+	-- Given
+	local world = setup()
+	world:setTarget({ hostile = true })
+	world:click(checkbox(world))
+	A.truthy(shown(world))
+	-- When: the fight starts, and the threat list updates
+	world:setCombat(true)
+	threat(world, nil)
+	-- Then
+	A.falsy(shown(world))
+end)
+
+test("given_a_preview_when_another_tab_is_picked_then_it_goes_and_comes_back_with_the_combat_tab", function()
+	-- Given
+	local world = setup()
+	world:setTarget({ hostile = false })
+	world:click(checkbox(world))
+	-- When / Then
+	world:openTinyTweaks("General")
+	A.falsy(shown(world))
+	world:openTinyTweaks("Combat")
+	A.truthy(shown(world))
+end)
+
+test("given_the_meter_on_when_the_settings_window_opens_again_then_the_preview_returns", function()
 	-- Given
 	local world = setup()
 	turnOn(world)
 	world:setTarget({ hostile = true })
 	A.falsy(shown(world))
 	-- When
-	world:openSettings("TinyTweaks")
+	world:openTinyTweaks("Combat")
 	-- Then
 	A.truthy(shown(world))
 end)
 
-test("given_the_meter_off_when_the_settings_page_is_open_then_there_is_no_preview", function()
+test("given_the_meter_off_when_the_settings_window_is_open_then_there_is_no_preview", function()
 	-- Given / When
 	local world = setup()
-	world:openSettings("TinyTweaks")
+	world:setTarget({ hostile = false })
+	world:openTinyTweaks("Combat")
 	-- Then
 	A.falsy(shown(world))
 end)
 
-test("given_no_target_when_the_meter_is_turned_on_with_the_page_open_then_there_is_no_preview", function()
+test("given_no_target_when_the_meter_is_turned_on_with_the_window_open_then_there_is_no_preview", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
+	local box = checkbox(world)
 	-- When
-	world:click(world:findCheckbox(page, "Show threat meter"))
+	world:click(box)
 	-- Then
 	A.falsy(shown(world))
 end)
 
-test("given_the_page_open_with_the_meter_on_when_a_target_is_picked_and_cleared_then_the_preview_follows", function()
+test("given_the_window_open_with_the_meter_on_when_a_target_is_picked_and_cleared_then_the_preview_follows", function()
 	-- Given
 	local world = setup()
-	world:click(checkbox(world)) -- leaves the page open
+	world:click(checkbox(world)) -- leaves the window open
 	-- When / Then
 	world:setTarget({ hostile = false })
 	A.truthy(shown(world))
@@ -297,8 +350,7 @@ test("given_a_preview_when_the_meter_is_unchecked_then_it_disappears", function(
 	-- Given
 	local world = setup()
 	world:setTarget({ hostile = false })
-	local page = world:openSettings("TinyTweaks")
-	local box = world:findCheckbox(page, "Show threat meter")
+	local box = checkbox(world)
 	world:click(box)
 	-- When
 	world:click(box)
@@ -409,15 +461,17 @@ local function party()
 	}
 end
 
+-- Sets Rows with the meter on, as the setting needs.
 local function setRows(world, limit)
-	local page = world:openSettings("TinyTweaks")
-	for _ = limit, 4 do
-		world:click(world:findButton(page, "-"))
+	local wasOn = checkbox(world):GetChecked()
+	if not wasOn then
+		world:click(checkbox(world))
 	end
-	for _ = 6, limit do
-		world:click(world:findButton(page, "+"))
+	world:typeInto(rowsBox(world), tostring(limit))
+	if not wasOn then
+		world:click(checkbox(world))
 	end
-	world:closeSettings()
+	world:closeTinyTweaks()
 end
 
 test("given_a_party_fighting_when_threat_updates_then_the_meter_lists_everyone_on_the_threat_list_most_threat_first", function()
@@ -799,57 +853,49 @@ end)
 test("given_include_pets_unchecked_when_fighting_then_pets_are_left_out_and_it_is_kept_after_reload", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
-	world:click(world:findCheckbox(page, "Show threat meter"))
+	openOn(world)
 	-- When
-	world:click(world:findCheckbox(page, "Include pets"))
-	world:closeSettings()
+	world:click(world:findKind(setting(world, "Include pets"), "CheckButton"))
+	world:closeTinyTweaks()
 	world:setPet({ name = "Imp", threat = { false, 0, 30, 40, 4000 } })
 	fighting(world, { false, 1, 81, 90, 9000 })
 	-- Then
 	A.eq(rows(world), { { "Tester", "81%" } })
 	A.eq(world:saved().threatMeter, { enabled = true, pets = false })
 	local after = reload(world)
-	A.falsy(after:findCheckbox(after:openSettings("TinyTweaks"), "Include pets"):GetChecked())
+	A.falsy(after:findKind(after:settingRow("Combat", "Include pets"), "CheckButton"):GetChecked())
 end)
 
-test("given_the_defaults_when_the_settings_page_opens_then_include_pets_is_checked", function()
+test("given_the_defaults_when_the_settings_window_opens_then_include_pets_is_checked", function()
 	-- Given / When
 	local world = setup()
 	-- Then
-	A.truthy(world:findCheckbox(world:openSettings("TinyTweaks"), "Include pets"):GetChecked())
+	A.truthy(world:findKind(setting(world, "Include pets"), "CheckButton"):GetChecked())
 end)
 
-test("given_the_rows_setting_when_stepped_then_it_stays_within_1_to_10_and_is_kept_after_reload", function()
+test("given_the_rows_setting_when_set_then_it_stays_within_1_to_10_and_is_kept_after_reload", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
-	local minus, plus = world:findButton(page, "-"), world:findButton(page, "+")
+	openOn(world)
+	local box = rowsBox(world)
 	-- When / Then
-	for _ = 1, 4 do
-		world:click(minus)
-	end
-	A.truthy(world:findText(section(world), "1"))
-	A.falsy(minus:IsEnabled())
-	for _ = 1, 9 do
-		world:click(plus)
-	end
-	A.truthy(world:findText(section(world), "10"))
-	A.falsy(plus:IsEnabled())
-	A.eq(world:saved().threatMeter, { rows = 10 })
+	world:typeInto(box, "0")
+	A.eq(box:GetText(), "1")
+	world:dragSlider(world:findSlider(setting(world, "Rows")), 12)
+	A.eq(box:GetText(), "10")
+	A.eq(world:saved().threatMeter, { enabled = true, rows = 10 })
 	local after = reload(world)
-	after:openSettings("TinyTweaks")
-	A.truthy(after:findText(section(after), "10"))
+	A.eq(after:findKind(after:settingRow("Combat", "Rows"), "EditBox"):GetText(), "10")
 end)
 
-test("given_one_row_and_a_target_when_the_settings_page_is_open_then_the_preview_shows_the_tank_and_the_player", function()
+test("given_one_row_and_a_target_when_the_settings_window_is_open_then_the_preview_shows_the_tank_and_the_player", function()
 	-- Given
 	local world = setup()
 	turnOn(world)
 	setRows(world, 1)
 	world:setTarget({ hostile = false })
 	-- When
-	world:openSettings("TinyTweaks")
+	world:openTinyTweaks("Combat")
 	-- Then
 	A.eq(rows(world), { { "Tank", "100%" }, { "Tester", "85%" } })
 end)
@@ -867,49 +913,50 @@ end)
 test("given_each_side_when_picked_then_the_meter_anchors_to_the_visible_part_on_that_side", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
+	openOn(world)
 	-- When / Then
-	world:click(world:findButton(page, "Below"))
+	world:click(sideButton(world, "Below"))
 	A.eq(place(world), { "TOP", "manaBar", "BOTTOM", 0, -2 })
-	world:click(world:findButton(page, "Left"))
+	world:click(sideButton(world, "Left"))
 	A.eq(place(world), { "RIGHT", "healthBars", "LEFT", -2, 0 })
-	world:click(world:findButton(page, "Right"))
+	world:click(sideButton(world, "Right"))
 	A.eq(place(world), { "LEFT", "art", "RIGHT", 2, 0 })
-	world:click(world:findButton(page, "Above"))
+	world:click(sideButton(world, "Above"))
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, 2 })
-	A.isNil(world:saved().threatMeter)
+	A.eq(world:saved().threatMeter, { enabled = true })
 end)
 
 test("given_a_typed_padding_when_entered_then_the_meter_moves_that_far_from_the_frame", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
-	world:click(world:findButton(page, "Below"))
+	openOn(world)
+	world:click(sideButton(world, "Below"))
 	-- When
 	world:typeInto(paddingBox(world), "24")
 	-- Then
 	A.eq(place(world), { "TOP", "manaBar", "BOTTOM", 0, -24 })
-	A.eq(world:saved().threatMeter, { side = "BOTTOM", padding = 24 })
+	A.eq(world:saved().threatMeter, { enabled = true, side = "BOTTOM", padding = 24 })
 end)
 
 test("given_a_negative_padding_when_entered_then_the_meter_overlaps_the_frame_by_that_much", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
+	openOn(world)
 	local box = paddingBox(world)
 	-- When / Then: on every side the meter moves toward and over the frame
 	world:typeInto(box, "-8")
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, -8 })
-	world:click(world:findButton(page, "Left"))
+	world:click(sideButton(world, "Left"))
 	A.eq(place(world), { "RIGHT", "healthBars", "LEFT", 8, 0 })
 	world:typeInto(box, "-100")
 	A.eq(place(world), { "RIGHT", "healthBars", "LEFT", 100, 0 })
-	A.eq(world:saved().threatMeter, { side = "LEFT", padding = -100 })
+	A.eq(world:saved().threatMeter, { enabled = true, side = "LEFT", padding = -100 })
 end)
 
 test("given_a_padding_out_of_range_or_not_a_number_when_entered_then_it_is_clamped_or_ignored", function()
 	-- Given
 	local world = setup()
+	openOn(world)
 	local box = paddingBox(world)
 	-- When / Then
 	world:typeInto(box, "250")
@@ -925,12 +972,13 @@ end)
 test("given_a_typed_width_when_entered_then_the_meter_and_every_row_take_it_and_it_is_kept_after_reload", function()
 	-- Given
 	local world = setup()
+	openOn(world)
 	-- When
 	world:typeInto(widthBox(world), "180")
 	-- Then: the bar's width plus its 3-pixel border on each side
 	A.eq(meter(world):GetWidth(), 186)
 	A.eq(bar(world):GetParent():GetWidth(), 186)
-	A.eq(world:saved().threatMeter, { width = 180 })
+	A.eq(world:saved().threatMeter, { enabled = true, width = 180 })
 	local after = reload(world)
 	A.eq(meter(after):GetWidth(), 186)
 	A.eq(widthBox(after):GetText(), "180")
@@ -939,6 +987,7 @@ end)
 test("given_a_width_out_of_range_when_entered_then_it_is_clamped_to_60_to_300", function()
 	-- Given
 	local world = setup()
+	openOn(world)
 	local box = widthBox(world)
 	-- When / Then
 	world:typeInto(box, "20")
@@ -960,12 +1009,11 @@ end)
 test("given_a_custom_position_when_the_ui_reloads_or_the_meter_is_turned_off_then_it_is_kept", function()
 	-- Given
 	local world = setup()
-	local page = world:openSettings("TinyTweaks")
-	world:click(world:findCheckbox(page, "Show threat meter"))
-	world:click(world:findButton(page, "Left"))
+	openOn(world)
+	world:click(sideButton(world, "Left"))
 	world:typeInto(paddingBox(world), "10")
 	-- When
-	world:click(world:findCheckbox(page, "Show threat meter"))
+	world:click(checkbox(world))
 	local after = reload(world)
 	-- Then
 	A.eq(world:saved().threatMeter, { side = "LEFT", padding = 10 })
@@ -987,27 +1035,47 @@ test("given_the_meter_turned_on_when_the_ui_reloads_then_it_is_still_on", functi
 	A.truthy(shown(after))
 end)
 
-test("given_the_settings_page_when_opened_then_show_threat_meter_sits_below_the_minimap_checkbox_with_the_rest_below_it", function()
+test("given_the_settings_window_when_opened_on_combat_then_the_threat_meter_section_lists_its_settings_in_order", function()
 	-- Given
-	local world = setup({ recorder = { enabled = true, loaded = true } })
+	local world = setup()
 	-- When
-	local page = world:openSettings("TinyTweaks")
-	-- Then: it is anchored below the minimap checkbox, and the next section below it
-	local minimap = world:findCheckbox(page, "Show minimap button")
-	local box = world:findCheckbox(page, "Show threat meter")
-	local _, relativeTo = box:GetParent():GetPoint(1)
-	A.eq(relativeTo, minimap)
-	A.truthy(world:findAnchoredTo(page, box:GetParent()), "the next section hangs below it")
+	local window = world:openTinyTweaks("Combat")
+	-- Then: under its title, each row below the one before
+	local title = world:findText(window, "Threat Meter")
+	A.truthy(title and title:IsVisible())
+	local labels = { "Show threat meter", "Rows", "Width", "Position", "Padding", "Include pets" }
+	local last = 0
+	for _, label in ipairs(labels) do
+		local _, _, _, _, y = setting(world, label):GetPoint(1)
+		A.truthy(y < last, label .. " is below the row before it")
+		last = y
+	end
 end)
 
-test("given_a_client_without_the_threat_api_when_loaded_then_there_is_no_threat_meter_setting_and_no_error", function()
+test("given_the_meter_off_when_the_window_is_open_then_its_other_settings_are_disabled_and_say_why", function()
+	-- Given / When
+	local world = setup()
+	-- Then
+	A.falsy(paddingBox(world):IsEnabled())
+	A.falsy(sideButton(world, "Below"):IsEnabled())
+	A.falsy(world:findKind(setting(world, "Include pets"), "CheckButton"):IsEnabled())
+	A.eq(world:hover(sideButton(world, "Below")), {
+		"Position", "The side of the Target frame the meter sits on.", 'Turn on "Show threat meter" first.',
+	})
+	-- And turning the meter on enables them
+	world:click(checkbox(world))
+	A.truthy(paddingBox(world):IsEnabled())
+	A.truthy(sideButton(world, "Below"):IsEnabled())
+end)
+
+test("given_a_client_without_the_threat_api_when_loaded_then_there_is_no_combat_tab_and_no_error", function()
 	-- Given
 	local world = wow.new()
 	rawset(world.G, "UnitDetailedThreatSituation", nil)
 	-- When
 	world:loadAddon()
 	-- Then
-	A.isNil(world:findCheckbox(world:openSettings("TinyTweaks"), "Show threat meter"))
+	A.isNil(world:findButton(world:openTinyTweaks(), "Combat"), "no Combat tab: nothing else is on it")
 	A.isNil(meter(world))
 end)
 

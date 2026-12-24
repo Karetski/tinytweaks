@@ -7,18 +7,22 @@ player can notice; development tooling and refactors don't belong here.
 
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it on
-  with **Show waypoint marker** on the settings page. It fades out once you're closer than **Hide
-  within** (150 yards by default).
+  with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're
+  closer than **Hide within** (150 yards by default).
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
   the other sections), with the quests moved up into the room they leave. Turn it on with
-  **Compact quest tracker** on the settings page.
+  **Compact quest tracker** on the Map & Quests tab of the settings.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
   on your target while you're in combat, and your own threat, each player with their class icon.
   Pets are listed too, in shorter rows like their owner's with an icon of their kind. Turn it on with **Show threat
-  meter** on the settings page, and pick how many rows it shows, how wide they are, the side of the
-  Target frame it sits on and how far from it.
-- TinyTweaks has a settings page under Options → AddOns, and a minimap button that opens it.
-  Drag the button around the minimap's edge, or hide it from the page.
+  meter** on the Combat tab of the settings, and pick how many rows it shows, how wide they are,
+  the side of the Target frame it sits on and how far from it.
+- TinyTweaks settings, in their own window that works in combat too: drag it anywhere (**Reset**
+  puts it back), close it with Escape. Settings are on tabs (General, Combat, Map & Quests); each
+  number has a slider and a box to type the value, and settings that depend on another one are
+  grayed out until it's on. A minimap button opens and closes the window; drag it around the
+  minimap's edge, or hide it on the General tab. Options → AddOns → TinyTweaks has an **Open
+  Settings** button too.
 - Typed sizes no longer run Blizzard's Edit Mode code, which could taint Edit Mode. Frames keep
   their position on screen when you type a size.
 - Frames that Blizzard lines up automatically get a size box only after you move them out of
