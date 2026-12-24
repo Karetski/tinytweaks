@@ -178,6 +178,21 @@
 	     a few map percent away, 0.24 standing on a quest's spot). world:superTrack, world.nav and
 	     world:renderFrames drive it. UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
 	     InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate are guarded.
+	 18. Addon windows. Escape runs ToggleGameMenu (Blizzard_GameMenuEsc.lua:109), whose handlers
+	     include the panel manager's CloseAllWindows; that hides every shown frame whose global name
+	     is in UISpecialFrames, through securecall("CloseSpecialWindows"), so an addon's entry runs
+	     its taint only inside that call (UIParentPanelManager.lua:1106-1190). Addons append to
+	     UISpecialFrames; Questie does so on this client. When nothing closes, the game menu opens
+	     (world:pressEscape). A frame being dragged follows the cursor between StartMoving and
+	     StopMovingOrSizing and ends anchored to UIParent (world:dragFrame); clamping to the screen
+	     isn't modelled. Templates on addon frames: DefaultPanelFlatTemplate's title is
+	     TitleContainer.TitleText (Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:449-560);
+	     TabSystemTemplate's AddTab, SetTab and SetTabSelectedCallback
+	     (Blizzard_SharedXML/Shared/TabSystem/TabSystemTemplates.lua:283-322) run on the addon's
+	     own frame; UIPanelCloseButtonNoScripts has no OnClick (UIPanelCloseButton's would run
+	     HideUIPanel on the addon frame). RegisterGameMenuEscHandler is guarded: it writes
+	     Blizzard_GameMenuEsc.lua's handler table and counter as the caller. Frame names addon
+	     code gives CreateFrame are recorded in world.namedFrames.
 
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
@@ -313,7 +328,8 @@ local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Bl
 
 local COSMETIC = {
 	"SetJustifyH", "SetJustifyV", "SetWordWrap", "SetHighlightTexture", "SetTexture", "SetAutoFocus",
-	"SetCursorPosition",
+	"SetCursorPosition", "SetClampedToScreen", "SetDontSavePosition", "SetToplevel",
+	"SetMotionScriptsWhileDisabled", "SetClampRectInsets",
 }
 
 -- Widget calls refused on a protected frame in combat (#secureframe on warcraft.wiki.gg Widget_API);
@@ -343,6 +359,7 @@ function wow.new(opts)
 		uiErrors = {},
 		created = {},
 		globalWrites = {},
+		namedFrames = {}, -- frame names addon code passed to CreateFrame (each a global)
 		loaded = {},
 		systemFrames = {},
 		player = opts.player or "Tester",
@@ -925,6 +942,21 @@ function World:buildMethods()
 		RegisterForDrag = function(o, ...)
 			st(o).dragButtons = { ... }
 		end,
+		-- The client moves a moving frame with the cursor; world:dragFrame stands in for that.
+		SetMovable = function(o, movable)
+			st(o).movable = movable
+		end,
+		IsMovable = function(o)
+			return st(o).movable or false
+		end,
+		StartMoving = function(o)
+			local s = st(o)
+			assert(s.movable, "emulator: StartMoving on a frame that isn't movable")
+			s.moving = true
+		end,
+		StopMovingOrSizing = function(o)
+			st(o).moving = false
+		end,
 		RegisterForClicks = function(o, ...)
 			st(o).clickButtons = { ... }
 		end,
@@ -1089,7 +1121,47 @@ end
 function World:applyTemplate(obj, template)
 	local world = self
 	if template == nil or template == "InputBoxTemplate" or template == "UIPanelButtonTemplate"
-		or template == "DialogBorderTranslucentTemplate" then
+		or template == "DialogBorderTranslucentTemplate" or template == "UIPanelCloseButtonNoScripts" then
+		return
+	end
+	-- Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:449-560: a panel with its title in
+	-- TitleContainer.TitleText.
+	if template == "DefaultPanelFlatTemplate" then
+		local title = self:newWidget("Frame", nil, obj, false)
+		title.TitleText = self:newWidget("FontString", nil, title, false)
+		obj.TitleContainer = title
+		return
+	end
+	-- Blizzard_SharedXML/Shared/TabSystem/TabSystemTemplates.lua:283-322: AddTab acquires a tab
+	-- button and returns its ID (1, 2, ...); clicking a tab, or SetTab, calls the selected callback
+	-- with the ID, then marks that tab selected unless the callback returns true. A selected tab is
+	-- disabled (TabSystemButtonMixin:SetTabSelected).
+	if template == "TabSystemTemplate" then
+		local tabs = {}
+		function obj.SetTabSelectedCallback(this, callback)
+			this.tabSelectedCallback = callback
+		end
+		function obj.AddTab(this, text)
+			local id = #tabs + 1
+			local tab = world:newWidget("Button", nil, this, false)
+			tab:SetText(text)
+			tab:SetScript("OnClick", function()
+				this:SetTab(id, true)
+			end)
+			tabs[id] = tab
+			return id
+		end
+		function obj.SetTab(this, id, isUserAction)
+			if not this.tabSelectedCallback(id, isUserAction) then
+				this.selectedTabID = id
+				for i, tab in ipairs(tabs) do
+					tab:SetEnabled(i ~= id)
+				end
+			end
+		end
+		function obj.GetTabButton(_, id)
+			return tabs[id]
+		end
 		return
 	end
 	-- Blizzard_SharedXML/Backdrop.lua: BackdropTemplateMixin on the addon's own frame.
@@ -1113,6 +1185,8 @@ function World:applyTemplate(obj, template)
 	end
 	if template == "MinimalSliderWithSteppersTemplate" then
 		local thumb = self:newWidget("Slider", nil, obj, false)
+		obj.Back = self:newWidget("Button", nil, obj, false)
+		obj.Forward = self:newWidget("Button", nil, obj, false)
 		local s = self.ws[obj]
 		s.slider = { value = 0, min = 0, max = 1, steps = 1, callbacks = {}, thumb = thumb }
 		obj.Slider = thumb
@@ -1468,6 +1542,9 @@ function World:buildGlobals()
 			world:violation("taint: addon parented a frame to " .. (world.ws[parent].name or "a Blizzard layout frame"))
 		end
 		local obj = world:newWidget(kind, name, parent, world.depth > 0)
+		if name and world.depth == 0 then
+			world.namedFrames[name] = true
+		end
 		world:applyTemplate(obj, template)
 		world.created[#world.created + 1] = obj
 		return obj
@@ -1484,6 +1561,18 @@ function World:buildGlobals()
 		gameTooltip:Hide()
 	end)
 	self:newWidget("MessageFrame", "UIErrorsFrame", uiParent, true)
+
+	-- UIParentPanelManager.lua:1106: Escape hides every shown frame named in UISpecialFrames. Addons
+	-- append their frames' names; Blizzard reads the list only inside securecall (CloseWindows), so
+	-- it is a plain table here, not a guarded one.
+	set("UISpecialFrames", {})
+	-- Blizzard_GameMenuEsc.lua:76: stores the handler in a file-local table and bumps a file-local
+	-- counter, as the caller; from addon code both would be tainted for every later Escape.
+	set("RegisterGameMenuEscHandler", function()
+		if world.depth == 0 then
+			world:violation("taint: addon called RegisterGameMenuEscHandler")
+		end
+	end)
 
 	self:createSettings()
 	self:createMinimap()
@@ -3267,6 +3356,106 @@ function World:closeSettings()
 	self:blizzard(function()
 		self.settingsPanel:Hide()
 	end)
+end
+
+-- The Escape key with no text box focused (Blizzard_GameMenuEsc.lua:109 ToggleGameMenu): the panel
+-- manager's handler hides every shown frame named in UISpecialFrames, inside securecall
+-- (UIParentPanelManager.lua:1106-1167); when it hid nothing, the game menu opens. Other handlers
+-- (Edit Mode, popups) and Blizzard's own panels aren't modelled. Returns whether a frame was hidden.
+function World:pressEscape()
+	local found = false
+	self:blizzard(function()
+		for _, name in pairs(self.G.UISpecialFrames) do
+			local frame = rawget(self.G, name)
+			if frame and frame:IsShown() then
+				frame:Hide()
+				found = true
+			end
+		end
+	end)
+	if not found then
+		self.gameMenuShown = true
+	end
+	return found
+end
+
+-- Drags a movable frame by dx, dy and drops it: the client moves it with the cursor between
+-- StartMoving and StopMovingOrSizing and leaves it anchored by its bottom left to UIParent's.
+function World:dragFrame(frame, dx, dy)
+	local s = self.ws[frame]
+	assert(s.dragButtons and s.dragButtons[1] == "LeftButton", "frame isn't draggable with the left button")
+	self:runScript(frame, "OnDragStart", "LeftButton")
+	assert(s.moving, "the frame didn't start moving")
+	local left, bottom = frame:GetLeft(), frame:GetBottom()
+	s.points = { { "BOTTOMLEFT", self.UIParent, "BOTTOMLEFT", left + dx, bottom + dy } }
+	self:runScript(frame, "OnDragStop")
+end
+
+-- The TinyTweaks settings window, once built.
+function World:settingsWindow()
+	return rawget(self.G, "TinyTweaksSettings")
+end
+
+-- Opens the TinyTweaks settings window like a player, with the minimap button (or, while that is
+-- hidden, the button on its page in Options → AddOns), and selects `tab` when given. Returns the
+-- window.
+function World:openTinyTweaks(tab)
+	local window = self:settingsWindow()
+	if not (window and window:IsShown()) then
+		local button = self:minimapButton()
+		if button and button:IsVisible() then
+			self:click(button)
+		else
+			self:click(self:findButton(self:openSettings("TinyTweaks"), "Open Settings"))
+			self:closeSettings()
+		end
+		window = self:settingsWindow()
+	end
+	if tab then
+		local tabButton = self:findButton(window, tab)
+		assert(tabButton, "no settings tab " .. tab)
+		if tabButton:IsEnabled() then
+			self:click(tabButton)
+		end
+	end
+	return window
+end
+
+function World:closeTinyTweaks()
+	local window = self:settingsWindow()
+	if window and window:IsShown() then
+		window:Hide()
+	end
+end
+
+-- The row of the setting labelled `label` on `tab` of the settings window, opened on that tab; nil
+-- when there is no such setting. The row holds the setting's control: find it with findKind,
+-- findButton or findSlider.
+function World:settingRow(tab, label)
+	local window = self:openTinyTweaks(tab)
+	for _, obj in ipairs(self:descendants(window)) do
+		local s = self.ws[obj]
+		if s.kind == "FontString" and s.text == label and obj:IsVisible() then
+			return s.parent
+		end
+	end
+	return nil
+end
+
+-- The check button of the toggle labelled `label` on `tab`, with the window open on that tab.
+function World:settingCheckbox(tab, label)
+	local row = self:settingRow(tab, label)
+	return row and self:findKind(row, "CheckButton")
+end
+
+-- The first MinimalSliderWithSteppers under root.
+function World:findSlider(root)
+	for _, obj in ipairs(self:descendants(root)) do
+		if self.ws[obj].slider then
+			return obj
+		end
+	end
+	return nil
 end
 
 -- The addon button on the minimap, or nil.
