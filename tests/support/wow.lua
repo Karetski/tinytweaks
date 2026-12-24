@@ -129,6 +129,13 @@
 	     UNIT_THREAT_LIST_UPDATE carries the mob and UNIT_THREAT_SITUATION_UPDATE the unit whose
 	     situation changed (U:4889-4908; the units are inferred from CompactUnitFrame.lua:136-139 and
 	     UnitFrame.lua:1012). TargetFrame exists before addons load and is protected.
+	     Groups: GetNumGroupMembers counts the player; party members are party1..partyN, and in a
+	     raid raid1..raidN include the player (CompactRaidGroup.lua:58-62). UnitClass returns
+	     className, classFilename (U:911-925); RAID_CLASS_COLORS maps classFilename to a color with
+	     r, g, b (Blizzard_SharedXML/ClassColors.lua). The player's raid index varies in the client;
+	     the emulator puts them at raid1 unless a test picks another. Pets are "pet" for the player
+	     and partypetN or raidpetN for the matching party or raid unit; UnitClass on a pet isn't
+	     modelled (it returns nothing).
 	 15. Secret values: FontString:SetFormattedText and StatusBar:SetValue take them from addon code
 	     (SimpleFontStringAPIDocumentation.lua:539, SimpleStatusBarAPIDocumentation.lua:355).
 	     issecretvalue tells them apart.
@@ -311,6 +318,7 @@ function wow.new(opts)
 		loaded = {},
 		systemFrames = {},
 		player = opts.player or "Tester",
+		playerClass = opts.playerClass or "MAGE",
 		realm = opts.realm or "TestRealm",
 		savedInit = opts.saved and deepcopy(opts.saved) or nil,
 	}, World)
@@ -1118,8 +1126,9 @@ function World:buildGlobals()
 	set("ERR_NOT_IN_COMBAT", "You can't do that while in combat")
 	set("CopyTable", deepcopy)
 	set("UnitName", function(unit)
-		if unit == "player" then
-			return world.player
+		local u = world:groupUnit(unit)
+		if u then
+			return u.name
 		end
 	end)
 	set("GetNormalizedRealmName", function()
@@ -1224,11 +1233,38 @@ function World:buildGlobals()
 	end)
 	-- Units and threat. The player's target is world.target: nil, or { hostile = boolean,
 	-- threat = { isTanking, status, scaledPercentage, rawPercentage, rawThreat }? (nil while the
-	-- player isn't on its threat list), secret = boolean (the values come back as secrets) }.
+	-- player isn't on its threat list), secret = boolean (every threat value comes back secret) }.
+	-- The player's group is world.group: nil, or { raid = boolean, members = { { name, class,
+	-- threat? }, ... } } without the player; see World:groupUnit for the unit tokens.
 	set("issecretvalue", wow.isSecret)
 	set("UnitExists", function(unit)
-		return unit == "player" or (unit == "target" and world.target ~= nil)
+		return (unit == "target" and world.target ~= nil) or world:groupUnit(unit) ~= nil
 	end)
+	set("IsInRaid", function()
+		return world.group ~= nil and world.group.raid == true
+	end)
+	-- The player counts: a party of 5 has 5 members (party1-4 and the player).
+	set("GetNumGroupMembers", function()
+		return world.group and #world.group.members + 1 or 0
+	end)
+	set("UnitIsUnit", function(a, b)
+		local ua, ub = world:groupUnit(a), world:groupUnit(b)
+		return ua ~= nil and ua == ub
+	end)
+	-- UnitDocumentation.lua:911-925: className, classFilename.
+	set("UnitClass", function(unit)
+		local u = world:groupUnit(unit)
+		if u and u.class then
+			return u.class:sub(1, 1) .. u.class:sub(2):lower(), u.class
+		end
+	end)
+	-- Blizzard_SharedXML/ClassColors.lua: filled from C_ClassColor.GetClassColor at load.
+	self:blizzardTable("RAID_CLASS_COLORS", {
+		WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
+		PRIEST = { r = 1, g = 1, b = 1 },
+		MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+		ROGUE = { r = 1, g = 0.96, b = 0.41 },
+	})
 	set("UnitCanAttack", function(unit, other)
 		return unit == "player" and other == "target" and world.target ~= nil and world.target.hostile == true
 	end)
@@ -1238,11 +1274,14 @@ function World:buildGlobals()
 	-- UnitDocumentation.lua:1086-1105: may return nothing; secret when the values are restricted.
 	set("UnitDetailedThreatSituation", function(unit, mob)
 		world.threatQueries = (world.threatQueries or 0) + 1
-		local target = world.target
-		if unit ~= "player" or mob ~= "target" or not target or not target.threat then
+		local target, u = world.target, world:groupUnit(unit)
+		if mob ~= "target" or not target or not u then
 			return
 		end
-		local t = target.threat
+		local t = u.isPlayer and target.threat or u.threat -- a pet's is its own
+		if not t then
+			return
+		end
 		if target.secret then
 			return wow.secret(t[1]), wow.secret(t[2]), wow.secret(t[3]), wow.secret(t[4]), wow.secret(t[5])
 		end
@@ -1495,6 +1534,67 @@ function World:wantsUnitEvent(frame, event, unit)
 		end
 	end
 	return false
+end
+
+-- The player, a group member or a pet a unit token names: { name, class?, threat?, isPlayer?,
+-- pet? }, or nil. In a party the members are party1..partyN; in a raid the player is
+-- raid<playerIndex> (1 by default) and the members fill the other raid units in order. A unit's
+-- pet ({ name, threat? }) is "pet" for the player, partypetN or raidpetN for the matching unit.
+function World:groupUnit(unit)
+	if unit == "player" then
+		self.playerUnit = self.playerUnit or { name = self.player, class = self.playerClass, isPlayer = true }
+		return self.playerUnit
+	end
+	if unit == "pet" then
+		return self.playerPet
+	end
+	local group = self.group
+	if not group or type(unit) ~= "string" then
+		return nil
+	end
+	local prefix = group.raid and "raid" or "party"
+	local petIndex = tonumber(unit:match("^" .. prefix .. "pet(%d+)$"))
+	if petIndex then
+		local owner = self:groupUnit(prefix .. petIndex)
+		return owner and (owner.isPlayer and self.playerPet or owner.pet) or nil
+	end
+	local index = tonumber(unit:match("^" .. prefix .. "(%d+)$"))
+	if not index then
+		return nil
+	end
+	if group.raid then
+		local playerIndex = group.playerIndex or 1
+		if index == playerIndex then
+			return self:groupUnit("player")
+		elseif index > playerIndex then
+			index = index - 1
+		end
+	end
+	return group.members[index]
+end
+
+-- Puts the player in a party or raid with these members ({ name, class, threat? }), as joining
+-- one does: GROUP_ROSTER_UPDATE. In a raid the player is raid<playerIndex> (default 1).
+function World:setGroup(members, raid, playerIndex)
+	self.group = members and { raid = raid == true, members = members, playerIndex = playerIndex } or nil
+	self:fire("GROUP_ROSTER_UPDATE")
+end
+
+-- Changes a group member's threat on the target (nil drops them from its threat list), as their
+-- hits and heals do: the target's threat list changes.
+function World:setMemberThreat(name, threat)
+	for _, member in ipairs(self.group.members) do
+		if member.name == name then
+			member.threat = threat
+		end
+	end
+	self:fire("UNIT_THREAT_LIST_UPDATE", "target")
+end
+
+-- Gives the player a pet ({ name, threat? }, nil to dismiss it), as summoning one does.
+function World:setPet(pet)
+	self.playerPet = pet
+	self:fire("UNIT_PET", "player")
 end
 
 -- Changes the player's target (see UnitDetailedThreatSituation in buildGlobals for the spec; nil
