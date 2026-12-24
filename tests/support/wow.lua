@@ -148,6 +148,12 @@
 	     SharedConstants.lua:27-42) maps a classFilename to its cell of the
 	     UI-CharacterCreate-Classes texture (Blizzard_RaidUI.lua:56).
 	     SetPortraitTexture(texture, unit) puts the unit's portrait on a texture (U:572-582).
+	     UnitGroupRolesAssigned(unit) returns the unit's assigned role as a string, "NONE" while it
+	     has none (U:1318-1331); the emulator also returns "NONE" for pets, which is unverified. It
+	     is secret only when the unit's identity is restricted (not player-controlled, not in the
+	     group: SecretPredicatesDocumentation.lua:130-132), so a member spec's secretRole exists to
+	     exercise the guard. A role change fires PLAYER_ROLES_ASSIGNED without a payload
+	     (CompactUnitFrame.lua:39, 89-90).
 	 15. Secret values: FontString:SetFormattedText and StatusBar:SetValue take them from addon code
 	     (SimpleFontStringAPIDocumentation.lua:539, SimpleStatusBarAPIDocumentation.lua:355).
 	     issecretvalue tells them apart.
@@ -369,6 +375,9 @@ function wow.new(opts)
 			["classicon-mage"] = { width = 64, height = 64 },
 			["classicon-rogue"] = { width = 64, height = 64 },
 			["classicon-priest"] = { width = 64, height = 64 },
+			["roleicon-tiny-tank"] = { width = 64, height = 64 },
+			["roleicon-tiny-healer"] = { width = 64, height = 64 },
+			["roleicon-tiny-dps"] = { width = 64, height = 64 },
 		},
 		realm = opts.realm or "TestRealm",
 		savedInit = opts.saved and deepcopy(opts.saved) or nil,
@@ -1396,7 +1405,7 @@ function World:buildGlobals()
 	-- threat = { isTanking, status, scaledPercentage, rawPercentage, rawThreat }? (nil while the
 	-- player isn't on its threat list), secret = boolean (every threat value comes back secret) }.
 	-- The player's group is world.group: nil, or { raid = boolean, members = { { name, class,
-	-- threat? }, ... } } without the player; see World:groupUnit for the unit tokens.
+	-- threat?, role?, secretRole? }, ... } } without the player; see World:groupUnit for the unit tokens.
 	set("issecretvalue", wow.isSecret)
 	set("UnitExists", function(unit)
 		return (unit == "target" and world.target ~= nil) or world:groupUnit(unit) ~= nil
@@ -1427,8 +1436,9 @@ function World:buildGlobals()
 		PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 },
 	})
 	-- TextureUtilsDocumentation.lua:75-89: an atlas's info, or nothing when the client has no such
-	-- atlas. Only the class icons (classicon-<class>, GetClassAtlas in SharedConstants.lua:44) are
-	-- modelled, in world.atlases; whether this client has them is unverified.
+	-- atlas. Only the class icons (classicon-<class>, GetClassAtlas in SharedConstants.lua:44) and the
+	-- tiny role icons (roleicon-tiny-<role>, PlayerFrame.lua:437-443) are modelled, in world.atlases;
+	-- whether this client has them is unverified.
 	set("C_Texture", {
 		GetAtlasInfo = function(atlas)
 			return world.atlases[atlas]
@@ -1474,6 +1484,16 @@ function World:buildGlobals()
 		if c then
 			return c[1], c[2], c[3]
 		end
+	end)
+	-- UnitDocumentation.lua:1318-1331: "TANK", "HEALER", "DAMAGER", or "NONE" while unassigned (also
+	-- for pets and units outside the group); secret when the unit's identity is restricted.
+	set("UnitGroupRolesAssigned", function(unit)
+		local u = world:groupUnit(unit)
+		local role = u and u.role or "NONE"
+		if u and u.secretRole then
+			return wow.secret(role)
+		end
+		return role
 	end)
 	-- Pets only: a pet spec's family = { name, id }, secretFamily = boolean.
 	set("UnitCreatureFamily", function(unit)
@@ -1757,8 +1777,8 @@ function World:wantsUnitEvent(frame, event, unit)
 	return false
 end
 
--- The player, a group member or a pet a unit token names: { name, class?, threat?, isPlayer?,
--- pet? }, or nil. In a party the members are party1..partyN; in a raid the player is
+-- The player, a group member or a pet a unit token names: { name, class?, threat?, role?,
+-- secretRole?, isPlayer?, pet? }, or nil. In a party the members are party1..partyN; in a raid the player is
 -- raid<playerIndex> (1 by default) and the members fill the other raid units in order. A unit's
 -- pet ({ name, threat?, family?, secretFamily? }; see setPet) is "pet" for the player, partypetN
 -- or raidpetN for the matching unit.
@@ -1795,7 +1815,7 @@ function World:groupUnit(unit)
 	return group.members[index]
 end
 
--- Puts the player in a party or raid with these members ({ name, class, threat? }), as joining
+-- Puts the player in a party or raid with these members ({ name, class, threat?, role? }), as joining
 -- one does: GROUP_ROSTER_UPDATE. In a raid the player is raid<playerIndex> (default 1).
 function World:setGroup(members, raid, playerIndex)
 	self.group = members and { raid = raid == true, members = members, playerIndex = playerIndex } or nil
@@ -1811,6 +1831,21 @@ function World:setMemberThreat(name, threat)
 		end
 	end
 	self:fire("UNIT_THREAT_LIST_UPDATE", "target")
+end
+
+-- Assigns a group role ("TANK", "HEALER", "DAMAGER" or "NONE") to the member named `name`, or to
+-- the player for "player", as the group leader or the group finder does: PLAYER_ROLES_ASSIGNED.
+function World:setRole(name, role)
+	if name == "player" then
+		self:groupUnit("player").role = role
+	else
+		for _, member in ipairs(self.group.members) do
+			if member.name == name then
+				member.role = role
+			end
+		end
+	end
+	self:fire("PLAYER_ROLES_ASSIGNED")
 end
 
 -- Gives the player a pet ({ name, threat?, family = { name, id }?, secretFamily? }, nil to dismiss
