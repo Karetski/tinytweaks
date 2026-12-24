@@ -2791,6 +2791,14 @@ function World:createQuestNavigation()
 	local states = self.Enum.NavigationState
 	local frame = self:newWidget("Frame", "SuperTrackedFrame", self.UIParent, true)
 	self.superTrackedFrame = frame
+	-- Alpha is kept in steps of 1/255, rounded to the nearest (modelled on this frame only). Measured
+	-- on Forever 1.60.1 (71619): SetAlpha(0.002) reads back 1/255, 0.01 reads 3/255, 0.001 reads 0;
+	-- FrameDeltaLerp's fade toward 0 from 1 stalls at 5/255 at 60 fps, 12/255 at 144 and 20/255 at
+	-- 240, once a frame's change rounds back to the same step.
+	local setAlpha = frame.SetAlpha
+	rawset(self.backing[frame], "SetAlpha", function(this, alpha)
+		setAlpha(this, math.floor(alpha * 255 + 0.5) / 255)
+	end)
 	-- QN:71-77, a file-local table.
 	local targetAlpha = { [states.Invalid] = 0, [states.Occluded] = 0.6, [states.InRange] = 1, [states.Disabled] = 0 }
 

@@ -15,6 +15,11 @@
 	    left to Blizzard too, which fades it out; it shows again beyond the range. The client reports
 	    the same Invalid state right at the target, so the distance is all there is to go by.
 	  * Turning it off leaves the marker to Blizzard, which fades it out.
+	  * Blizzard's fade lowers the alpha by a share of what is left each frame, and the client keeps
+	    alpha in steps of 1/255, so near 0 a frame's change rounds back to the same step and the
+	    fade stalls with the marker faintly visible (more often at high frame rates). After raising
+	    the marker, once Blizzard's update in a state it fades to 0 (Invalid, Disabled) no longer
+	    lowers the alpha, the marker gets alpha 0, which is where Blizzard's fade was heading.
 
 	Limitation: the client never reports a target as out of sight, so the marker doesn't dim behind
 	walls, and it doesn't fade under the mouse cursor as Blizzard's does.
@@ -24,14 +29,14 @@
 	the table absent while both are.
 
 	Taint notes: the only interaction is a post-hook on SuperTrackedFrame's UpdateAlpha, which repeats
-	the widget call SetAlpha on that frame, and reads of its transparentUntil field and the
-	C_Navigation state. TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
+	the widget call SetAlpha on that frame, and reads of its alpha, its transparentUntil field and
+	the C_Navigation state. TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
 	write Blizzard's alpha table) and never writes a field on it. SuperTrackedFrame is a plain frame,
 	not protected, so this applies in combat too. The hook is added the first time the setting is on.
 
 	Performance: the hook runs every rendered frame while the client has a navigation frame (T3,
-	decision D13): two table reads while off; three C_Navigation calls and a SetAlpha while on; no
-	allocation.
+	decision D13): two table reads while off; three C_Navigation calls and a SetAlpha while on; a
+	GetAlpha and a C_Navigation call per frame while a raised marker fades out; no allocation.
 ]]
 
 local _, ns = ...
@@ -47,6 +52,9 @@ local HIDE_WITHIN_STEP = 10
 local marker -- SuperTrackedFrame
 local hooked = false
 local INVALID -- Enum.NavigationState.Invalid
+local FADES_TO_ZERO -- { [state] = true } for the states Blizzard fades to alpha 0 (QN:71-77)
+local fading = false -- TinyTweaks raised the marker and Blizzard hasn't faded it back to 0 yet
+local lastAlpha = 0 -- the marker's alpha after the previous frame's update, while fading
 
 -- Storage ---------------------------------------------------------------------------------------
 
@@ -69,21 +77,41 @@ end
 
 -- Blizzard hook -------------------------------------------------------------------------------
 
--- After Blizzard sets the marker's alpha (SuperTrackedFrame.lua, UpdateAlpha, every frame).
-local function OnUpdateAlpha(frame)
-	local db = ns.db.waypointMarker
-	if not (db and db.show) or C_Navigation.GetTargetState() ~= INVALID or not C_Navigation.HasValidScreenPosition() then
-		return
+-- Whether the marker should be at alpha 1 now that Blizzard has set its alpha.
+local function ShouldShow(frame, hideWithin)
+	if C_Navigation.GetTargetState() ~= INVALID or not C_Navigation.HasValidScreenPosition() then
+		return false
 	end
 	local hiddenUntil = frame.transparentUntil
 	if hiddenUntil and hiddenUntil > GetTime() then
-		return
+		return false
 	end
 	local distance = C_Navigation.GetDistance()
-	if distance and distance < (db.hideWithin or DEFAULT_HIDE_WITHIN) then
-		return
+	return not (distance and distance < (hideWithin or DEFAULT_HIDE_WITHIN))
+end
+
+-- Ends Blizzard's fade toward 0 at 0 once a frame's update no longer lowers the alpha.
+local function FinishFade(frame)
+	local alpha = frame:GetAlpha()
+	if alpha == 0 or not FADES_TO_ZERO[C_Navigation.GetTargetState()] then
+		fading = false
+	elseif alpha >= lastAlpha then
+		frame:SetAlpha(0)
+		fading = false
+	else
+		lastAlpha = alpha
 	end
-	frame:SetAlpha(1)
+end
+
+-- After Blizzard sets the marker's alpha (SuperTrackedFrame.lua, UpdateAlpha, every frame).
+local function OnUpdateAlpha(frame)
+	local db = ns.db.waypointMarker
+	if db and db.show and ShouldShow(frame, db.hideWithin) then
+		frame:SetAlpha(1)
+		fading, lastAlpha = true, 1
+	elseif fading then
+		FinishFade(frame)
+	end
 end
 
 local function Follow()
@@ -140,6 +168,7 @@ local function HasMarker()
 		and C_Navigation ~= nil and type(C_Navigation.GetTargetState) == "function"
 		and type(C_Navigation.HasValidScreenPosition) == "function" and type(C_Navigation.GetDistance) == "function"
 		and Enum.NavigationState ~= nil and Enum.NavigationState.Invalid ~= nil
+		and Enum.NavigationState.Disabled ~= nil
 end
 
 -- Blizzard_QuestNavigation isn't load-on-demand, so it has loaded before TinyTweaks.
@@ -150,6 +179,7 @@ function M:Init()
 		end
 		marker = SuperTrackedFrame
 		INVALID = Enum.NavigationState.Invalid
+		FADES_TO_ZERO = { [INVALID] = true, [Enum.NavigationState.Disabled] = true }
 		if IsOn() then
 			Follow()
 		end

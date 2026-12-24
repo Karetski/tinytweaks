@@ -149,7 +149,7 @@ test("given_the_checkbox_on_when_the_client_reports_a_real_navigation_state_then
 	world.nav.state = world.Enum.NavigationState.Disabled
 	world:renderFrames(120)
 	-- Then
-	A.truthy(alpha(world) < 0.01, "marker fades out as Blizzard has it, alpha " .. alpha(world))
+	A.eq(alpha(world), 0, "marker faded out as Blizzard has it")
 end)
 
 test("given_the_marker_shown_when_the_checkbox_is_turned_off_then_it_fades_out_as_blizzard_has_it", function()
@@ -159,9 +159,12 @@ test("given_the_marker_shown_when_the_checkbox_is_turned_off_then_it_fades_out_a
 	track(world)
 	-- When
 	setShown(world, false)
+	world:renderFrames(1)
+	local fading = alpha(world)
 	world:renderFrames(120)
 	-- Then
-	A.truthy(alpha(world) < 0.01, "marker alpha " .. alpha(world))
+	A.truthy(fading > 0 and fading < 1, "marker fading, alpha " .. fading)
+	A.eq(alpha(world), 0, "marker faded out fully")
 	A.eq(world:saved().waypointMarker, nil, "saved setting")
 end)
 
@@ -220,9 +223,24 @@ test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fade
 	track(world)
 	-- When
 	world.nav.distance = 140
+	world:renderFrames(1)
+	local fading = alpha(world)
 	world:renderFrames(120)
 	-- Then
-	A.truthy(alpha(world) < 0.01, "marker alpha " .. alpha(world))
+	A.truthy(fading > 0 and fading < 1, "marker fading, alpha " .. fading)
+	A.eq(alpha(world), 0, "marker faded out fully")
+end)
+
+test("given_the_marker_shown_at_240_fps_when_the_player_comes_within_150_yards_then_it_fades_out_fully", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.distance = 140
+	world:renderFrames(480, 1 / 240)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
 end)
 
 test("given_the_player_near_the_target_when_moving_beyond_the_hide_range_then_the_marker_shows_again", function()
