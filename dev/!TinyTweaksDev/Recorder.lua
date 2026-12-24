@@ -11,6 +11,11 @@
 	  * Snapshots the Edit Mode system frames (scale, alpha, point, pin, raw setting values) and the
 	    raid groups' positions when Edit Mode opens or closes, a frame is selected, a layout changes,
 	    combat starts or ends, and at logout.
+	  * Samples the threat API on the target's threat list updates, at most every THREAT_INTERVAL
+	    seconds, for the player, their pet, and party members and their pets: every value
+	    UnitDetailedThreatSituation returns, UnitThreatPercentageOfLead, and whom the target attacks
+	    (targettarget). Kept in session.threat, up to MAX_THREAT samples; the values the threat meter
+	    shows can be checked against them.
 
 	"Record debug sessions" on the TinyTweaks settings page is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
@@ -25,6 +30,8 @@ local ADDON_NAME = ...
 local MAX_SESSIONS = 5
 local MAX_ENTRIES = 500
 local MAX_TEXT = 4000
+local MAX_THREAT = 3000
+local THREAT_INTERVAL = 0.5
 
 local entries = {} -- this session's trail; attached to the saved session once variables load
 local seenErrors = {}
@@ -160,6 +167,38 @@ if C_UI and type(C_UI.Reload) == "function" then
 	end)
 end
 
+-- Threat samples -------------------------------------------------------------------------------
+
+local THREAT_UNITS = { "player", "pet", "party1", "partypet1", "party2", "partypet2", "party3", "partypet3",
+	"party4", "partypet4" }
+local threatSamples = {} -- this session's samples; attached to the saved session once variables load
+local lastThreatSample = -math.huge
+
+-- One sample per unit on the target's threat list: { time, unit, name, isTanking, status,
+-- scaledPercentage, rawPercentage, rawThreat, percentageOfLead, target, targetTarget, classification }.
+local function SampleThreat()
+	local now = GetTime()
+	if now - lastThreatSample < THREAT_INTERVAL or #threatSamples >= MAX_THREAT then
+		if #threatSamples >= MAX_THREAT and session then
+			session.threatTruncated = true
+		end
+		return
+	end
+	lastThreatSample = now
+	local target, targetTarget = Text(UnitName("target")), Text(UnitName("targettarget"))
+	local classification = Text(UnitClassification and UnitClassification("target"))
+	for _, unit in ipairs(THREAT_UNITS) do
+		local isTanking, status, scaled, rawPercent, rawThreat = UnitDetailedThreatSituation(unit, "target")
+		if (issecretvalue and issecretvalue(scaled)) or scaled ~= nil then
+			local lead = UnitThreatPercentageOfLead and UnitThreatPercentageOfLead(unit, "target")
+			threatSamples[#threatSamples + 1] = {
+				Round(now), unit, Text(UnitName(unit)), Plain(isTanking), Plain(status), Round(scaled),
+				Round(rawPercent), Round(rawThreat), Round(lead), target, targetTarget, classification,
+			}
+		end
+	end
+end
+
 -- Session -----------------------------------------------------------------------------------
 
 local function GetCVarValue(name)
@@ -178,6 +217,7 @@ local function StartSession()
 		started = date("%Y-%m-%d %H:%M:%S"),
 		build = string.format("%s (%s, %s), interface %s", tostring(version), tostring(build), tostring(buildDate), tostring(interface)),
 		entries = entries,
+		threat = threatSamples,
 	}
 	sessions[#sessions + 1] = session
 
@@ -245,6 +285,14 @@ local events = {
 	end,
 	PLAYER_REGEN_ENABLED = function()
 		Record("combat ended")
+	end,
+	UNIT_THREAT_LIST_UPDATE = function(unit)
+		if unit == "target" then
+			local ok, err = pcall(SampleThreat)
+			if not ok and session then
+				session.threatError = Text(err)
+			end
+		end
 	end,
 	ADDON_ACTION_BLOCKED = function(addon, func)
 		Add({ event = "blocked", addon = Text(addon), func = Text(func) })

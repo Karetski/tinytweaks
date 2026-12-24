@@ -81,8 +81,11 @@ files["dev/"] = {
 		"date",
 		"GetBuildInfo",
 		"GetCVar",
+		"GetTime",
 		"issecretvalue",
 		"ScriptErrorsFrame",
 		"SetCVar",
+		"UnitClassification",
+		"UnitThreatPercentageOfLead",
 	},
 }
