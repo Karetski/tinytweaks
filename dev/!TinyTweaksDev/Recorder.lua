@@ -3,8 +3,10 @@
 	Development only: `make link` installs it next to TinyTweaks; `make dist` and the packager leave
 	it out. `make ingame-report` reads what it saves.
 
-	  * Turns on taint logging (taintLog 1). The "!" in the folder name makes the client load this
-	    addon before TinyTweaks, so taint from TinyTweaks' own load is logged too.
+	  * Turns on taint logging at TAINT_LOG_LEVEL (2: blocked actions and tainted global variables,
+	    per warcraft.wiki.gg; level 1 logs blocked actions only, so a clean session writes no
+	    taint.log at all and the log's absence proves nothing). The "!" in the folder name makes the
+	    client load this addon before TinyTweaks, so taint from TinyTweaks' own load is logged too.
 	  * Copies every Lua error and warning, from a post-hook on ScriptErrorsFrame's
 	    DisplayMessageInternal (Blizzard calls it for each one, whether or not the error popup is
 	    enabled), and every blocked or forbidden action.
@@ -12,10 +14,12 @@
 	    raid groups' positions when Edit Mode opens or closes, a frame is selected, a layout changes,
 	    combat starts or ends, and at logout.
 	  * Samples the threat API on the target's threat list updates, at most every THREAT_INTERVAL
-	    seconds, for the player, their pet, and party members and their pets: every value
-	    UnitDetailedThreatSituation returns, UnitThreatPercentageOfLead, and whom the target attacks
-	    (targettarget). Kept in session.threat, up to MAX_THREAT samples; the values the threat meter
-	    shows can be checked against them.
+	    seconds, for the player, their pet, and party or raid members and their pets: every value
+	    UnitDetailedThreatSituation returns, UnitThreatPercentageOfLead, whom the target attacks
+	    (targettarget), and whether the client says the unit's threat values should be secret.
+	    Kept in session.threat, up to MAX_THREAT samples; the values the threat meter shows can be
+	    checked against them. session.secretRestrictions records whether this client restricts
+	    secret values at all (if not, no API ever returns one).
 
 	"Record debug sessions" on the TinyTweaks settings page is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
@@ -32,6 +36,7 @@ local MAX_ENTRIES = 500
 local MAX_TEXT = 4000
 local MAX_THREAT = 3000
 local THREAT_INTERVAL = 0.5
+local TAINT_LOG_LEVEL = 2
 
 local entries = {} -- this session's trail; attached to the saved session once variables load
 local seenErrors = {}
@@ -169,13 +174,19 @@ end
 
 -- Threat samples -------------------------------------------------------------------------------
 
-local THREAT_UNITS = { "player", "pet", "party1", "partypet1", "party2", "partypet2", "party3", "partypet3",
-	"party4", "partypet4" }
+local PARTY_THREAT_UNITS = { "player", "pet", "party1", "partypet1", "party2", "partypet2", "party3",
+	"partypet3", "party4", "partypet4" }
+local RAID_THREAT_UNITS = { "player", "pet" }
+for i = 1, 40 do
+	RAID_THREAT_UNITS[#RAID_THREAT_UNITS + 1] = "raid" .. i
+	RAID_THREAT_UNITS[#RAID_THREAT_UNITS + 1] = "raidpet" .. i
+end
 local threatSamples = {} -- this session's samples; attached to the saved session once variables load
 local lastThreatSample = -math.huge
 
 -- One sample per unit on the target's threat list: { time, unit, name, isTanking, status,
--- scaledPercentage, rawPercentage, rawThreat, percentageOfLead, target, targetTarget, classification }.
+-- scaledPercentage, rawPercentage, rawThreat, percentageOfLead, target, targetTarget, classification,
+-- shouldBeSecret }. In a raid the player and their pet also appear under their raid units.
 local function SampleThreat()
 	local now = GetTime()
 	if now - lastThreatSample < THREAT_INTERVAL or #threatSamples >= MAX_THREAT then
@@ -187,13 +198,16 @@ local function SampleThreat()
 	lastThreatSample = now
 	local target, targetTarget = Text(UnitName("target")), Text(UnitName("targettarget"))
 	local classification = Text(UnitClassification and UnitClassification("target"))
-	for _, unit in ipairs(THREAT_UNITS) do
+	local units = IsInRaid and IsInRaid() and RAID_THREAT_UNITS or PARTY_THREAT_UNITS
+	local shouldBeSecret = C_Secrets and C_Secrets.ShouldUnitThreatValuesBeSecret
+	for _, unit in ipairs(units) do
 		local isTanking, status, scaled, rawPercent, rawThreat = UnitDetailedThreatSituation(unit, "target")
 		if (issecretvalue and issecretvalue(scaled)) or scaled ~= nil then
 			local lead = UnitThreatPercentageOfLead and UnitThreatPercentageOfLead(unit, "target")
 			threatSamples[#threatSamples + 1] = {
 				Round(now), unit, Text(UnitName(unit)), Plain(isTanking), Plain(status), Round(scaled),
 				Round(rawPercent), Round(rawThreat), Round(lead), target, targetTarget, classification,
+				shouldBeSecret and Plain(shouldBeSecret(unit, "target")),
 			}
 		end
 	end
@@ -221,14 +235,17 @@ local function StartSession()
 	}
 	sessions[#sessions + 1] = session
 
-	if (tonumber(GetCVarValue("taintLog")) or 0) < 1 then
-		local ok, err = pcall(C_CVar and C_CVar.SetCVar or SetCVar, "taintLog", "1")
+	if (tonumber(GetCVarValue("taintLog")) or 0) < TAINT_LOG_LEVEL then
+		local ok, err = pcall(C_CVar and C_CVar.SetCVar or SetCVar, "taintLog", tostring(TAINT_LOG_LEVEL))
 		if not ok then
 			session.taintLogError = Text(err)
 		end
 	end
 	session.taintLog = GetCVarValue("taintLog")
 	session.scriptErrors = GetCVarValue("scriptErrors")
+	if C_Secrets and type(C_Secrets.HasSecretRestrictions) == "function" then
+		session.secretRestrictions = C_Secrets.HasSecretRestrictions()
+	end
 end
 
 local function OnLogin()

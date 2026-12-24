@@ -82,11 +82,13 @@ files["dev/"] = {
 	globals = { "TinyTweaksDevLog" },
 	read_globals = {
 		"C_CVar",
+		"C_Secrets",
 		"C_UI",
 		"date",
 		"GetBuildInfo",
 		"GetCVar",
 		"GetTime",
+		"IsInRaid",
 		"issecretvalue",
 		"ScriptErrorsFrame",
 		"SetCVar",
