@@ -26,8 +26,10 @@ globals = {
 read_globals = {
 	-- WoW API and Blizzard UI
 	"C_AddOns",
+	"C_CreatureInfo",
 	"C_CVar",
 	"C_GameRules",
+	"C_Texture",
 	"C_Navigation",
 	"C_Timer",
 	"CompactRaidFrameContainer",
@@ -65,6 +67,7 @@ read_globals = {
 	"UnitAffectingCombat",
 	"UnitCanAttack",
 	"UnitClass",
+	"UnitCreatureFamily",
 	"UnitDetailedThreatSituation",
 	"UnitExists",
 	"UnitGUID",

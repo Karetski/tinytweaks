@@ -19,7 +19,11 @@
 	    (targettarget), and whether the client says the unit's threat values should be secret.
 	    Kept in session.threat, up to MAX_THREAT samples; the values the threat meter shows can be
 	    checked against them. session.secretRestrictions records whether this client restricts
-	    secret values at all (if not, no API ever returns one).
+	    secret values at all (if not, no API ever returns one). session.petFamilies records, per
+	    sampled pet's name, its creature family (UnitCreatureFamily) and that family's icon file
+	    (C_CreatureInfo.GetCreatureFamilyInfo), or "<secret>" / "none". session.classAtlas records
+	    whether the client has the warrior's classicon-warrior atlas (C_Texture.GetAtlasInfo), as a
+	    sign of whether it has the classicon-<class> atlases the threat meter prefers.
 
 	"Record debug sessions" on the TinyTweaks settings page is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
@@ -183,6 +187,23 @@ for i = 1, 40 do
 end
 local threatSamples = {} -- this session's samples; attached to the saved session once variables load
 local lastThreatSample = -math.huge
+local petFamilies = {} -- pet name → { family name, family ID, icon file or "none" }
+
+-- A pet's creature family and its icon, once per pet name. A secret family ID is never passed on.
+local function SamplePetFamily(unit, name)
+	if not name or petFamilies[name] or type(UnitCreatureFamily) ~= "function" then
+		return
+	end
+	local familyName, id = UnitCreatureFamily(unit)
+	local icon
+	if issecretvalue and issecretvalue(id) then
+		icon = "<secret>"
+	elseif id ~= nil and C_CreatureInfo and C_CreatureInfo.GetCreatureFamilyInfo then
+		local info = C_CreatureInfo.GetCreatureFamilyInfo(id)
+		icon = info and info.iconFile or "none"
+	end
+	petFamilies[name] = { Text(familyName), Plain(id), Plain(icon) }
+end
 
 -- One sample per unit on the target's threat list: { time, unit, name, isTanking, status,
 -- scaledPercentage, rawPercentage, rawThreat, percentageOfLead, target, targetTarget, classification,
@@ -209,6 +230,9 @@ local function SampleThreat()
 				Round(rawPercent), Round(rawThreat), Round(lead), target, targetTarget, classification,
 				shouldBeSecret and Plain(shouldBeSecret(unit, "target")),
 			}
+			if unit:find("pet") then
+				SamplePetFamily(unit, Text(UnitName(unit)))
+			end
 		end
 	end
 end
@@ -232,6 +256,7 @@ local function StartSession()
 		build = string.format("%s (%s, %s), interface %s", tostring(version), tostring(build), tostring(buildDate), tostring(interface)),
 		entries = entries,
 		threat = threatSamples,
+		petFamilies = petFamilies,
 	}
 	sessions[#sessions + 1] = session
 
@@ -245,6 +270,9 @@ local function StartSession()
 	session.scriptErrors = GetCVarValue("scriptErrors")
 	if C_Secrets and type(C_Secrets.HasSecretRestrictions) == "function" then
 		session.secretRestrictions = C_Secrets.HasSecretRestrictions()
+	end
+	if C_Texture and type(C_Texture.GetAtlasInfo) == "function" then
+		session.classAtlas = C_Texture.GetAtlasInfo("classicon-warrior") ~= nil
 	end
 end
 
