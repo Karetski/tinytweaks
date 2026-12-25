@@ -180,7 +180,9 @@
 	     (OM:201). Not modelled: animations, slides, display-priority modules, Edit Mode height,
 	     ManageFramePositions after a layout (OC:127). The tracker loads before addons with no modules;
 	     the manager adds them and lays out only after PLAYER_ENTERING_WORLD and VARIABLES_LOADED
-	     (ObjectiveTrackerManager.lua:190-235), modelled by world:enterWorld().
+	     (ObjectiveTrackerManager.lua:190-235), modelled by world:enterWorld(). The quest log's count
+	     and limit are what Blizzard's quest log shows (Camelot/QuestMapFrameUtils.lua:16-21):
+	     world.questLogCount and Constants.QuestLogConsts, changed by world:setQuestLogCount().
 	 17. In-world navigation marker (Blizzard_QuestNavigation/SuperTrackedFrame.lua, QN). SuperTrackedFrame
 	     is a plain frame on UIParent, not protected. Its OnUpdate sets its alpha every frame while the
 	     client has a navigation frame (QN:31-40): FrameDeltaLerp from the current alpha toward a
@@ -1427,6 +1429,13 @@ function World:buildGlobals()
 			end
 		end,
 	})
+	world.questLogCount = 0
+	set("C_QuestLog", {
+		GetNumQuestLogEntries = function() -- the rows shown (quests and headers), then the quests
+			return world.questLogCount + 1, world.questLogCount
+		end,
+	})
+	set("Constants", { QuestLogConsts = { MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT = 40 } })
 	set("C_CVar", {
 		GetCVar = function(name)
 			return world.cvars[name]
@@ -3634,6 +3643,24 @@ function World:trackQuest(module, title, height)
 		table.insert(module.quests, trackerQuest({ title, height }))
 		module:MarkDirty()
 	end)
+end
+
+-- The player accepts or loses quests, and has this many now.
+function World:setQuestLogCount(count)
+	self.questLogCount = count
+	self:fire("QUEST_LOG_UPDATE")
+end
+
+-- The text the addon added to a tracker header, as { text, color = { r, g, b } }, or nil while none is
+-- on screen.
+function World:addonHeaderText(header)
+	for _, child in ipairs(self.ws[header].children) do
+		local s = self.ws[child]
+		if s.kind == "FontString" and not s.blizzard and child:IsVisible() then
+			return { text = s.text, color = s.textColor }
+		end
+	end
+	return nil
 end
 
 -- A tracked quest changes to this one (see trackerQuest), or with no spec leaves the tracker; the

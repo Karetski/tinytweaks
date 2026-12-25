@@ -80,6 +80,8 @@ Turn it on with **Compact quest tracker** on the **Map & Quests** tab of TinyTwe
 
 With **Compact completed quests** below it, also off by default, a quest that's ready to turn in shows only its title, with the game's turn-in icon beside it. The line under it, such as "Ready for turn-in" or who to return to, is hidden, and the room goes to quests that didn't fit before; click the title to see the quest's details. Quests you complete by clicking them keep their lines, and so does every quest while the game's quest icons are turned off.
 
+**Show quest count**, on the same tab and off by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
+
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
 

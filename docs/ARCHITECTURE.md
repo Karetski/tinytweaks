@@ -208,7 +208,7 @@ EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
-QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests
+QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, and a quest log count
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
 ItemGlow.lua            feature: a quality-colored glow around item icons
 LootInfo.lua            feature: a line of item details on each loot window row, and in item tooltips
@@ -282,6 +282,7 @@ TinyTweaksDB = {
 	},
 	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (both off)
 		compact = true?, completed = true?, -- completed applies only while compact is on
+		count = true?,
 	},
 	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (off, hide within 150 yards)
 		show = true?, hideWithin = 0..500?, -- yards; 0 never hides

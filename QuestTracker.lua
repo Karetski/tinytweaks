@@ -34,11 +34,16 @@
 	    back when the line has to show after all. Lists change the next time Blizzard lays the
 	    section out, not at the click on the checkbox.
 
+	  * "Show quest count", a checkbox of its own, writes how many quests are in the player's log and
+	    how many fit ("12/40") at the right end of the Quests header, red while the log is full. The
+	    numbers are the ones Blizzard's quest log shows (QuestLogQuests_ShowQuestCount in
+	    Camelot/QuestMapFrameUtils.lua).
+
 	Limitation: Blizzard still counts its own header sizes, and the 4 above a hidden line, when it
 	decides which quests fit, so a quest can be left out a few pixels before the tracker is full.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = true?,
-	completed = true? }, each key absent while off, the table absent while both are.
+	completed = true?, count = true? }, each key absent while off, the table absent while all are.
 
 	Taint notes: TinyTweaks only makes widget calls (SetScale, SetPoint, SetHeight, Show, Hide) on the
 	tracker's headers, sections, quest blocks and their lines, from the checkboxes and from post-hooks
@@ -49,7 +54,9 @@
 	LayoutBlock would run Blizzard's layout as addon code). The values come from the hooked calls'
 	arguments, from widget getters and from reading the blocks' fields, kept in local tables keyed by
 	frame. ObjectiveTrackerFrame itself, an Edit Mode system frame whose SetPoint and SetScale are
-	Blizzard overrides, is never moved or scaled. Nothing in the tracker is protected, so all of this applies in combat too.
+	Blizzard overrides, is never moved or scaled. The quest count is TinyTweaks' own font string on the
+	Quests header, a region that no Blizzard code walks, kept in a local; Blizzard's title isn't
+	touched. Nothing in the tracker is protected, so all of this applies in combat too.
 ]]
 
 local _, ns = ...
@@ -62,6 +69,7 @@ local HEADER_SCALE = 0.7
 -- The lines Blizzard gives a quest that is ready to turn in, by their key in the block's usedLines.
 local TURN_IN_LINES = { QuestComplete = true, Waypoint = true }
 local LINE_SPACING = 4 -- above each line (Blizzard_ObjectiveTrackerModule.lua, lineSpacing)
+local COUNT_RIGHT = 20 -- from the header's right edge, clear of its collapse button
 local NO_HEIGHT = 0.001 -- 0 would let the text decide its height
 
 local tracker
@@ -75,6 +83,7 @@ local blocks = {} -- each quest block followed → true
 local lines = {} -- the text of each line followed → the line
 local cut = {} -- line → the height its text lost before Blizzard measured it
 local shortened = {} -- quest block → how much shorter it is than the height Blizzard counts for it
+local countText -- the quest count on the Quests header, made when it is first shown
 local busy = false -- set while TinyTweaks makes the widget calls its own hooks watch
 
 -- Storage ---------------------------------------------------------------------------------------
@@ -91,6 +100,11 @@ end
 
 local function IsCompletedCompact()
 	return IsCompact() and IsCompletedChosen()
+end
+
+local function IsCountOn()
+	local db = ns.db.questTracker
+	return db ~= nil and db.count == true
 end
 
 local function SetValue(key, on)
@@ -217,6 +231,12 @@ local function FreedByBlocks(section)
 		block = block.nextBlock
 	end
 	return freed
+end
+
+local function HasQuestCount()
+	return C_QuestLog ~= nil and type(C_QuestLog.GetNumQuestLogEntries) == "function"
+		and Constants ~= nil and Constants.QuestLogConsts ~= nil
+		and Constants.QuestLogConsts.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT ~= nil
 end
 
 -- Apply -----------------------------------------------------------------------------------------
@@ -349,6 +369,35 @@ local function ToggleCompleted(on)
 	Run(ApplySections)
 end
 
+-- The quest count on the Quests header, or none while it's off.
+local function UpdateCount()
+	local section = QuestObjectiveTracker
+	if not IsCountOn() or not HasQuestCount() or not sections[section] then
+		if countText then
+			countText:Hide()
+		end
+		return
+	end
+	if not countText then
+		countText = section.Header:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
+		countText:SetPoint("RIGHT", section.Header, "RIGHT", -COUNT_RIGHT, 0)
+	end
+	local _, quests = C_QuestLog.GetNumQuestLogEntries()
+	local limit = Constants.QuestLogConsts.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT
+	countText:SetText(quests .. "/" .. limit)
+	if quests >= limit then
+		countText:SetTextColor(1, 0.1, 0.1)
+	else
+		countText:SetTextColor(1, 1, 1)
+	end
+	countText:Show()
+end
+
+local function ToggleCount(on)
+	SetValue("count", on)
+	UpdateCount()
+end
+
 -- Blizzard hooks --------------------------------------------------------------------------------
 -- While compact is off they make no widget call: TinyTweaks then leaves the tracker to Blizzard.
 
@@ -472,6 +521,9 @@ local function FollowSection(section)
 			Run(PlaceFirst)
 		end
 	end
+	if section == QuestObjectiveTracker then
+		UpdateCount()
+	end
 end
 
 -- Settings ----------------------------------------------------------------------------------------
@@ -482,6 +534,14 @@ local compact = {
 	tooltip = "Makes the headers in the objective tracker smaller, so it takes less room.",
 	get = IsCompact,
 	set = Toggle,
+}
+
+local count = { -- added only on a client that tells the numbers
+	kind = "toggle",
+	label = "Show quest count",
+	tooltip = "Shows how many quests are in your quest log, and how many fit, on the Quests header. It turns red when your quest log is full.",
+	get = IsCountOn,
+	set = ToggleCount,
 }
 
 local settings = {
@@ -524,6 +584,10 @@ function M:Init()
 		end)
 	end)
 	if tracker then
+		if HasQuestCount() then
+			table.insert(settings.controls, count)
+			ns:On("QUEST_LOG_UPDATE", UpdateCount)
+		end
 		ns:AddSettings(settings)
 	end
 end

@@ -20,6 +20,8 @@ player can notice; development tooling and refactors don't belong here.
   the other sections), with the quests moved up into the room they leave. Turn it on with
   **Compact quest tracker** on the Map & Quests tab of the settings. **Compact completed quests**
   below it also shortens quests that are ready to turn in to just their title, so more quests fit.
+- Quest count: how many quests are in your quest log and how many fit, such as 12/40, on the "Quests"
+  header of the objective tracker. Turn it on with **Show quest count** on the Map & Quests tab.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
   on your target while you're in combat, and your own threat, each player with their class icon
   and group role.

@@ -619,6 +619,120 @@ test("given_compact_off_when_hovering_completed_quests_then_it_is_disabled_and_s
 	A.truthy(tooltip[3]:find(LABEL, 1, true), "names the setting to turn on first")
 end)
 
+-- Quest count ----------------------------------------------------------------------------------------
+
+local COUNT_LABEL = "Show quest count"
+
+local function countOn(world)
+	world:click(world:settingCheckbox("Map & Quests", COUNT_LABEL))
+	world:closeTinyTweaks()
+end
+
+local function countText(world)
+	local shown = world:addonHeaderText(world.G.QuestObjectiveTracker.Header)
+	return shown and shown.text
+end
+
+test("given_a_new_install_when_quests_change_then_no_count_is_shown_or_stored", function()
+	-- Given
+	local world = setup()
+	-- When
+	world:setQuestLogCount(12)
+	-- Then
+	A.isNil(countText(world))
+	A.falsy(world:settingCheckbox("Map & Quests", COUNT_LABEL):GetChecked())
+	A.isNil(world:saved().questTracker)
+end)
+
+test("given_quests_in_the_log_when_the_count_is_turned_on_then_the_quests_header_shows_it_at_once_and_follows_changes", function()
+	-- Given
+	local world, reference = setup(), blizzardOnly()
+	world:setQuestLogCount(12)
+	local campaign = world:addTrackerModule(CAMPAIGN)
+	reference:addTrackerModule(CAMPAIGN)
+	both({ world, reference }, world.nextFrame)
+	-- When
+	countOn(world)
+	-- Then
+	A.eq(countText(world), "12/40")
+	A.isNil(world:addonHeaderText(campaign.Header), "only the Quests header has it")
+	assertBlizzards(world, reference)
+	A.eq(world:saved().questTracker, { count = true })
+	-- When
+	world:setQuestLogCount(13)
+	-- Then
+	A.eq(countText(world), "13/40")
+end)
+
+test("given_the_count_on_when_the_log_fills_up_and_empties_then_it_is_red_only_while_full", function()
+	-- Given
+	local world = setup()
+	countOn(world)
+	local function color()
+		return world:addonHeaderText(world.G.QuestObjectiveTracker.Header).color
+	end
+	for _, case in ipairs({ { 39, { 1, 1, 1 } }, { 40, { 1, 0.1, 0.1 } }, { 38, { 1, 1, 1 } } }) do
+		-- When
+		world:setQuestLogCount(case[1])
+		-- Then
+		local c = color()
+		A.eq({ c[1], c[2], c[3] }, case[2])
+	end
+end)
+
+test("given_the_count_on_when_the_game_reloads_then_it_shows_from_the_start_and_turning_it_off_removes_it", function()
+	-- Given
+	local world = setup()
+	countOn(world)
+	-- When
+	world = reload(world)
+	world:setQuestLogCount(5)
+	-- Then
+	A.eq(countText(world), "5/40")
+	-- When
+	world:click(world:settingCheckbox("Map & Quests", COUNT_LABEL))
+	-- Then
+	A.isNil(countText(world))
+	A.isNil(world:saved().questTracker)
+end)
+
+test("given_the_count_on_when_compact_is_turned_on_and_off_then_the_count_stays", function()
+	-- Given
+	local world = setup()
+	countOn(world)
+	world:setQuestLogCount(7)
+	for _, on in ipairs({ true, false }) do
+		-- When
+		setCompact(world, on)
+		-- Then
+		A.eq(countText(world), "7/40")
+	end
+	A.eq(world:saved().questTracker, { count = true })
+end)
+
+test("given_the_settings_window_when_hovering_the_quest_count_then_it_says_what_it_counts", function()
+	-- Given
+	local world = setup()
+	-- When
+	local tooltip = world:hover(world:settingCheckbox("Map & Quests", COUNT_LABEL))
+	-- Then
+	A.eq(tooltip[1], COUNT_LABEL)
+	A.truthy(tooltip[2]:find("quest log", 1, true), "mentions the quest log")
+end)
+
+test("given_a_client_that_does_not_tell_the_quest_limit_when_loaded_then_there_is_no_count_setting", function()
+	-- Given
+	local world = wow.new()
+	rawset(world.G, "Constants", {})
+	-- When
+	world:loadAddon()
+	world:enterWorld()
+	-- Then
+	local window = world:openTinyTweaks("Map & Quests")
+	A.truthy(world:findText(window, LABEL), "the other tracker settings are there")
+	A.isNil(world:findText(window, COUNT_LABEL))
+end)
+
 -- Settings -----------------------------------------------------------------------------------------
 
 test("given_the_settings_window_when_opened_on_map_and_quests_then_the_quest_tracker_comes_before_the_waypoint_marker", function()
