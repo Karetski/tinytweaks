@@ -112,7 +112,9 @@ revealed only when you need it.*
 
 For players: a feature appears only where and when it applies (the Group Layout panel
 only for raid frames, the input box only on sliders TinyTweaks can apply safely). Defaults
-are Blizzard's own behavior; every TinyTweaks setting starts off or at zero. Explanations
+follow the kind of setting: per-layout Edit Mode tweaks start at zero or off, so frames stay
+where Blizzard puts them, while the features in the settings window start on and can each be
+turned off (decision D19). Explanations
 live in tooltips and in short status notes ("Only applies when Groups is set to
 Separate."), not in walls of text. When something can't be used, say why
 (`GetBlockedReason` is the model: a short reason plus an explanation in the tooltip).
@@ -277,28 +279,28 @@ TinyTweaksDB = {
 	window = { -- Options; account-wide, absent while the settings window is in the middle
 		x = number, y = number, -- its center from the screen's center, whole pixels
 	},
-	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (off, above, padding 2, 5 rows, width 116, pets, roles)
-		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
+	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (on, above, padding 2, 5 rows, width 116, pets, roles)
+		enabled = false?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
 		width = 100..300?, pets = false?, roles = false?,
 	},
-	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both off, bar below, 6 a row, size 16, spacing 2, bar 100 wide and 4 from the icons, padding 2)
-		buffs = true?, castBar = true?, barAbove = true?, -- buffs: the icons, debuffs included
+	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both on, bar below, 6 a row, size 16, spacing 2, bar 100 wide and 4 from the icons, padding 2)
+		buffs = false?, castBar = false?, barAbove = true?, -- buffs: the icons, debuffs included
 		perRow = 1..16?, iconSize = 10..40?, spacing = 0..20?,
 		barWidth = 50..300?, barGap = 0..50?, padding = -100..100?,
 	},
-	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (all off)
-		compact = true?, completed = true?, -- completed applies only while compact is on
-		count = true?,
+	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (all on)
+		compact = false?, completed = false?, -- completed applies only while compact is on
+		count = false?,
 	},
-	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (off, hide within 150 yards)
-		show = true?, hideWithin = 0..500?, -- yards; 0 never hides
+	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (on, hide within 150 yards)
+		show = false?, hideWithin = 0..500?, -- yards; 0 never hides
 	},
-	itemGlow = { -- ItemGlow; account-wide, absent while off
-		show = true,
+	itemGlow = { -- ItemGlow; account-wide, absent while on
+		show = false,
 	},
-	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (off; bind and type on, level, price and tooltip off)
-		show = true?, bind = false?, type = false?, level = true?, price = true?,
-		tooltip = true?, -- show: in the loot window, tooltip: in item tooltips; the rest pick the details for both
+	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (all on)
+		show = false?, bind = false?, type = false?, level = false?, price = false?,
+		tooltip = false?, -- show: in the loot window, tooltip: in item tooltips; the rest pick the details for both
 	},
 }
 ```
@@ -552,6 +554,16 @@ made; change an entry only by superseding it.
   squeezing it to a narrower bar blurs it; the client moves
   it from a duration object (`SetTimerDuration`), without an `OnUpdate`. *Why:* it is the only
   shape that works in combat without changing what Blizzard's code reads.
+
+- **D19. The features in the settings window are on by default.** A new install shows the threat
+  meter, the pet's buffs and cast bar, the compact quest tracker with its count, the waypoint marker,
+  the quality glow and the item details at once, and resets return to that. A feature's key is stored
+  only while it is off (`false`), so an absent key means on. Per-layout Edit Mode tweaks still start
+  at zero or off (P5): they move Blizzard's frames, and only the player knows where to. *Why:* a
+  player installs the addon for these features, and features that start off stay unknown until the
+  settings are opened. The cost is that the UI looks different from Blizzard's right after
+  installing, and that the hooks of every feature are added at load; each one can be turned off, and
+  then leaves Blizzard's UI as it was.
 
 ## Sources
 

@@ -32,7 +32,7 @@ local function click(world, ...)
 end
 
 local function setup(...)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	click(world, ...)
 	return world
@@ -43,11 +43,20 @@ local function details(world, item)
 	return world:lootDetails(1)
 end
 
-test("given_the_default_when_loot_opens_then_rows_are_as_blizzard_draws_them", function()
+test("given_details_off_when_loot_opens_then_rows_are_as_blizzard_draws_them", function()
 	-- Given
 	local world = setup()
 	-- When / Then
 	A.isNil(details(world, vest()))
+end)
+
+test("given_a_new_install_when_loot_opens_and_a_tooltip_shows_then_every_detail_is_there_and_nothing_is_stored", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	-- When / Then
+	A.eq(details(world, vest()), "BoE · Leather, Chest · [INV_Helmet_08] 20 · 12s34c")
+	A.eq(world:showItemTooltip(vest(), { lines = { "ItemBinding" } }), { "[INV_Helmet_08] 20", "Sell Price: 12s34c" })
 	A.isNil(world:saved().lootInfo)
 end)
 
@@ -59,7 +68,7 @@ test("given_details_on_when_loot_opens_then_rows_show_bind_type_and_item_type_an
 	-- Then
 	A.eq(world:lootDetails(1), "BoE · Leather, Chest")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth")
-	A.eq(world:saved().lootInfo, { show = true })
+	A.eq(world:saved().lootInfo, { tooltip = false, level = false, price = false })
 end)
 
 -- A row is 46 tall, its name starts 12 below the top and the line is 8 tall (LootFrame.xml, Fonts.xml).
@@ -116,7 +125,7 @@ test("given_every_detail_on_when_loot_opens_then_level_shows_for_gear_and_price_
 	A.eq(world:lootDetails(1), "BoE · Leather, Chest · [INV_Helmet_08] 23 · 12s34c")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth · 99c")
 	A.eq(world:lootDetails(3), "Trade Goods, Cloth", "worth nothing")
-	A.eq(world:saved().lootInfo, { show = true, level = true, price = true })
+	A.eq(world:saved().lootInfo, { tooltip = false })
 end)
 
 test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
@@ -124,7 +133,7 @@ test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
 	local world = setup(LABEL, "Bind type", "Item type and slot")
 	-- When / Then
 	A.isNil(details(world, vest()))
-	A.eq(world:saved().lootInfo, { show = true, bind = false, type = false })
+	A.eq(world:saved().lootInfo, { tooltip = false, bind = false, type = false, level = false, price = false })
 end)
 
 test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_once", function()
@@ -137,10 +146,10 @@ test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_on
 	click(world, "Bind type")
 	A.eq(world:lootDetails(1), "Leather, Chest")
 	click(world, "Bind type")
-	A.eq(world:saved().lootInfo, { show = true }, "back at the default")
+	A.eq(world:saved().lootInfo, { tooltip = false, level = false, price = false }, "picked again")
 	click(world, LABEL)
 	A.isNil(world:lootDetails(1))
-	A.isNil(world:saved().lootInfo)
+	A.eq(world:saved().lootInfo, { show = false, tooltip = false, level = false, price = false })
 end)
 
 test("given_an_item_the_client_hasnt_loaded_when_its_data_arrives_then_the_row_fills_in", function()
@@ -188,7 +197,7 @@ test("given_details_on_when_the_ui_reloads_then_they_still_show", function()
 	A.eq(details(after, vest()), "BoE · Leather, Chest · [INV_Helmet_08] 20")
 end)
 
-test("given_a_new_install_when_the_settings_open_then_bind_and_type_are_picked_but_wait_for_details", function()
+test("given_both_places_off_when_the_settings_open_then_the_details_keep_their_picks_but_are_disabled", function()
 	-- Given
 	local world = setup()
 	-- When / Then
@@ -219,7 +228,7 @@ end)
 
 local TOOLTIP_LABEL = "Show in tooltips"
 
-test("given_the_default_when_an_item_tooltip_shows_then_nothing_is_added", function()
+test("given_tooltips_off_when_an_item_tooltip_shows_then_nothing_is_added", function()
 	-- Given
 	local world = setup(LABEL)
 	-- When / Then
@@ -234,7 +243,7 @@ test("given_tooltips_on_when_the_game_leaves_details_out_then_they_are_added", f
 	A.eq(world:showItemTooltip(vest({ actualLevel = 23 }), { lines = { "ItemBinding" } }),
 		{ "[INV_Helmet_08] 23", "Sell Price: 12s34c" }, "gear, whose kind and slot the game shows")
 	A.eq(world:showItemTooltip(cloth({ price = 0 })), { "Trade Goods, Cloth" }, "worth nothing")
-	A.eq(world:saved().lootInfo, { tooltip = true, level = true, price = true }, "works without the loot window")
+	A.eq(world:saved().lootInfo, { show = false }, "works without the loot window")
 end)
 
 test("given_tooltips_on_when_the_game_shows_a_detail_itself_then_it_isnt_repeated", function()
@@ -270,7 +279,7 @@ end)
 
 test("given_tooltips_saved_on_when_the_ui_reloads_then_details_are_still_added", function()
 	-- Given
-	local world = wow.new({ saved = { TinyTweaksDB = { lootInfo = { tooltip = true, level = true, price = true } } } })
+	local world = wow.new({ saved = { TinyTweaksDB = { lootInfo = { show = false } } } })
 	-- When
 	world:loadAddon()
 	-- Then
@@ -291,11 +300,9 @@ end)
 
 test("given_tooltips_on_when_details_are_picked_then_tooltips_show_only_those", function()
 	-- Given
-	local world = wow.new()
-	world:loadAddon()
-	click(world, TOOLTIP_LABEL)
+	local world = setup(TOOLTIP_LABEL)
 	-- When / Then
-	A.eq(world:showItemTooltip(vest(), { lines = { "ItemBinding" } }), {}, "by default, nothing the game leaves out of gear")
+	A.eq(world:showItemTooltip(vest(), { lines = { "ItemBinding" } }), {}, "nothing the game leaves out of gear")
 	A.eq(world:showItemTooltip(cloth()), { "Trade Goods, Cloth" })
 	click(world, "Item type and slot", "Vendor price")
 	A.eq(world:showItemTooltip(cloth()), { "Sell Price: 33c" })
@@ -308,9 +315,7 @@ end)
 
 test("given_tooltips_on_when_the_game_doesnt_say_how_an_item_binds_then_it_is_added_in_the_games_words", function()
 	-- Given
-	local world = wow.new()
-	world:loadAddon()
-	click(world, TOOLTIP_LABEL)
+	local world = setup(TOOLTIP_LABEL)
 	-- When / Then
 	A.eq(world:showItemTooltip(vest()), { "Binds when equipped" })
 	A.eq(world:showItemTooltip(vest({ bind = "OnAcquire" })), { "Binds when picked up" })

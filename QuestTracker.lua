@@ -1,6 +1,6 @@
 --[[
-	QuestTracker: a compact objective tracker. Off by default; "Compact quest tracker" on the Map &
-	Quests tab of the TinyTweaks settings window turns it on.
+	QuestTracker: a compact objective tracker. On by default; "Compact quest tracker" on the Map &
+	Quests tab of the TinyTweaks settings window turns it off.
 
 	  * Every header of the tracker ("All Objectives" and each section's: Quests, Campaign,
 	    Achievements…) is drawn at HEADER_SCALE, text, art and collapse button together.
@@ -42,8 +42,8 @@
 	Limitation: Blizzard still counts its own header sizes, and the 4 above a hidden line, when it
 	decides which quests fit, so a quest can be left out a few pixels before the tracker is full.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = true?,
-	completed = true?, count = true? }, each key absent while off, the table absent while all are.
+	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = false?,
+	completed = false?, count = false? }, each key absent while on, the table absent while all are.
 
 	Taint notes: TinyTweaks only makes widget calls (SetScale, SetPoint, SetHeight, Show, Hide) on the
 	tracker's headers, sections, quest blocks and their lines, from the checkboxes and from post-hooks
@@ -90,12 +90,12 @@ local busy = false -- set while TinyTweaks makes the widget calls its own hooks 
 
 local function IsCompact()
 	local db = ns.db.questTracker
-	return db ~= nil and db.compact == true
+	return db == nil or db.compact ~= false
 end
 
 local function IsCompletedChosen()
 	local db = ns.db.questTracker
-	return db ~= nil and db.completed == true
+	return db == nil or db.completed ~= false
 end
 
 local function IsCompletedCompact()
@@ -104,12 +104,17 @@ end
 
 local function IsCountOn()
 	local db = ns.db.questTracker
-	return db ~= nil and db.count == true
+	return db == nil or db.count ~= false
 end
 
+-- Stored only while off: absent means the default, on.
 local function SetValue(key, on)
 	local db = ns.db.questTracker or {}
-	db[key] = on or nil
+	if on then
+		db[key] = nil
+	else
+		db[key] = false
+	end
 	ns.db.questTracker = next(db) ~= nil and db or nil
 end
 
@@ -532,7 +537,7 @@ local compact = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Makes the headers in the objective tracker smaller, so it takes less room.",
-	default = false,
+	default = true,
 	get = IsCompact,
 	set = Toggle,
 }
@@ -541,7 +546,7 @@ local count = { -- added only on a client that tells the numbers
 	kind = "toggle",
 	label = "Show quest count",
 	tooltip = "Shows how many quests are in your quest log, and how many fit, on the Quests header. It turns red when your quest log is full.",
-	default = false,
+	default = true,
 	get = IsCountOn,
 	set = ToggleCount,
 }
@@ -555,7 +560,7 @@ local settings = {
 			kind = "toggle",
 			label = "Compact completed quests",
 			tooltip = "Shows only the title of quests that are ready to turn in.",
-			default = false,
+			default = true,
 			dependsOn = compact,
 			get = IsCompletedChosen,
 			set = ToggleCompleted,

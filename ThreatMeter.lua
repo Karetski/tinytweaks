@@ -1,7 +1,7 @@
 --[[
 	ThreatMeter: who has the most threat on the player's target, as a short list of bars next to the
-	Target frame, while the player is in combat and the target is hostile. Off by default; the
-	Threat Meter section on the Combat tab of the TinyTweaks settings window turns it on, sets how
+	Target frame, while the player is in combat and the target is hostile. On by default; the
+	Threat Meter section on the Combat tab of the TinyTweaks settings window turns it off, sets how
 	many rows it lists and places it.
 
 	  * Rows: the player and their party or raid members on the target's threat list, most threat
@@ -50,9 +50,9 @@
 	    Above and below thus center on the bars, not on bars and portrait together. The list grows
 	    away from the frame on those sides, since the anchor holds the edge that faces it.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.threatMeter = { enabled = true?,
+	Stored (account-wide, not per layout): TinyTweaksDB.threatMeter = { enabled = false?,
 	side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?, width = 100..300?,
-	pets = false?, roles = false? }, each key absent at its default (off, above, padding 2, 5 rows,
+	pets = false?, roles = false? }, each key absent at its default (on, above, padding 2, 5 rows,
 	width 116, pets included, roles shown) and the table absent while all are.
 
 	Performance: threat list and roster updates come in bursts, in a raid nearly every frame, so they
@@ -186,7 +186,7 @@ local function Set(key, value)
 end
 
 local function IsEnabled()
-	return Get("enabled") == true
+	return Get("enabled") ~= false
 end
 
 local function GetSide()
@@ -702,10 +702,14 @@ local enable = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Lists who has the most threat on your target, and your own threat, next to the Target frame while you're in combat.",
-	default = false,
+	default = true,
 	get = IsEnabled,
 	set = function(on)
-		Set("enabled", on or nil)
+		if on then
+			Set("enabled", nil)
+		else
+			Set("enabled", false)
+		end
 		SetWatching(on)
 	end,
 }

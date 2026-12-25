@@ -7,7 +7,7 @@ local LABEL = "Compact quest tracker"
 
 local function setup(opts)
 	opts = opts or {}
-	local world = wow.new({ saved = opts.saved })
+	local world = wow.new({ saved = opts.saved or wow.featuresOff() })
 	world:loadAddon()
 	world:enterWorld()
 	return world
@@ -110,9 +110,9 @@ local function assertBlizzards(world, reference)
 	A.eq(world:trackerBottom(), reference:trackerBottom())
 end
 
--- Off by default -------------------------------------------------------------------------------
+-- Off and on by default -------------------------------------------------------------------------------
 
-test("given_a_new_install_when_the_tracker_lays_out_then_it_is_blizzards_and_untouched", function()
+test("given_everything_off_when_the_tracker_lays_out_then_it_is_blizzards_and_untouched", function()
 	-- Given
 	local world, reference = setup(), blizzardOnly()
 	-- When
@@ -124,11 +124,19 @@ test("given_a_new_install_when_the_tracker_lays_out_then_it_is_blizzards_and_unt
 	-- Then
 	assertBlizzards(world, reference)
 	A.falsy(checkbox(world):GetChecked())
-	A.isNil(world:saved().questTracker)
 	for _, module in ipairs(world.tracker.modules) do
 		A.eq(world:calls(module.Header, "SetScale"), 0)
 	end
 	A.eq(world:calls(world.tracker.Header, "SetScale"), 0)
+end)
+
+test("given_a_new_install_when_the_tracker_lays_out_then_it_is_compact_and_nothing_is_stored", function()
+	-- Given / When
+	local world, reference = setup({ saved = {} }), blizzardOnly()
+	-- Then
+	assertCompact(world, reference)
+	A.truthy(checkbox(world):GetChecked())
+	A.isNil(world:saved().questTracker)
 end)
 
 -- Turning it on and off -------------------------------------------------------------------------
@@ -140,7 +148,7 @@ test("given_the_tracker_shown_when_compact_is_turned_on_then_it_is_compact_at_on
 	setCompact(world, true)
 	-- Then
 	assertCompact(world, reference)
-	A.eq(world:saved().questTracker, { compact = true })
+	A.eq(world:saved().questTracker, { completed = false, count = false })
 end)
 
 test("given_compact_on_when_it_is_turned_off_then_the_tracker_is_blizzards_again_at_once_and_after_a_layout", function()
@@ -151,7 +159,7 @@ test("given_compact_on_when_it_is_turned_off_then_the_tracker_is_blizzards_again
 	setCompact(world, false)
 	-- Then
 	assertBlizzards(world, reference)
-	A.isNil(world:saved().questTracker)
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false })
 	both({ world, reference }, function(w)
 		w:trackQuest(w.tracker.modules[1], "Lost Letters", 30)
 		w:nextFrame()
@@ -284,7 +292,7 @@ end
 
 -- A world with these quests, compact on, and compact completed quests on unless told otherwise.
 local function completedWorld(quests, completedOff)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world:enterWorld(quests)
 	setCompact(world, true)
@@ -335,7 +343,7 @@ test("given_compact_on_when_completed_quests_is_not_turned_on_then_a_completed_q
 	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
 	A.eq(questHeight(world, "Lost Letters"), 32)
 	A.falsy(completedCheckbox(world):GetChecked())
-	A.eq(world:saved().questTracker, { compact = true })
+	A.eq(world:saved().questTracker, { completed = false, count = false })
 end)
 
 test("given_a_completed_quest_between_others_when_completed_quests_is_turned_on_then_only_its_title_is_left_and_the_rest_moves_up", function()
@@ -349,7 +357,7 @@ test("given_a_completed_quest_between_others_when_completed_quests_is_turned_on_
 	A.eq(questHeight(world, "A Fine Mess"), 30)
 	A.eq(questHeight(world, "Into the Woods"), 44)
 	assertShorterBy(world, reference, 18)
-	A.eq(world:saved().questTracker, { compact = true, completed = true })
+	A.eq(world:saved().questTracker, { count = false })
 end)
 
 test("given_completed_quests_compact_when_the_game_reloads_then_they_are_compact_from_the_start", function()
@@ -373,7 +381,7 @@ test("given_completed_quests_compact_when_it_is_turned_off_then_their_lines_and_
 	-- Then
 	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
 	assertBlizzards(world, reference)
-	A.eq(world:saved().questTracker, { compact = true })
+	A.eq(world:saved().questTracker, { completed = false, count = false })
 end)
 
 test("given_completed_quests_compact_when_the_whole_feature_is_turned_off_and_on_then_blizzards_tracker_returns_and_the_choice_is_kept", function()
@@ -449,7 +457,7 @@ end)
 
 test("given_quest_icons_are_off_when_completed_quests_is_on_then_the_line_stays_since_nothing_else_says_it_is_complete", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world.cvars.questPOI = "0"
 	-- When
@@ -633,7 +641,7 @@ local function countText(world)
 	return shown and shown.text
 end
 
-test("given_a_new_install_when_quests_change_then_no_count_is_shown_or_stored", function()
+test("given_the_count_off_when_quests_change_then_no_count_is_shown", function()
 	-- Given
 	local world = setup()
 	-- When
@@ -641,7 +649,15 @@ test("given_a_new_install_when_quests_change_then_no_count_is_shown_or_stored", 
 	-- Then
 	A.isNil(countText(world))
 	A.falsy(world:settingCheckbox("Map & Quests", COUNT_LABEL):GetChecked())
-	A.isNil(world:saved().questTracker)
+end)
+
+test("given_a_new_install_when_quests_change_then_the_count_shows", function()
+	-- Given
+	local world = setup({ saved = {} })
+	-- When
+	world:setQuestLogCount(12)
+	-- Then
+	A.eq(countText(world), "12/40")
 end)
 
 test("given_quests_in_the_log_when_the_count_is_turned_on_then_the_quests_header_shows_it_at_once_and_follows_changes", function()
@@ -657,7 +673,7 @@ test("given_quests_in_the_log_when_the_count_is_turned_on_then_the_quests_header
 	A.eq(countText(world), "12/40")
 	A.isNil(world:addonHeaderText(campaign.Header), "only the Quests header has it")
 	assertBlizzards(world, reference)
-	A.eq(world:saved().questTracker, { count = true })
+	A.eq(world:saved().questTracker, { compact = false, completed = false })
 	-- When
 	world:setQuestLogCount(13)
 	-- Then
@@ -693,7 +709,7 @@ test("given_the_count_on_when_the_game_reloads_then_it_shows_from_the_start_and_
 	world:click(world:settingCheckbox("Map & Quests", COUNT_LABEL))
 	-- Then
 	A.isNil(countText(world))
-	A.isNil(world:saved().questTracker)
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false })
 end)
 
 test("given_the_count_on_when_compact_is_turned_on_and_off_then_the_count_stays", function()
@@ -707,7 +723,7 @@ test("given_the_count_on_when_compact_is_turned_on_and_off_then_the_count_stays"
 		-- Then
 		A.eq(countText(world), "7/40")
 	end
-	A.eq(world:saved().questTracker, { count = true })
+	A.eq(world:saved().questTracker, { compact = false, completed = false })
 end)
 
 test("given_the_settings_window_when_hovering_the_quest_count_then_it_says_what_it_counts", function()

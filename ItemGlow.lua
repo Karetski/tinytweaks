@@ -1,7 +1,7 @@
 --[[
 	ItemGlow: a glow in the item's quality color around item icons, over the thin border Blizzard
-	draws. Off by default; "Show quality glow" on the Items tab of the TinyTweaks settings window turns
-	it on.
+	draws. On by default; "Show quality glow" on the Items tab of the TinyTweaks settings window turns
+	it off.
 
 	  * Wherever Blizzard draws a quality border on an item button (bags, bank, character, inspect,
 	    loot, merchant, mail, trade, quest rewards...), the button gets one glow texture, centered on
@@ -19,13 +19,13 @@
 	get no glow. Items a bag search dims keep the part of their glow outside the icon, because Blizzard
 	dims only the icon.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.itemGlow = { show = true }, absent while off.
+	Stored (account-wide, not per layout): TinyTweaksDB.itemGlow = { show = false }, absent while on.
 
 	Taint notes: post-hooks on the two globals and on the SetVertexColor and Hide widget methods of
 	borders with a glow, and reads of IconBorder and its color. TinyTweaks adds a texture to the
 	button, which no Blizzard code looks for, and keeps it in a local table, never in a field. It
 	never calls Blizzard's SetItemButton* functions. A texture isn't protected, so this applies in
-	combat too. The hooks are added the first time the setting is on.
+	combat too. The hooks are added at load, or when the setting is first turned on.
 
 	Performance: the hooks run for each item button a window refreshes (T2, a full set of bags at
 	once): a table read or two while off; a few widget calls while on. The texture is created once per
@@ -48,7 +48,8 @@ local hooked = false
 -- Storage ---------------------------------------------------------------------------------------
 
 local function IsOn()
-	return ns.db.itemGlow ~= nil
+	local db = ns.db.itemGlow
+	return db == nil or db.show ~= false
 end
 
 -- Glow ------------------------------------------------------------------------------------------
@@ -137,7 +138,7 @@ local function Hook()
 end
 
 local function Toggle(on)
-	ns.db.itemGlow = on and { show = true } or nil
+	ns.db.itemGlow = not on and { show = false } or nil
 	if on then
 		Hook()
 		for border in pairs(glows) do
@@ -161,7 +162,7 @@ local settings = {
 			kind = "toggle",
 			label = "Show quality glow",
 			tooltip = "Adds a bright glow in the quality color around the icons of uncommon and better items, in your bags and wherever else the game shows items.",
-			default = false,
+			default = true,
 			get = IsOn,
 			set = Toggle,
 		},

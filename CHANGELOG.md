@@ -5,35 +5,37 @@ player can notice; development tooling and refactors don't belong here.
 
 ## Unreleased
 
+- The new features below are on from the start, right after installing or updating. Turn off the ones
+  you don't want in the TinyTweaks settings.
 - Reset settings to their defaults: one section with **Reset** next to its title, a whole tab with
   the arrow next to the window's X, or everything with **Reset All** on the General tab. Each asks for a
   second click to confirm, and what you changed in Edit Mode stays.
 - Pet frame: your pet's buffs and debuffs, with their remaining time and stacks, and a cast bar for
-  its casts and channels, right below the pet frame. Turn them on with **Show pet buffs/debuffs** and
+  its casts and channels, right below the pet frame. Turn them off with **Show pet buffs/debuffs** and
   **Show pet cast bar** on the Combat tab of the settings, and pick how many fit a row,
   their size and spacing, the cast bar's side, width and distance from them, and the distance from the pet frame.
 - Quality glow: a bright glow in the quality color around the icons of uncommon and better items,
-  in your bags, on your character and in most other windows that show items. Turn it on with
+  in your bags, on your character and in most other windows that show items. Turn it off with
   **Show quality glow** on the new Items tab of the settings.
 - Item details: how an item binds, its type and slot, its item level and its vendor price, on a
   line under its name in the loot window (**Show in loot window**) and in item tooltips, where only
-  what the game leaves out is added (**Show in tooltips**). Turn on either and pick the details
+  what the game leaves out is added (**Show in tooltips**). Turn off either and pick the details
   under Item Details on the Items tab.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
-  its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it on
+  its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it off
   with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're
   closer than **Hide within** (150 yards by default) or inside the tracked quest's area, and stays
   hidden while the target is on another continent.
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
-  the other sections), with the quests moved up into the room they leave. Turn it on with
+  the other sections), with the quests moved up into the room they leave. Turn it off with
   **Compact quest tracker** on the Map & Quests tab of the settings. **Compact completed quests**
   below it also shortens quests that are ready to turn in to just their title, so more quests fit.
 - Quest count: how many quests are in your quest log and how many fit, such as 12/40, on the "Quests"
-  header of the objective tracker. Turn it on with **Show quest count** on the Map & Quests tab.
+  header of the objective tracker. Turn it off with **Show quest count** on the Map & Quests tab.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
   on your target while you're in combat, and your own threat, each player with their class icon
   and group role.
-  Pets are listed too, in shorter rows like their owner's with an icon of their kind. Turn it on with **Show threat
+  Pets are listed too, in shorter rows like their owner's with an icon of their kind. Turn it off with **Show threat
   meter** on the Combat tab of the settings, and pick how many rows it shows, how wide they are,
   the side of the Target frame it sits on and how far from it, and whether it shows roles.
 - TinyTweaks settings, in their own window that works in combat too: drag it anywhere (**Reset**

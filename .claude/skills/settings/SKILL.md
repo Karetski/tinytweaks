@@ -17,7 +17,8 @@ Options builds every control. A module never creates settings widgets itself.
 | applies to the whole addon or a feature, stored account-wide | in the window: this skill |
 | is a one-off action (reset, reload) | in the window, as a `button` |
 
-Every setting starts at Blizzard's behavior or off (P5). If a new setting needs neither a
+A feature in the window starts on and can be turned off; per-layout Edit Mode tweaks start
+at zero or off (decision D19). If a new setting needs neither a
 toggle, a number, a choice nor a button, stop and ask the user (section 4).
 
 ## 2. Tabs and sections
@@ -60,10 +61,14 @@ local enable = {
 	kind = "toggle",
 	label = "Show threat meter",
 	tooltip = "Lists who has the most threat on your target, next to the Target frame while you're in combat.",
-	default = false,
-	get = IsEnabled,
+	default = true,
+	get = IsEnabled, -- Get("enabled") ~= false: absent means on
 	set = function(on)
-		Set("enabled", on or nil)
+		if on then
+			Set("enabled", nil)
+		else
+			Set("enabled", false)
+		end
 		SetWatching(on)
 	end,
 }
@@ -177,6 +182,10 @@ world:click(world:findButton(row, "Below"))          -- a choice's option, or a 
 world:hover(control)                                 -- { label, tooltip, reason? }
 world:closeTinyTweaks()
 ```
+
+Features are on by default, so a test about turning one on starts from
+`wow.new({ saved = wow.featuresOff() })`; add a new feature to that fixture in
+`tests/support/wow.lua`.
 
 Cover, for each new or changed setting:
 

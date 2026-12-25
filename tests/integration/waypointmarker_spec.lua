@@ -10,7 +10,7 @@ local UNDERCITY, TIRISFAL, TANARIS, ZUL_FARRAK = 1458, 1420, 1446, 219 -- the pl
 
 local function setup(opts)
 	opts = opts or {}
-	local world = wow.new({ saved = opts.saved })
+	local world = wow.new({ saved = opts.saved or wow.featuresOff() })
 	world:loadAddon()
 	world.nav.distance = FAR
 	return world
@@ -61,14 +61,23 @@ local function visible(world)
 	return world.superTrackedFrame:IsShown() and alpha(world) > 0.99
 end
 
-test("given_the_default_when_a_pin_is_tracked_then_the_marker_stays_hidden_as_blizzard_leaves_it", function()
+test("given_the_marker_off_when_a_pin_is_tracked_then_it_stays_hidden_as_blizzard_leaves_it", function()
 	-- Given
 	local world = setup()
 	-- When
 	track(world)
 	-- Then
 	A.eq(alpha(world), 0, "marker alpha")
-	A.eq(world:saved().waypointMarker, nil, "saved setting")
+end)
+
+test("given_a_new_install_when_a_pin_is_tracked_then_the_marker_shows_and_nothing_is_stored", function()
+	-- Given
+	local world = setup({ saved = {} })
+	-- When
+	track(world)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+	A.isNil(world:saved().waypointMarker, "saved setting")
 end)
 
 test("given_the_checkbox_on_when_a_pin_is_tracked_then_the_marker_shows", function()
@@ -166,7 +175,7 @@ test("given_the_marker_shown_when_the_checkbox_is_turned_off_then_it_fades_out_a
 	-- Then
 	A.truthy(fading > 0 and fading < 1, "marker fading, alpha " .. fading)
 	A.eq(alpha(world), 0, "marker faded out fully")
-	A.eq(world:saved().waypointMarker, nil, "saved setting")
+	A.eq(world:saved().waypointMarker, { show = false }, "saved setting")
 end)
 
 test("given_the_checkbox_on_when_the_game_reloads_then_the_marker_shows_without_touching_it", function()
@@ -280,7 +289,7 @@ test("given_a_hide_range_of_50_yards_when_60_yards_away_then_the_marker_shows_an
 	track(world)
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
-	A.eq(world:saved().waypointMarker, { show = true, hideWithin = 50 })
+	A.eq(world:saved().waypointMarker, { hideWithin = 50 })
 end)
 
 test("given_a_hide_range_of_0_when_at_the_target_then_the_marker_never_hides", function()
@@ -311,7 +320,7 @@ test("given_a_hide_range_set_when_the_game_reloads_then_it_is_kept", function()
 	after:closeTinyTweaks()
 end)
 
-test("given_the_hide_range_back_at_150_when_saved_then_only_the_checkbox_is_stored", function()
+test("given_the_hide_range_back_at_150_when_saved_then_nothing_is_stored", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
@@ -319,7 +328,7 @@ test("given_the_hide_range_back_at_150_when_saved_then_only_the_checkbox_is_stor
 	-- When
 	setHideRange(world, 150)
 	-- Then
-	A.eq(world:saved().waypointMarker, { show = true })
+	A.isNil(world:saved().waypointMarker)
 end)
 
 test("given_a_typed_hide_range_when_entered_then_it_snaps_to_10_yards_and_moves_the_slider", function()
@@ -332,7 +341,7 @@ test("given_a_typed_hide_range_when_entered_then_it_snaps_to_10_yards_and_moves_
 	-- Then
 	A.eq(box:GetText(), "80")
 	A.eq(slider:GetValue(), 80)
-	A.eq(world:saved().waypointMarker, { show = true, hideWithin = 80 })
+	A.eq(world:saved().waypointMarker, { hideWithin = 80 })
 end)
 
 test("given_the_checkbox_on_when_the_tracked_quest_is_on_another_continent_then_the_marker_stays_hidden", function()

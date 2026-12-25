@@ -24,6 +24,7 @@ test gets a fresh world:
 
 ```lua
 local world = wow.new()            -- optionally with existing saved data, to test migrations
+                                   -- (wow.featuresOff() is a save with every feature off)
 local ns = world:loadAddon()       -- loads the TOC's files in order, isolated env (no os/io/require)
 world:selectSystem(frame)          -- player-like helpers: typeInto, moveSlider, dragSystem, switchLayout, setCombat…
 world:nextFrame()                  -- runs C_Timer.After(0) callbacks

@@ -62,7 +62,7 @@ A short list next to the Target frame shows who in your party or raid has the mo
   - blue: the game hides your threat details (see *Limitations*)
 - It shows only in combat, with a hostile target that someone in your group is on the threat list of.
 
-Turn it on with **Show threat meter** on the **Combat** tab of TinyTweaks settings. It's off by default. Below it, once it's on:
+It's on by default. Turn it off with **Show threat meter** on the **Combat** tab of TinyTweaks settings. Below it, while it's on:
 
 - **Rows**: how many players the list shows, from 1 to 10 (5 by default).
 - **Width**: how wide the bars are, from 100 to 300 (116 by default). Names that don't fit are cut off.
@@ -74,7 +74,7 @@ Turn it on with **Show threat meter** on the **Combat** tab of TinyTweaks settin
 While the Combat tab is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
 
 ### Pet frame
-The game shows your pet's buffs only when you point at the pet frame, only some of its debuffs, and no cast bar. TinyTweaks can show them all right below the pet frame, with two checkboxes on the **Combat** tab of TinyTweaks settings. Both are off by default.
+The game shows your pet's buffs only when you point at the pet frame, only some of its debuffs, and no cast bar. TinyTweaks can show them all right below the pet frame, with two checkboxes on the **Combat** tab of TinyTweaks settings. Both are on by default.
 
 - **Show pet buffs/debuffs**: all buffs, then all debuffs with a border in the color of their type, with their remaining time and stacks. Point at one to see what it does. They take the place of the game's own debuff icons. Below it, once it's on:
   - **Icons per row**: how many fit on a row before the next one starts (6 by default).
@@ -87,32 +87,32 @@ They follow the pet frame's position and size. While the Combat tab is open and 
 ### Compact quest tracker
 Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
 
-Turn it on with **Compact quest tracker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default.
+It's on by default. Turn it off with **Compact quest tracker** on the **Map & Quests** tab of TinyTweaks settings.
 
-With **Compact completed quests** below it, also off by default, a quest that's ready to turn in shows only its title, with the game's turn-in icon beside it. The line under it, such as "Ready for turn-in" or who to return to, is hidden, and the room goes to quests that didn't fit before; click the title to see the quest's details. Quests you complete by clicking them keep their lines, and so does every quest while the game's quest icons are turned off.
+With **Compact completed quests** below it, also on by default, a quest that's ready to turn in shows only its title, with the game's turn-in icon beside it. The line under it, such as "Ready for turn-in" or who to return to, is hidden, and the room goes to quests that didn't fit before; click the title to see the quest's details. Quests you complete by clicking them keep their lines, and so does every quest while the game's quest icons are turned off.
 
-**Show quest count**, on the same tab and off by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
+**Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
 
-Turn it on with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the tracked quest's area, and comes back when you move away. It stays hidden while its target is on another continent.
+It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the tracked quest's area, and comes back when you move away. It stays hidden while its target is on another continent.
 
 ### Quality glow
 Adds a bright glow in the item's quality color around its icon, on top of the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
 
-Turn it on with **Show quality glow** on the **Items** tab of TinyTweaks settings. It's off by default.
+It's on by default. Turn it off with **Show quality glow** on the **Items** tab of TinyTweaks settings.
 
 ### Item details
-Shows more about items in two places, each with its own checkbox under **Item Details** on the **Items** tab of TinyTweaks settings. Both are off by default.
+Shows more about items in two places, each with its own checkbox under **Item Details** on the **Items** tab of TinyTweaks settings. Both are on by default.
 
 - **Show in loot window**: a line under each item's name, for example `BoE · Leather, Chest`.
 - **Show in tooltips**: extra lines in item tooltips everywhere. What the game already shows there is never added twice.
 
-Below them, pick the details both places show:
+Below them, pick the details both places show, all on by default:
 
-- **Bind type** (on by default): BoP binds when you pick it up, BoE when you equip it, BoU when you use it. In tooltips it's added, in the game's words, only when the game doesn't say it.
-- **Item type and slot** (on by default): what the item is and where you wear it. Tooltips already say this for gear, so there it's added only for other items, such as `Trade Goods, Cloth`.
+- **Bind type**: BoP binds when you pick it up, BoE when you equip it, BoU when you use it. In tooltips it's added, in the game's words, only when the game doesn't say it.
+- **Item type and slot**: what the item is and where you wear it. Tooltips already say this for gear, so there it's added only for other items, such as `Trade Goods, Cloth`.
 - **Item level**: for weapons and armor, as a small helmet icon and the number.
 - **Vendor price**: what a vendor pays for the whole stack. Tooltips add the price of one beside it, and show only that when the item isn't yours, such as in a chat link.
 

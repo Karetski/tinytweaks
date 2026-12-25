@@ -7,7 +7,7 @@ local THREAT_EVENTS = { "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE
 
 local function setup(opts)
 	opts = opts or {}
-	local world = wow.new({ saved = opts.saved })
+	local world = wow.new({ saved = opts.saved or wow.featuresOff() })
 	if opts.recorder then
 		world:installAddon("!TinyTweaksDev", opts.recorder)
 	end
@@ -154,7 +154,7 @@ end
 
 -- Off by default ------------------------------------------------------------------------------
 
-test("given_a_new_install_when_fighting_then_no_meter_shows_and_no_threat_event_is_watched", function()
+test("given_the_meter_off_when_fighting_then_no_meter_shows_and_no_threat_event_is_watched", function()
 	-- Given
 	local world = setup()
 	-- When
@@ -164,6 +164,17 @@ test("given_a_new_install_when_fighting_then_no_meter_shows_and_no_threat_event_
 	A.falsy(listening(world))
 	A.eq(world.threatQueries, nil)
 	A.falsy(checkbox(world):GetChecked())
+end)
+
+test("given_a_new_install_when_fighting_then_the_meter_shows_and_nothing_is_stored", function()
+	-- Given
+	local world = setup({ saved = {} })
+	-- When
+	fighting(world, { false, 1, 87, 70, 7000 })
+	-- Then
+	A.eq(meterText(world), "87%")
+	A.truthy(checkbox(world):GetChecked())
+	A.isNil(world:saved().threatMeter)
 end)
 
 -- Showing threat -------------------------------------------------------------------------------
@@ -413,7 +424,7 @@ test("given_the_meter_showing_when_unchecked_then_it_hides_and_stops_watching_th
 	-- Then
 	A.falsy(shown(world))
 	A.falsy(listening(world))
-	A.isNil(world:saved().threatMeter)
+	A.eq(world:saved().threatMeter, { enabled = false })
 end)
 
 -- Secret values ------------------------------------------------------------------------------
@@ -872,7 +883,7 @@ test("given_include_pets_unchecked_when_fighting_then_pets_are_left_out_and_it_i
 	fighting(world, { false, 1, 81, 90, 9000 })
 	-- Then
 	A.eq(rows(world), { { "Tester", "81%" } })
-	A.eq(world:saved().threatMeter, { enabled = true, pets = false })
+	A.eq(world:saved().threatMeter, { pets = false })
 	local after = reload(world)
 	A.falsy(after:findKind(after:settingRow("Combat", "Include pets"), "CheckButton"):GetChecked())
 end)
@@ -1012,7 +1023,7 @@ end)
 
 test("given_a_client_without_group_roles_when_listed_then_rows_have_no_role_icon_and_no_error", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	rawset(world.G, "UnitGroupRolesAssigned", nil)
 	world:loadAddon()
 	turnOn(world)
@@ -1038,7 +1049,7 @@ test("given_show_roles_unchecked_when_fighting_then_rows_have_no_role_icon_and_i
 	A.eq(rows(world)[1][1], "Tankard")
 	A.falsy(roleIcon(world, 1):IsShown())
 	A.eq(nameEnd(world, 1), -32)
-	A.eq(world:saved().threatMeter, { enabled = true, roles = false })
+	A.eq(world:saved().threatMeter, { roles = false })
 	local after = reload(world)
 	A.falsy(after:findKind(after:settingRow("Combat", "Show roles"), "CheckButton"):GetChecked())
 end)
@@ -1070,7 +1081,7 @@ test("given_the_rows_setting_when_set_then_it_stays_within_1_to_10_and_is_kept_a
 	A.eq(box:GetText(), "1")
 	world:dragSlider(world:findSlider(setting(world, "Rows")), 12)
 	A.eq(box:GetText(), "10")
-	A.eq(world:saved().threatMeter, { enabled = true, rows = 10 })
+	A.eq(world:saved().threatMeter, { rows = 10 })
 	local after = reload(world)
 	A.eq(after:findKind(after:settingRow("Combat", "Rows"), "EditBox"):GetText(), "10")
 end)
@@ -1110,7 +1121,7 @@ test("given_each_side_when_picked_then_the_meter_anchors_to_the_visible_part_on_
 	A.eq(place(world), { "LEFT", "art", "RIGHT", 2, 0 })
 	world:click(sideButton(world, "Above"))
 	A.eq(place(world), { "BOTTOM", "name", "TOP", 0, 2 })
-	A.eq(world:saved().threatMeter, { enabled = true })
+	A.isNil(world:saved().threatMeter)
 end)
 
 test("given_a_typed_padding_when_entered_then_the_meter_moves_that_far_from_the_frame", function()
@@ -1122,7 +1133,7 @@ test("given_a_typed_padding_when_entered_then_the_meter_moves_that_far_from_the_
 	world:typeInto(paddingBox(world), "24")
 	-- Then
 	A.eq(place(world), { "TOP", "manaBar", "BOTTOM", 0, -24 })
-	A.eq(world:saved().threatMeter, { enabled = true, side = "BOTTOM", padding = 24 })
+	A.eq(world:saved().threatMeter, { side = "BOTTOM", padding = 24 })
 end)
 
 test("given_a_negative_padding_when_entered_then_the_meter_overlaps_the_frame_by_that_much", function()
@@ -1137,7 +1148,7 @@ test("given_a_negative_padding_when_entered_then_the_meter_overlaps_the_frame_by
 	A.eq(place(world), { "RIGHT", "healthBars", "LEFT", 8, 0 })
 	world:typeInto(box, "-100")
 	A.eq(place(world), { "RIGHT", "healthBars", "LEFT", 100, 0 })
-	A.eq(world:saved().threatMeter, { enabled = true, side = "LEFT", padding = -100 })
+	A.eq(world:saved().threatMeter, { side = "LEFT", padding = -100 })
 end)
 
 test("given_a_padding_out_of_range_or_not_a_number_when_entered_then_it_is_clamped_or_ignored", function()
@@ -1165,7 +1176,7 @@ test("given_a_typed_width_when_entered_then_the_meter_and_every_row_take_it_and_
 	-- Then: the bar's width plus its 3-pixel border on each side
 	A.eq(meter(world):GetWidth(), 186)
 	A.eq(bar(world):GetParent():GetWidth(), 186)
-	A.eq(world:saved().threatMeter, { enabled = true, width = 180 })
+	A.eq(world:saved().threatMeter, { width = 180 })
 	local after = reload(world)
 	A.eq(meter(after):GetWidth(), 186)
 	A.eq(widthBox(after):GetText(), "180")
@@ -1212,7 +1223,7 @@ test("given_a_custom_position_when_the_ui_reloads_or_the_meter_is_turned_off_the
 	world:click(checkbox(world))
 	local after = reload(world)
 	-- Then
-	A.eq(world:saved().threatMeter, { side = "LEFT", padding = 10 })
+	A.eq(world:saved().threatMeter, { enabled = false, side = "LEFT", padding = 10 })
 	A.eq(place(after), { "RIGHT", "healthBars", "LEFT", -10, 0 })
 end)
 
@@ -1225,7 +1236,7 @@ test("given_the_meter_turned_on_when_the_ui_reloads_then_it_is_still_on", functi
 	-- When
 	local after = reload(world)
 	-- Then
-	A.eq(world:saved().threatMeter, { enabled = true })
+	A.isNil(world:saved().threatMeter)
 	A.truthy(checkbox(after):GetChecked())
 	fighting(after, { false, 1, 87, 70, 7000 })
 	A.truthy(shown(after))
@@ -1267,7 +1278,7 @@ end)
 
 test("given_a_client_without_the_threat_api_when_loaded_then_it_has_no_settings_and_no_error", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	rawset(world.G, "UnitDetailedThreatSituation", nil)
 	-- When
 	world:loadAddon()

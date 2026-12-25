@@ -215,7 +215,7 @@ end)
 
 test("given_everything_on_for_the_pet_when_loaded_then_aura_events_are_left_to_blizzards_container", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	-- When
 	world:click(world:settingCheckbox("Combat", "Show pet buffs/debuffs"))
@@ -226,7 +226,7 @@ end)
 
 test("given_the_pet_settings_off_when_loaded_then_no_pet_event_is_registered", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	-- When
 	world:loadAddon()
 	-- Then
@@ -239,7 +239,7 @@ local CAMPAIGN = { name = "CampaignQuestObjectiveTracker", header = "Campaign", 
 	quests = { { "The Call", 30 } } }
 
 local function trackerWorld(withAddon, compact)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	if withAddon then
 		world:loadAddon()
 	else
@@ -319,7 +319,7 @@ end)
 -- tracker with only that quest.
 local COMPLETED = { "Lost Letters", complete = true, lines = { { "QuestComplete", "Ready for turn-in" } } }
 local function completedQuestCalls(completed, step)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world:enterWorld({ COMPLETED })
 	world:click(world:settingCheckbox("Map & Quests", "Compact quest tracker"))
@@ -380,7 +380,7 @@ end)
 
 -- The waypoint marker's hook runs on Blizzard's every-frame alpha update (T3, decision D13).
 local function markerWorld(withAddon, on)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	if withAddon then
 		world:loadAddon()
 	else
@@ -450,7 +450,7 @@ end)
 
 -- The glow's hooks run for every item button a window refreshes (T2).
 local function glowWorld(on)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	local box = world:settingCheckbox("Items", "Show quality glow")
 	world:click(box) -- on, which adds the hooks
@@ -491,7 +491,7 @@ end)
 
 test("given_no_item_waiting_for_data_when_item_data_arrives_then_loot_rows_arent_read_again", function()
 	-- Given
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world:click(world:settingCheckbox("Items", "Show in loot window"))
 	world:openLoot({ { id = 1, name = "Wool Cloth", type = "Trade Goods", subType = "Cloth", quality = "Common",

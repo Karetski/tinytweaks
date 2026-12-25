@@ -7,7 +7,7 @@ local A = require("support.assert")
 local LABEL = "Show quality glow"
 
 local function setup(opts)
-	local world = wow.new(opts)
+	local world = wow.new(opts or { saved = wow.featuresOff() })
 	world:loadAddon()
 	return world
 end
@@ -28,13 +28,23 @@ local function item(world, quality)
 	return button
 end
 
-test("given_the_default_when_a_rare_item_shows_then_nothing_is_added_to_its_button", function()
+test("given_the_glow_off_when_a_rare_item_shows_then_nothing_is_added_to_its_button", function()
 	-- Given
 	local world = setup()
 	-- When
 	local button = item(world, "Rare")
 	-- Then
 	A.isNil(world:addonTexture(button))
+end)
+
+test("given_a_new_install_when_a_rare_item_shows_then_it_glows_and_nothing_is_stored", function()
+	-- Given
+	local world = setup({})
+	-- When
+	local button = item(world, "Rare")
+	-- Then
+	A.truthy(glowing(world, button))
+	A.truthy(world:settingCheckbox("Items", LABEL):GetChecked())
 	A.isNil(world:saved().itemGlow)
 end)
 
@@ -126,10 +136,10 @@ test("given_items_already_showing_when_the_glow_is_turned_on_off_and_on_then_the
 	A.truthy(glowing(world, rare), "on")
 	A.falsy(glowing(world, common), "common")
 	A.falsy(glowing(world, empty), "empty")
-	A.eq(world:saved().itemGlow, { show = true })
+	A.isNil(world:saved().itemGlow)
 	toggle(world)
 	A.falsy(glowing(world, rare), "off")
-	A.isNil(world:saved().itemGlow)
+	A.eq(world:saved().itemGlow, { show = false })
 	world:setItemQuality(rare, "Epic")
 	A.falsy(glowing(world, rare), "still off")
 	toggle(world)
@@ -148,9 +158,9 @@ test("given_the_glow_on_when_an_item_glows_then_the_glow_is_drawn_between_the_ic
 	A.eq({ glow.layer, glow.sublevel }, { "ARTWORK", -1 })
 end)
 
-test("given_the_glow_saved_on_when_the_addon_loads_then_it_doesnt_search_the_clients_frames", function()
+test("given_the_glow_on_when_the_addon_loads_then_it_doesnt_search_the_clients_frames", function()
 	-- Given
-	local world = wow.new({ saved = { TinyTweaksDB = { itemGlow = { show = true } } } })
+	local world = wow.new()
 	local searches = 0
 	rawset(world.G, "EnumerateFrames", function()
 		searches = searches + 1

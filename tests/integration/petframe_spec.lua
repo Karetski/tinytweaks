@@ -10,7 +10,7 @@ local POISON = { icon = 136230, harmful = true }
 local FIREBOLT = { name = "Firebolt", icon = 135809, startTime = 100, endTime = 102 }
 
 local function setup(saved)
-	local world = wow.new({ saved = saved })
+	local world = wow.new({ saved = saved or wow.featuresOff() })
 	world:loadAddon()
 	return world
 end
@@ -66,7 +66,7 @@ local function setBuffs(world, list)
 	world:setPetAuras(list)
 end
 
-test("given_the_defaults_when_the_pet_gets_a_buff_and_casts_then_nothing_is_added", function()
+test("given_both_off_when_the_pet_gets_a_buff_and_casts_then_nothing_is_added", function()
 	-- Given
 	local world = withPet()
 	-- When
@@ -74,6 +74,18 @@ test("given_the_defaults_when_the_pet_gets_a_buff_and_casts_then_nothing_is_adde
 	world:startPetCast(FIREBOLT)
 	-- Then
 	A.isNil(holder(world), "a frame on the pet frame")
+end)
+
+test("given_a_new_install_when_the_pet_gets_a_buff_and_casts_then_both_show_and_nothing_is_stored", function()
+	-- Given
+	local world = setup({})
+	world:setPet({ name = "Fang" })
+	-- When
+	setBuffs(world, { HOWL })
+	world:startPetCast(FIREBOLT)
+	-- Then
+	A.eq(#buffs(world), 1)
+	A.truthy(castBar(world), "cast bar")
 	A.isNil(world:saved().petFrame, "stored settings")
 end)
 
@@ -201,13 +213,13 @@ test("given_a_pet_with_buffs_when_the_setting_is_turned_on_and_off_then_it_appli
 	A.eq(#buffs(world), 1)
 	toggle(world, BUFFS)
 	A.eq(#buffs(world), 0)
-	A.isNil(world:saved().petFrame, "stored settings")
+	A.eq(world:saved().petFrame, { buffs = false, castBar = false }, "stored settings")
 end)
 
 test("given_both_on_when_reloaded_with_a_pet_then_they_still_show", function()
 	-- Given
 	local before = withPet(BUFFS, CAST_BAR)
-	A.eq(before:saved().petFrame, { buffs = true, castBar = true })
+	A.isNil(before:saved().petFrame, "both at their defaults")
 	-- When
 	local world = reload(before)
 	world:setPet({ name = "Fang" })

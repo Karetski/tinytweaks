@@ -87,7 +87,7 @@ bench("Edit Mode dialog update for a fine-tunable frame", function()
 end)
 
 local function threatBench(size, raid)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world:click(world:settingCheckbox("Combat", "Show threat meter"))
 	world:closeTinyTweaks()
@@ -116,7 +116,7 @@ bench("threat update, meter showing, 40-player raid", function()
 end)
 
 bench("pet cast start and stop, cast bar on", function()
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	world:loadAddon()
 	world:click(world:settingCheckbox("Combat", "Show pet cast bar"))
 	world:closeTinyTweaks()
@@ -130,7 +130,7 @@ end)
 
 -- One rendered frame of Blizzard's marker update while a pin is tracked.
 local function markerBench(withAddon, on)
-	local world = wow.new()
+	local world = wow.new({ saved = wow.featuresOff() })
 	if withAddon then
 		world:loadAddon()
 	else

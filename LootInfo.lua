@@ -1,9 +1,9 @@
 --[[
 	LootInfo: details about items: how one binds, what it is and where it is worn, its item level and
 	what a vendor pays for it. They show in two places, each with its own checkbox under Item Details
-	on the Items tab of the TinyTweaks settings window, both off by default: as a line under each
+	on the Items tab of the TinyTweaks settings window, both on by default: as a line under each
 	item's name in the loot window, and in item tooltips. A checkbox per detail picks what both show
-	(bind type and item type to begin with).
+	(all of them to begin with).
 
 	  * Loot window: the line is a font string TinyTweaks adds to Blizzard's row, right under the item's name. It
 	    is filled after Blizzard fills the row. Money and currency rows get none.
@@ -24,9 +24,9 @@
 	the row's edge. A price or item level that another addon adds to a tooltip isn't recognized, so both
 	show.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.lootInfo = { show = true?, bind = false?,
-	type = false?, level = true?, price = true?, tooltip = true? }, each key absent at its default (off,
-	on, on, off, off, off) and the table absent while all are.
+	Stored (account-wide, not per layout): TinyTweaksDB.lootInfo = { show = false?, bind = false?,
+	type = false?, level = false?, price = false?, tooltip = false? }, each key absent while on and the
+	table absent while all are.
 
 	Taint notes: a post-hook on LootFrameItemElementMixin's Init, which the client copies to each row
 	it creates, hook included; the first row is created when loot first opens, after TinyTweaks has
@@ -58,7 +58,7 @@ local NAME_WIDTH = 150 -- of the row's name, which wraps to a second line
 local NAME_GAP = 2 -- between the name and the line
 local WRAPPED_SCALE = 0.8 -- of a name on two lines, so that it, the gap and the line fit the row
 local MAX_OFFSET = 24 -- from the name's top; any lower and the line leaves the row
-local DEFAULTS = { show = false, bind = true, type = true, level = false, price = false, tooltip = false }
+local DEFAULTS = { show = true, bind = true, type = true, level = true, price = true, tooltip = true }
 
 local rows = {} -- each loot row Blizzard has filled → true
 local lines = {} -- row → TinyTweaks' font string on it

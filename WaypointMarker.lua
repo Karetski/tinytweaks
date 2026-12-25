@@ -1,7 +1,7 @@
 --[[
 	WaypointMarker: shows Blizzard's in-world marker for what the player super-tracks: a map pin
-	(Ctrl-click on the world map, then click the pin) or a quest. Off by default; "Show waypoint marker"
-	on the Map & Quests tab of the TinyTweaks settings window turns it on.
+	(Ctrl-click on the world map, then click the pin) or a quest. On by default; "Show waypoint marker"
+	on the Map & Quests tab of the TinyTweaks settings window turns it off.
 
 	  * Blizzard's SuperTrackedFrame draws the marker (icon, distance, arrow at the screen edge) and
 	    sets its alpha every frame from the navigation state the client reports. The Forever client
@@ -29,8 +29,8 @@
 	Limitation: the client never reports a target as out of sight, so the marker doesn't dim behind
 	walls, and it doesn't fade under the mouse cursor as Blizzard's does.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.waypointMarker = { show = true?,
-	hideWithin = 0..MAX_HIDE_WITHIN? }, each key absent at its default (off, DEFAULT_HIDE_WITHIN) and
+	Stored (account-wide, not per layout): TinyTweaksDB.waypointMarker = { show = false?,
+	hideWithin = 0..MAX_HIDE_WITHIN? }, each key absent at its default (on, DEFAULT_HIDE_WITHIN) and
 	the table absent while both are.
 
 	Taint notes: the only interaction is a post-hook on SuperTrackedFrame's UpdateAlpha, which repeats
@@ -38,7 +38,7 @@
 	the C_Navigation state, and of what is tracked and where (C_SuperTrack, C_Map, GetQuestUiMapID,
 	UnitPosition, C_Minimap). TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
 	write Blizzard's alpha table) and never writes a field on it. SuperTrackedFrame is a plain frame,
-	not protected, so this applies in combat too. The hook is added the first time the setting is on.
+	not protected, so this applies in combat too. The hook is added at load, or when the setting is first turned on.
 
 	Performance: the hook runs every rendered frame while the client has a navigation frame (T3,
 	decision D13): two table reads while off; three C_Navigation calls and a SetAlpha while on; a
@@ -74,7 +74,7 @@ local inQuestArea = false -- the player is inside the tracked quest's area
 
 local function IsOn()
 	local db = ns.db.waypointMarker
-	return db ~= nil and db.show == true
+	return db == nil or db.show ~= false
 end
 
 local function HideWithin()
@@ -172,7 +172,7 @@ end
 -- After Blizzard sets the marker's alpha (SuperTrackedFrame.lua, UpdateAlpha, every frame).
 local function OnUpdateAlpha(frame)
 	local db = ns.db.waypointMarker
-	if db and db.show and ShouldShow(frame, db.hideWithin) then
+	if (not db or db.show ~= false) and ShouldShow(frame, db and db.hideWithin) then
 		frame:SetAlpha(1)
 		fading, lastAlpha = true, 1
 	elseif fading then
@@ -193,10 +193,12 @@ local function Follow()
 end
 
 local function Toggle(on)
-	SetValue("show", on or nil)
 	if on then
+		SetValue("show", nil)
 		Follow()
 		LocateTarget()
+	else
+		SetValue("show", false)
 	end
 end
 
@@ -206,7 +208,7 @@ local show = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest.",
-	default = false,
+	default = true,
 	get = IsOn,
 	set = Toggle,
 }

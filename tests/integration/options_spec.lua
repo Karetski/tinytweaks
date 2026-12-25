@@ -65,7 +65,7 @@ test("given_combat_when_the_minimap_button_is_clicked_then_the_settings_window_o
 	world:click(world:findKind(world:settingRow("Combat", "Show threat meter"), "CheckButton"))
 	-- Then: no blocked action or error (the emulator would record one)
 	A.truthy(world:settingsWindow():IsVisible())
-	A.eq(world:saved().threatMeter, { enabled = true })
+	A.eq(world:saved().threatMeter, { enabled = false })
 	A.eq(world.uiErrors, {})
 end)
 
@@ -348,13 +348,13 @@ local function changed()
 			corner = "TOPLEFT", hSpacing = 0, vSpacing = 0 } } },
 		minimap = { hide = true, angle = 30 },
 		window = { x = 300, y = -120 },
-		threatMeter = { enabled = true, side = "LEFT", padding = 10, rows = 3, width = 200, pets = false, roles = false },
-		petFrame = { buffs = true, castBar = true, barAbove = true, perRow = 4, iconSize = 20, spacing = 5,
+		threatMeter = { enabled = false, side = "LEFT", padding = 10, rows = 3, width = 200, pets = false, roles = false },
+		petFrame = { buffs = false, castBar = false, barAbove = true, perRow = 4, iconSize = 20, spacing = 5,
 			barWidth = 150, barGap = 8, padding = 6 },
-		questTracker = { compact = true, completed = true, count = true },
-		waypointMarker = { show = true, hideWithin = 0 },
-		itemGlow = { show = true },
-		lootInfo = { show = true, tooltip = true, bind = false, type = false, level = true, price = true },
+		questTracker = { compact = false, completed = false, count = false },
+		waypointMarker = { show = false, hideWithin = 0 },
+		itemGlow = { show = false },
+		lootInfo = { show = false, tooltip = false, bind = false, type = false, level = false, price = false },
 	} }
 end
 
@@ -394,7 +394,7 @@ test("given_changed_settings_when_a_section_is_reset_then_only_that_section_retu
 	expected.threatMeter = nil
 	A.eq(world:saved(), expected)
 	A.eq(rows:GetText(), "5")
-	A.falsy(world:settingCheckbox("Combat", "Show threat meter"):GetChecked())
+	A.truthy(world:settingCheckbox("Combat", "Show threat meter"):GetChecked())
 end)
 
 test("given_changed_settings_when_a_tab_is_reset_then_only_its_sections_return_to_their_defaults", function()

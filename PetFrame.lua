@@ -1,7 +1,7 @@
 --[[
-	PetFrame: the pet's buffs and debuffs, and a cast bar, under Blizzard's pet frame. Both are off by
+	PetFrame: the pet's buffs and debuffs, and a cast bar, under Blizzard's pet frame. Both are on by
 	default; "Show pet buffs/debuffs" and "Show pet cast bar" on the Combat tab of the TinyTweaks
-	settings window turn them on.
+	settings window turn them off.
 
 	  * Blizzard's pet frame shows up to 4 debuffs (only ones the player can dispel while the
 	    showDispelDebuffs CVar is on), buffs only in a tooltip, and a cast bar only while the pet is
@@ -26,7 +26,7 @@
 	  * Both show and hide with the pet frame and take its scale: when it shows, at each cast, and
 	    when Edit Mode closes.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.petFrame = { buffs = true?, castBar = true?,
+	Stored (account-wide, not per layout): TinyTweaksDB.petFrame = { buffs = false?, castBar = false?,
 	barAbove = true?, and the NUMBERS below by key } (buffs: the icons, debuffs included), each key absent
 	at its default and the table absent while all are.
 
@@ -82,9 +82,15 @@ local bar, barTimer -- the cast bar and the duration object it runs on
 
 -- Storage ---------------------------------------------------------------------------------------
 
+-- Whether the buffs or the cast bar are on: stored only while off.
 local function IsOn(key)
 	local db = ns.db.petFrame
-	return db ~= nil and db[key] == true
+	return db == nil or db[key] ~= false
+end
+
+local function IsBarAbove()
+	local db = ns.db.petFrame
+	return db ~= nil and db.barAbove == true
 end
 
 local function GetNumber(spec)
@@ -312,7 +318,7 @@ end
 -- Places the icons, real or sample, and the cast bar under the pet frame, whichever are on.
 local function Place()
 	local width, gap = GetNumber(BAR_WIDTH), GetNumber(BAR_GAP) + BAR_EDGE
-	local barAbove = IsOn("castBar") and IsOn("barAbove")
+	local barAbove = IsOn("castBar") and IsBarAbove()
 	holder:SetPoint("TOPLEFT", PetFrame, "TOPLEFT", RIGHT - width, TOP - GetNumber(PADDING))
 	bar:SetWidth(width - 2 * BAR_EDGE)
 	bar:ClearAllPoints()
@@ -419,12 +425,16 @@ local function Toggle(key, label, tooltip)
 		kind = "toggle",
 		label = label,
 		tooltip = tooltip,
-		default = false,
+		default = true,
 		get = function()
 			return IsOn(key)
 		end,
 		set = function(on)
-			Store(key, on or nil)
+			if on then
+				Store(key, nil)
+			else
+				Store(key, false)
+			end
 			Apply()
 		end,
 	}
@@ -471,7 +481,7 @@ local BAR_POSITION = {
 		return not IsOn("buffs") and 'Turn on "Show pet buffs/debuffs" first.' or nil
 	end,
 	get = function()
-		return IsOn("barAbove") and "above" or "below"
+		return IsBarAbove() and "above" or "below"
 	end,
 	set = function(value)
 		Store("barAbove", value == "above" or nil)

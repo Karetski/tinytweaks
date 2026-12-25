@@ -422,6 +422,24 @@ local PROTECTED_OPS = {
 local World = {}
 World.__index = World
 
+-- Saved data of a player who turned every feature off, for tests about turning one on; `changes` adds
+-- or replaces keys of TinyTweaksDB.
+function wow.featuresOff(changes)
+	local db = {
+		layouts = {},
+		threatMeter = { enabled = false },
+		petFrame = { buffs = false, castBar = false },
+		questTracker = { compact = false, completed = false, count = false },
+		waypointMarker = { show = false },
+		itemGlow = { show = false },
+		lootInfo = { show = false, tooltip = false, level = false, price = false },
+	}
+	for key, value in pairs(changes or {}) do
+		db[key] = value
+	end
+	return { TinyTweaksDB = db }
+end
+
 function wow.new(opts)
 	opts = opts or {}
 	local world = setmetatable({
