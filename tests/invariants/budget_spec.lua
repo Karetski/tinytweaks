@@ -29,7 +29,14 @@ local function groupMoves(world)
 end
 
 -- KB allocated by fn per call, averaged over `runs`, with the collector stopped.
+-- LuaJIT's compiler is off meanwhile: the traces it compiles are counted as memory too, and when it
+-- compiles one varies from run to run.
 local function allocatedKB(fn, runs)
+	local jit = _G.jit
+	if jit then
+		jit.off()
+		jit.flush()
+	end
 	for _ = 1, 5 do
 		fn()
 	end
@@ -41,6 +48,9 @@ local function allocatedKB(fn, runs)
 	end
 	local kb = (collectgarbage("count") - before) / runs
 	collectgarbage("restart")
+	if jit then
+		jit.on()
+	end
 	return kb
 end
 
