@@ -207,9 +207,7 @@ end
 
 -- Tooltips ----------------------------------------------------------------------------------------
 
-local function IsSecret(value)
-	return issecretvalue ~= nil and issecretvalue(value)
-end
+local IsSecret = ns.IsSecret
 
 local function HasLine(data, lineType)
 	for _, line in ipairs(data.lines) do

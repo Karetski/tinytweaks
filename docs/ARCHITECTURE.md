@@ -203,7 +203,7 @@ never rejected silently.
 
 ```
 TinyTweaks.toc          load order: Core first, then one file per feature
-Core.lua                the library: ns, events, WhenLoaded, layout storage, RunAfterCombat, ForEachSystemFrame, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
+Core.lua                the library: ns, events, WhenLoaded, layout storage, IsSecret, RunAfterCombat, ForEachSystemFrame, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
 EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid

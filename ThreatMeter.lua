@@ -169,9 +169,7 @@ local roleIcons = {} -- role → whether the client has its atlas
 local pending = false -- a throttled update is scheduled
 local settings -- the meter's section of the settings window
 
-local function IsSecret(value)
-	return issecretvalue ~= nil and issecretvalue(value)
-end
+local IsSecret = ns.IsSecret
 
 -- Storage ---------------------------------------------------------------------------------------
 

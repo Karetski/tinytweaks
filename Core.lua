@@ -41,6 +41,12 @@ function ns:WhenLoaded(addon, fn)
 	end)
 end
 
+-- Whether the client hides this value from addon code. A secret can't be compared or computed with, so
+-- check this first.
+function ns.IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+
 -- Work on protected frames waits for combat to end. Each fn/arg pair runs once, however often it
 -- was queued, in the order first queued.
 local afterCombat, afterCombatQueued = {}, {}
