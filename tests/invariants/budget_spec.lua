@@ -211,6 +211,28 @@ test("given_the_threat_meter_solo_when_threat_updates_then_it_allocates_under_0_
 	A.truthy(kb < 0.6, string.format("%.3f KB per threat update", kb))
 end)
 
+-- Pet frame --------------------------------------------------------------------------------------
+
+test("given_everything_on_for_the_pet_when_loaded_then_aura_events_are_left_to_blizzards_container", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	-- When
+	world:click(world:settingCheckbox("Combat", "Show pet buffs/debuffs"))
+	world:click(world:settingCheckbox("Combat", "Show pet cast bar"))
+	-- Then
+	A.eq(#(world.events.UNIT_AURA or {}), 0)
+end)
+
+test("given_the_pet_settings_off_when_loaded_then_no_pet_event_is_registered", function()
+	-- Given
+	local world = wow.new()
+	-- When
+	world:loadAddon()
+	-- Then
+	A.eq(#(world.events.UNIT_SPELLCAST_START or {}), 0)
+end)
+
 -- Objective tracker ------------------------------------------------------------------------------
 
 local CAMPAIGN = { name = "CampaignQuestObjectiveTracker", header = "Campaign", uiOrder = 3,

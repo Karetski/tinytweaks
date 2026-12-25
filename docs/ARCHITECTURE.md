@@ -208,6 +208,7 @@ EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
+PetFrame.lua            feature: the pet's buffs, debuffs and a cast bar under Blizzard's pet frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, and a quest log count
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
 ItemGlow.lua            feature: a quality-colored glow around item icons
@@ -280,6 +281,11 @@ TinyTweaksDB = {
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
 		width = 100..300?, pets = false?, roles = false?,
 	},
+	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both off, bar below, 6 a row, size 16, spacing 2, bar 100 wide and 4 from the icons, padding 2)
+		buffs = true?, castBar = true?, barAbove = true?, -- buffs: the icons, debuffs included
+		perRow = 1..16?, iconSize = 10..40?, spacing = 0..20?,
+		barWidth = 50..300?, barGap = 0..50?, padding = -100..100?,
+	},
 	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (all off)
 		compact = true?, completed = true?, -- completed applies only while compact is on
 		count = true?,
@@ -308,6 +314,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  EditModePosition.lua
           ←  RaidGroupGrid.lua
           ←  ThreatMeter.lua
+          ←  PetFrame.lua
           ←  QuestTracker.lua
           ←  WaypointMarker.lua
           ←  ItemGlow.lua
@@ -522,6 +529,22 @@ made; change an entry only by superseding it.
   no line of that type is there, without parsing text or assuming what the client shows. *Why:* one
   callback covers every item tooltip, and also runs when Blizzard rebuilds one, which hooks on each
   `Set*` method would miss.
+
+- **D18. The pet's auras come from Blizzard's custom aura container; its cast bar is TinyTweaks' own.**
+  In combat the client refuses aura reads by addon code (`GetUnitAuras` raises), so an addon can't
+  draw a pet's buffs from data. `CustomAuraContainerTemplate` (`Blizzard_AuraContainer`) is made for
+  this: Blizzard's secure code reads the auras and fills, shows and lays out buttons whose parts the
+  addon built. TinyTweaks never learns how many icons there are, but a frame
+  created with `DisableUntrustedLayoutScriptsTemplate` may be anchored to the container, so the cast
+  bar hangs from the last row. The icons include
+  debuffs too and takes the place of Blizzard's own debuff icons, which get alpha 0 while it's on;
+  leaving them would keep a usually empty row between the pet frame and everything else. Setting
+  `PetFrame.showBuffs` or `PetCastingBarFrame.showCastbar` would be less code, but Blizzard's code
+  reads both, so that would taint it. The cast bar uses the art of the player's
+  cast bar, scaled as a whole to its height with only the middle stretched (nine-slice margins), since
+  squeezing it to a narrower bar blurs it; the client moves
+  it from a duration object (`SetTimerDuration`), without an `OnUpdate`. *Why:* it is the only
+  shape that works in combat without changing what Blizzard's code reads.
 
 ## Sources
 

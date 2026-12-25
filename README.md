@@ -73,6 +73,17 @@ Turn it on with **Show threat meter** on the **Combat** tab of TinyTweaks settin
 
 While the Combat tab is open and the meter is on, it shows a sample list where it goes whenever you have a target, so you can see how it looks and where it sits.
 
+### Pet frame
+The game shows your pet's buffs only when you point at the pet frame, only some of its debuffs, and no cast bar. TinyTweaks can show them all right below the pet frame, with two checkboxes on the **Combat** tab of TinyTweaks settings. Both are off by default.
+
+- **Show pet buffs/debuffs**: all buffs, then all debuffs with a border in the color of their type, with their remaining time and stacks. Point at one to see what it does. They take the place of the game's own debuff icons. Below it, once it's on:
+  - **Icons per row**: how many fit on a row before the next one starts (6 by default).
+  - **Icon size** and **Spacing**: how big the icons are and how far apart.
+- **Show pet cast bar**: what your pet is casting or channeling. **Cast bar position** puts it above or below the buffs and debuffs. Below them, it moves with the last row. **Cast bar width** (100 by default) moves its left end, and the icons start there too; the right end stays at the end of the pet frame. **Cast bar padding** is its distance from the icons.
+- **Pet frame padding**: the space between the pet frame and all of this.
+
+They follow the pet frame's position and size. While the Combat tab is open and your pet is out, sample icons and a sample cast show there outside combat, so you can see what the settings do.
+
 ### Compact quest tracker
 Makes the headers of the objective tracker smaller: "All Objectives" and each section's, such as "Quests", "Campaign" or "Achievements". The quests move up into the room the headers leave, so the tracker takes less space. The gaps between quests stay as they are.
 

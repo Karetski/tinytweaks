@@ -115,6 +115,19 @@ bench("threat update, meter showing, 40-player raid", function()
 	return threatBench(39, true)
 end)
 
+bench("pet cast start and stop, cast bar on", function()
+	local world = wow.new()
+	world:loadAddon()
+	world:click(world:settingCheckbox("Combat", "Show pet cast bar"))
+	world:closeTinyTweaks()
+	world:setPet({ name = "Imp" })
+	local cast = { name = "Firebolt", icon = 135809, startTime = 100, endTime = 102 }
+	return function()
+		world:startPetCast(cast)
+		world:stopPetCast()
+	end
+end)
+
 -- One rendered frame of Blizzard's marker update while a pin is tracked.
 local function markerBench(withAddon, on)
 	local world = wow.new()

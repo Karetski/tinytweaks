@@ -24,6 +24,7 @@ a Blizzard frame.
 | `TinyTweaks.toc` | Load order and metadata. Every addon `.lua` file is listed here. |
 | `Core.lua` | Shared library: `ns`, events (`ns:On`), `ns:WhenLoaded`, per-layout storage (`ns:GetLayoutDB`) |
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
+| `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
 | `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |
 | `Options.lua` | The settings window and its controls, minimap button, the page under Options → AddOns, debug recording toggle |
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |

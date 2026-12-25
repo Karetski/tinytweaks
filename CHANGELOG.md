@@ -5,6 +5,10 @@ player can notice; development tooling and refactors don't belong here.
 
 ## Unreleased
 
+- Pet frame: your pet's buffs and debuffs, with their remaining time and stacks, and a cast bar for
+  its casts and channels, right below the pet frame. Turn them on with **Show pet buffs/debuffs** and
+  **Show pet cast bar** on the Combat tab of the settings, and pick how many fit a row,
+  their size and spacing, the cast bar's side, width and distance from them, and the distance from the pet frame.
 - Quality glow: a bright glow in the quality color around the icons of uncommon and better items,
   in your bags, on your character and in most other windows that show items. Turn it on with
   **Show quality glow** on the new Items tab of the settings.

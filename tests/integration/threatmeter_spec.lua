@@ -1265,14 +1265,14 @@ test("given_the_meter_off_when_the_window_is_open_then_its_other_settings_are_di
 	A.truthy(sideButton(world, "Below"):IsEnabled())
 end)
 
-test("given_a_client_without_the_threat_api_when_loaded_then_there_is_no_combat_tab_and_no_error", function()
+test("given_a_client_without_the_threat_api_when_loaded_then_it_has_no_settings_and_no_error", function()
 	-- Given
 	local world = wow.new()
 	rawset(world.G, "UnitDetailedThreatSituation", nil)
 	-- When
 	world:loadAddon()
 	-- Then
-	A.isNil(world:findButton(world:openTinyTweaks(), "Combat"), "no Combat tab: nothing else is on it")
+	A.isNil(setting(world, "Show threat meter"), "the setting")
 	A.isNil(meter(world))
 end)
 

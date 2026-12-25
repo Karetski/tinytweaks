@@ -9,6 +9,7 @@ EditModeFineTune.lua
 EditModePosition.lua
 RaidGroupGrid.lua
 ThreatMeter.lua
+PetFrame.lua
 QuestTracker.lua
 WaypointMarker.lua
 ItemGlow.lua

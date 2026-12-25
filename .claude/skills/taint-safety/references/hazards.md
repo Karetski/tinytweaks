@@ -15,6 +15,17 @@ cause, the rule it violates, the fix in place. Add one entry per newly discovere
 - **Fix:** repeat only the widget call the handler makes (`SetScale`, `SetAlpha`,
   `SetPointBase`). Fine-tune is limited to sliders whose handler is exactly one such call.
 
+## Reading auras from addon code in combat
+
+- **Symptom:** a Lua error in combat, "GetUnitAuras(): Auras cannot be accessed when secret while
+  tainted by 'TinyTweaks'", even for the player's own pet. Out of combat the same call works.
+- **Root cause:** aura APIs marked `RequiresUnitAuraAccess` refuse tainted callers while auras are
+  restricted. They raise; they don't return secret values.
+- **Rule:** never read a unit's auras from addon code. Show them with an `AuraContainer` frame and
+  `CustomAuraContainerTemplate`, whose secure code reads them and fills buttons the addon built.
+- **Fix:** the pet's aura row uses that container (decision D18). The emulator's `GetUnitAuras`
+  raises in combat.
+
 ## Addon children of the settings dialog taint its layout
 
 - **Symptom:** native Edit Mode settings break after the TinyTweaks panel is shown.
