@@ -85,10 +85,15 @@ Shows the game's own marker in the world for what you track, with its distance, 
 
 Turn it on with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it) and comes back when you move away.
 
+### Quality glow
+Adds a bright glow in the item's quality color around its icon, on top of the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
+
+Turn it on with **Show quality glow** on the **Items** tab of TinyTweaks settings. It's off by default.
+
 ### Settings and minimap button
 TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
 
-- The settings are on tabs: **General**, **Combat** and **Map & Quests**.
+- The settings are on tabs: **General**, **Combat**, **Map & Quests** and **Items**.
 - Drag the window anywhere. **Reset** on the General tab puts it back in the middle of the screen. Press Escape or click the X to close it. Like the game's own windows, it also closes on a loading screen and when you lose control of your character.
 - Settings that only matter while another one is on are grayed out until it is.
 - A number setting has a slider and a box: drag the slider, or type a value and press Enter.
@@ -99,6 +104,8 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
+- The group loot roll windows draw their icons in their own way, so they get no quality glow.
+- While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.
 - The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.
 - The game can hide threat details from addons, for example on bosses. The threat meter can't sort the group then, so it shows only your own row, with a blue bar instead of the threat color.
 

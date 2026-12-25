@@ -59,7 +59,7 @@ table.insert(ns.modules, M)
 
 local TITLE = "TinyTweaks"
 local WINDOW_NAME = "TinyTweaksSettings" -- global: UISpecialFrames holds names
-local TABS = { "General", "Combat", "Map & Quests", "Debug" }
+local TABS = { "General", "Combat", "Map & Quests", "Items", "Debug" }
 local RECORDER = "!TinyTweaksDev"
 local DEFAULT_ANGLE = 225 -- degrees, counterclockwise from the right: bottom left
 local BUTTON_SIZE = 31
@@ -73,6 +73,8 @@ local WIDTH = 480
 local TOP = 34 -- the title bar and a gap above the first section
 local BOTTOM = 18
 local TABS_HEIGHT = 32 -- the tabs hanging below the window
+local TABS_X = 22 -- the first tab's left edge
+local MAX_TAB_WIDTH = 86 -- so that all of TABS fit below the window
 local SECTION_GAP = 14
 local HEADER_HEIGHT = 24
 local ROW_HEIGHT = 32
@@ -525,7 +527,8 @@ local function CreateWindow()
 
 	local pages, height = {}, 0
 	local tabs = CreateFrame("Frame", nil, window, "TabSystemTemplate")
-	tabs:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 22, 2)
+	tabs.maxTabWidth = MAX_TAB_WIDTH -- read by the template as each tab is added
+	tabs:SetPoint("TOPLEFT", window, "BOTTOMLEFT", TABS_X, 2)
 	for _, group in ipairs(GroupByTab()) do
 		local page = CreateFrame("Frame", nil, window)
 		page:SetPoint("TOPLEFT", 0, -TOP)

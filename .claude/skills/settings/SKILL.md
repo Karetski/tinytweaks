@@ -30,6 +30,7 @@ section is hidden.
 | General | the addon itself: minimap button, window position |
 | Combat | what shows or matters in combat: threat meter |
 | Map & Quests | the map, navigation, the objective tracker |
+| Items | how items look wherever the game shows them, and the loot window |
 | Debug | developer settings; only while the dev recorder is installed |
 
 - Put a section on the tab whose theme fits the player's question ("where do I change the

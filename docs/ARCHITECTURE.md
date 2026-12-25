@@ -210,6 +210,7 @@ RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
+ItemGlow.lua            feature: a quality-colored glow around item icons
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -284,6 +285,9 @@ TinyTweaksDB = {
 	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (off, hide within 150 yards)
 		show = true?, hideWithin = 0..500?, -- yards; 0 never hides
 	},
+	itemGlow = { -- ItemGlow; account-wide, absent while off
+		show = true,
+	},
 }
 ```
 
@@ -300,6 +304,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  ThreatMeter.lua
           ←  QuestTracker.lua
           ←  WaypointMarker.lua
+          ←  ItemGlow.lua
           ←  Options.lua
 ```
 
@@ -476,12 +481,24 @@ made; change an entry only by superseding it.
   Options builds, lays out and refreshes every control, so a module writes no settings UI. A
   control can depend on a toggle (`dependsOn`: indented, disabled while it is off) or carry its
   own reason to be disabled (`disabled`), which its tooltip shows (P12). Tabs are a fixed list in
-  Options (General, Combat, Map & Quests, Debug); a tab with no section isn't shown. When to use
+  Options (General, Combat, Map & Quests, Items, Debug); a tab with no section isn't shown. When to use
   which control, and how to split tabs and sections, is the `settings` skill. *Why:* settings had
   grown into a mix of steppers, lone number boxes, sliders with text and button rows, each built
   by hand; one set of controls built in one place keeps them consistent, and keeps each module's
   settings next to its own storage (P3) without a module reading another's keys. The Edit Mode
   panels (Position, Group Layout) keep their own controls, next to Blizzard's dialog (D1).
+
+- **D16. The quality glow is a region on Blizzard's own item buttons.**
+  Elsewhere TinyTweaks parents what it draws to `UIParent` (D2), because Blizzard's layout frames
+  iterate their children, regions included (`BaseLayoutMixin:GetLayoutChildren` in `LayoutFrame.lua`).
+  Item buttons aren't layout frames, so nothing iterates what is added to them; never add a region
+  to a frame that is one. As a region, the glow follows the button's visibility, scrolling and
+  animations without any code. It is kept in a local table, never in a field. The
+  glow hooks `SetItemButtonBorder` and `SetItemButtonBorderVertexColor` rather than
+  `SetItemButtonQuality`: the merchant window calls the button's own quality method, which bypasses
+  that global, but every path ends in the border functions, and they carry the final color, so no
+  quality table is needed. It copies the border's color and leaves out gray and white by color.
+  *Why:* two hooks cover every window.
 
 ## Sources
 

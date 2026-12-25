@@ -173,13 +173,13 @@ test("given_the_addon_loaded_when_the_settings_were_never_opened_then_the_window
 	A.isNil(world:settingsWindow())
 end)
 
-test("given_the_settings_window_when_opened_then_its_tabs_are_general_combat_and_map_and_quests_with_general_selected", function()
+test("given_the_settings_window_when_opened_then_its_tabs_are_general_combat_map_and_quests_and_items_with_general_selected", function()
 	-- Given
 	local world = setup()
 	-- When
 	local window = world:openTinyTweaks()
 	-- Then
-	A.eq(tabNames(world), { "General", "Combat", "Map & Quests" })
+	A.eq(tabNames(world), { "General", "Combat", "Map & Quests", "Items" })
 	A.falsy(world:findButton(window, "General"):IsEnabled(), "General is the selected tab")
 	A.truthy(world:findText(window, "Show minimap button"):IsVisible())
 	A.falsy(world:findText(window, "Show threat meter"):IsVisible())
@@ -189,7 +189,23 @@ test("given_the_recorder_installed_when_the_settings_window_opens_then_it_has_a_
 	-- Given / When
 	local world = setup({ recorder = { enabled = true, loaded = true } })
 	-- Then
-	A.eq(tabNames(world), { "General", "Combat", "Map & Quests", "Debug" })
+	A.eq(tabNames(world), { "General", "Combat", "Map & Quests", "Items", "Debug" })
+end)
+
+test("given_every_tab_shown_when_the_settings_window_opens_then_the_tabs_end_within_its_right_edge", function()
+	-- Given
+	local world = setup({ recorder = { enabled = true, loaded = true } })
+	-- When
+	local window = world:openTinyTweaks()
+	-- Then: tabs are 1 apart, and the last one's art reaches 7 past it (TabSystemTemplates.xml)
+	local names = tabNames(world)
+	local row = world:state(world:findButton(window, names[1])).parent
+	local right = select(4, row:GetPoint(1)) + #names - 1 + 7
+	for _, name in ipairs(names) do
+		right = right + world:findButton(window, name):GetWidth()
+	end
+	A.eq(#names, 5)
+	A.truthy(right <= window:GetWidth(), "tabs end at " .. right)
 end)
 
 test("given_a_tab_picked_when_the_window_is_closed_and_opened_again_then_it_is_still_on_that_tab", function()

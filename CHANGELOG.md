@@ -5,6 +5,9 @@ player can notice; development tooling and refactors don't belong here.
 
 ## Unreleased
 
+- Quality glow: a bright glow in the quality color around the icons of uncommon and better items,
+  in your bags, on your character and in most other windows that show items. Turn it on with
+  **Show quality glow** on the new Items tab of the settings.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it on
   with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're
@@ -20,7 +23,7 @@ player can notice; development tooling and refactors don't belong here.
   meter** on the Combat tab of the settings, and pick how many rows it shows, how wide they are,
   the side of the Target frame it sits on and how far from it, and whether it shows roles.
 - TinyTweaks settings, in their own window that works in combat too: drag it anywhere (**Reset**
-  puts it back), close it with Escape. Settings are on tabs (General, Combat, Map & Quests); each
+  puts it back), close it with Escape. Settings are on tabs (General, Combat, Map & Quests, Items); each
   number has a slider and a box to type the value, and settings that depend on another one are
   grayed out until it's on. A minimap button opens and closes the window; drag it around the
   minimap's edge, or hide it on the General tab. Options → AddOns → TinyTweaks has an **Open

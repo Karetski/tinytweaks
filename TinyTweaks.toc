@@ -11,4 +11,5 @@ RaidGroupGrid.lua
 ThreatMeter.lua
 QuestTracker.lua
 WaypointMarker.lua
+ItemGlow.lua
 Options.lua
