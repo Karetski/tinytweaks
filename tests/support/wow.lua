@@ -34,8 +34,8 @@
 	    modules Update, UpdateHeight, MarkDirty, AddModule, GetBlock, LayoutBlock and SetCollapsed,
 	    and GetLine and SetPOIInfo on quest blocks; on SuperTrackedFrame
 	    UpdateAlpha, GetTargetAlpha (it clears transparentUntil), SetTargetAlphaForState,
-	    ForceTransparentUntil, InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate.
-	    SetScript on a Blizzard
+	    ForceTransparentUntil, InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate; on item
+	    buttons SetItemButtonQuality and the SetItemButton* globals; on loot rows Init. SetScript on a Blizzard
 	    frame is a violation too.
 	  * Creating a frame parented to EditModeSystemSettingsDialog (a layout frame that iterates its
 	    children) raises "taint: addon parented a frame to ...".
@@ -209,6 +209,30 @@
 	     Blizzard_GameMenuEsc.lua's handler table and counter as the caller. Frame names addon
 	     code gives CreateFrame are recorded in world.namedFrames.
 
+	 19. Item buttons (Blizzard_ItemButton, not load-on-demand; IB = Mainline/ItemButtonTemplate.lua). An
+	     ItemButton is a 37x37 button whose IconBorder texture shows the item's quality. Every quality
+	     change ends in the globals SetItemButtonBorder(button, asset), which shows the border or, without
+	     an asset, hides it, then SetItemButtonBorderVertexColor(button, r, g, b) (IB:126-244), also when
+	     Blizzard calls the button's own SetItemButtonQuality method (the merchant window). Common items
+	     get a gray border, poor ones none (Blizzard_Colors/Mainline/ColorConstants.lua:21). Some
+	     windows then set the border's color or hide it directly: read mail turns gray
+	     (MailFrame.lua:383), an empty inspect slot hides it (InspectPaperDollFrame.lua:263).
+	 20. Loot window (Blizzard_UIPanels_Game/Mainline/LootFrame.lua, LF, and .xml). Its rows are pooled;
+	     one is created the first time it is needed and takes its Init from the mixin table then, so a
+	     post-hook on LootFrameItemElementMixin.Init made at load reaches every row. Item and currency
+	     rows are LootFrameItemElementTemplate, money rows another template. Init runs each time a row
+	     is filled and on LOOT_SLOT_CHANGED. C_Item.GetItemInfo returns nothing until the client has the
+	     item's data; GET_ITEM_INFO_RECEIVED (itemID, success) follows (ItemDocumentation.lua:626, 1815).
+	     Not modelled: scrolling, animations, Edit Mode placement.
+	 21. Item tooltips (Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua). A tooltip is built from
+	     data: { type, hyperlink?, guid? (items the player has), lines = { { type, leftText }, ... } }.
+	     TooltipDataProcessor.AddTooltipPostCall(type, fn) hands fn to a forbidden frame's attribute
+	     handler, which keeps addon callbacks in a table of their own and runs each through
+	     securecallfunction and forceinsecure after the tooltip's lines are added, so registering from
+	     addon code doesn't taint Blizzard's. Line types name what a line says (ItemLevel, SellPrice,
+	     ItemBinding: TooltipInfoSharedDocumentation.lua). Which lines this client includes for an
+	     item is C code; tests choose them.
+
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
 	whose visibility changes).
@@ -312,6 +336,13 @@ local function newEnum()
 		SuperTrackingType = { Quest = 0, UserWaypoint = 1, Corpse = 2, Scenario = 3, Content = 4, PartyMember = 5,
 			MapPin = 6, Vignette = 7 },
 		AddOnEnableState = { None = 0, Some = 1, All = 2 },
+		ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4 },
+		ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3, Quest = 4 },
+		ItemClass = { Consumable = 0, Weapon = 2, Armor = 4, Tradegoods = 7, Questitem = 12 },
+		ItemArmorSubclass = { Generic = 0, Cloth = 1, Leather = 2, Shield = 6 },
+		TooltipDataType = { Item = 0, Spell = 1 },
+		TooltipDataLineType = { None = 0, SellPrice = 11, ItemBinding = 20, ItemName = 22, ItemLevel = 31 },
+		LootSlotType = { None = 0, Item = 1, Money = 2, Currency = 3 },
 	}
 end
 
@@ -373,6 +404,7 @@ function wow.new(opts)
 		printed = {},
 		uiErrors = {},
 		created = {},
+		frames = {}, -- every frame in creation order, for EnumerateFrames
 		globalWrites = {},
 		namedFrames = {}, -- frame names addon code passed to CreateFrame (each a global)
 		loaded = {},
@@ -527,6 +559,10 @@ function World:newWidget(kind, name, parent, blizzard)
 		children = {},
 		calls = {},
 	}
+	if methods.RegisterEvent then -- a frame, not a region
+		self.frames[#self.frames + 1] = obj
+		self.ws[obj].frameIndex = #self.frames
+	end
 	if parent then
 		local ps = self.ws[parent]
 		ps.children[#ps.children + 1] = obj
@@ -812,9 +848,9 @@ function World:buildMethods()
 			end
 			st(o).text = string.format(fmt, unpack(args, 1, args.n))
 		end,
-		-- One line of a small font; wrapping isn't modeled.
+		-- One line of a small font unless a test sets s.stringHeight; wrapping isn't modeled.
 		GetStringHeight = function(o)
-			return st(o).text and st(o).text ~= "" and 12 or 0
+			return st(o).stringHeight or st(o).text and st(o).text ~= "" and 12 or 0
 		end,
 		SetFontObject = function(o, font)
 			st(o).font = font
@@ -851,6 +887,16 @@ function World:buildMethods()
 			local s = st(o)
 			s.texture, s.portrait, s.atlas, s.texCoord = nil, nil, atlas, nil
 		end,
+		SetVertexColor = function(o, r, g, b, a)
+			st(o).vertexColor = { r, g, b, a }
+		end,
+		GetVertexColor = function(o)
+			local c = st(o).vertexColor or { 1, 1, 1, 1 }
+			return c[1], c[2], c[3], c[4] or 1
+		end,
+		SetBlendMode = function(o, mode)
+			st(o).blendMode = mode
+		end,
 		GetAtlas = function(o)
 			return st(o).atlas
 		end,
@@ -864,6 +910,9 @@ function World:buildMethods()
 	})
 
 	local frame = extend(region, {
+		IsForbidden = function(o)
+			return st(o).forbidden or false
+		end,
 		SetScale = function(o, scale)
 			guardProtected(o, "SetScale")
 			st(o).scale = scale
@@ -941,8 +990,10 @@ function World:buildMethods()
 			st(fs).font = font
 			return fs
 		end,
-		CreateTexture = function(o, name)
-			return world:newWidget("Texture", name, o, st(o).blizzard and world.depth > 0)
+		CreateTexture = function(o, name, layer, _, sublevel)
+			local t = world:newWidget("Texture", name, o, st(o).blizzard and world.depth > 0)
+			st(t).layer, st(t).sublevel = layer, sublevel
+			return t
 		end,
 		SetFrameStrata = function(o, strata)
 			st(o).strata = strata
@@ -1168,6 +1219,9 @@ function World:applyTemplate(obj, template)
 			local id = #tabs + 1
 			local tab = world:newWidget("Button", nil, this, false)
 			tab:SetText(text)
+			-- UpdateTabWidth: the side textures plus 20, up to maxTabWidth. Their 72 px is from memory of
+			-- the atlas, not in the Lua source; longer texts, which widen a tab, aren't modelled.
+			tab:SetWidth(math.min(92, this.maxTabWidth or 92))
 			tab:SetScript("OnClick", function()
 				this:SetTab(id, true)
 			end)
@@ -1611,6 +1665,272 @@ function World:buildGlobals()
 	self:createSettings()
 	self:createMinimap()
 	self:createTargetFrame()
+	self:createItemButtons()
+	self:createLootFrame()
+end
+
+-- A Blizzard global function that addon code must not call (it may be post-hooked).
+function World:guardedGlobal(name, impl)
+	rawset(self.G, name, function(...)
+		if self.depth == 0 then
+			self:violation("taint: addon called " .. name)
+		end
+		return self:blizzard(impl, ...)
+	end)
+end
+
+-- Blizzard: item buttons (header, 19) -----------------------------------------------------------
+
+-- BAG_ITEM_QUALITY_COLORS; poor items have none.
+local QUALITY_COLORS = { { 0.66, 0.66, 0.66 }, { 0.12, 1, 0 }, { 0, 0.44, 0.87 }, { 0.64, 0.21, 0.93 } }
+
+function World:createItemButtons()
+	local G = self.G
+	rawset(G, "EnumerateFrames", function(after)
+		return self.frames[after and self.ws[after].frameIndex + 1 or 1]
+	end)
+	self:guardedGlobal("SetItemButtonBorder", function(button, asset) -- IB:194-213
+		button.IconBorder:SetShown(asset ~= nil)
+	end)
+	self:guardedGlobal("SetItemButtonBorderVertexColor", function(button, r, g, b) -- IB:126-140
+		button.IconBorder:SetVertexColor(r, g, b)
+	end)
+	self:guardedGlobal("SetItemButtonQuality", function(button, quality) -- IB:246
+		button:SetItemButtonQuality(quality)
+	end)
+end
+
+-- An ItemButton; size is its IconBorder's (37 unless given).
+function World:addItemButton(parent, size)
+	return self:blizzard(function()
+		local button = self:newWidget("Button", nil, parent or self.UIParent, true)
+		local border = self:newWidget("Texture", nil, button, true)
+		border:SetSize(size or 37, size or 37)
+		border:Hide()
+		button.IconBorder = border
+		self:defineMethod(button, "SetItemButtonQuality", function(this, quality) -- IB:215-244
+			local color = QUALITY_COLORS[quality]
+			self.G.SetItemButtonBorder(this, color and "WhiteIconFrame")
+			if color then
+				self.G.SetItemButtonBorderVertexColor(this, color[1], color[2], color[3])
+			end
+		end, true)
+		return button
+	end)
+end
+
+-- Blizzard shows an item of this Enum.ItemQuality name on the button; nil empties it.
+function World:setItemQuality(button, quality)
+	self:blizzard(self.G.SetItemButtonQuality, button, quality and self.Enum.ItemQuality[quality])
+end
+
+-- The first texture the addon added to a button, or nil.
+function World:addonTexture(button)
+	for _, child in ipairs(self.ws[button].children) do
+		if self.ws[child].kind == "Texture" and not self.ws[child].blizzard then
+			return child
+		end
+	end
+	return nil
+end
+
+-- Blizzard: loot window (header, 20) ------------------------------------------------------------
+
+-- Loot is world.loot, a list of slots: { money = true }, { currency = true, name } or an item
+-- { id, name, quality, quantity?, level, type, subType, equipLoc, price, class, subclass, bind,
+-- cached? }, with quality, class and bind as Enum names; cached = false until world:receiveItem.
+function World:createLootFrame()
+	local G, Enum = self.G, self.Enum
+	self.loot, self.lootRows, self.tooltipItems = {}, {}, {}
+	rawset(G, "SELL_PRICE", "Sell Price")
+	rawset(G, "ITEM_BIND_ON_PICKUP", "Binds when picked up")
+	rawset(G, "ITEM_BIND_ON_EQUIP", "Binds when equipped")
+	rawset(G, "ITEM_BIND_ON_USE", "Binds when used")
+	for name, text in pairs({ INVTYPE_CHEST = "Chest", INVTYPE_FINGER = "Finger", INVTYPE_WEAPON = "One-Hand",
+		INVTYPE_WEAPONMAINHAND = "Main Hand", INVTYPE_SHIELD = "Off Hand" }) do
+		rawset(G, name, text)
+	end
+	local function link(slot)
+		return slot and slot.id and "item:" .. slot.id or nil
+	end
+	local function byLink(wanted)
+		for _, slot in ipairs(self.loot) do
+			if link(slot) == wanted then
+				return slot
+			end
+		end
+		return self.tooltipItems[wanted]
+	end
+	rawset(G, "GetLootSlotType", function(index)
+		local slot = self.loot[index]
+		local kind = not slot and "None" or slot.money and "Money" or slot.currency and "Currency" or "Item"
+		return Enum.LootSlotType[kind]
+	end)
+	rawset(G, "GetLootSlotLink", function(index)
+		return link(self.loot[index])
+	end)
+	rawset(G, "GetLootSlotInfo", function(index)
+		local slot = self.loot[index]
+		if slot then
+			return 134400, slot.name, slot.quantity or 1, nil, Enum.ItemQuality[slot.quality or "Common"]
+		end
+	end)
+	rawset(G, "C_Item", {
+		GetItemInfo = function(itemLink)
+			self.itemInfoQueries = (self.itemInfoQueries or 0) + 1
+			local i = byLink(itemLink)
+			if i and i.cached ~= false then
+				return i.name, itemLink, Enum.ItemQuality[i.quality], i.level or 1, 1, i.type, i.subType, i.stack or 1,
+					i.equipLoc or "", 134400, i.price or 0, Enum.ItemClass[i.class],
+					Enum.ItemArmorSubclass[i.subclass] or 0, Enum.ItemBind[i.bind or "None"]
+			end
+		end,
+		GetDetailedItemLevelInfo = function(itemLink)
+			local i = byLink(itemLink)
+			return i and (i.actualLevel or i.level)
+		end,
+		GetItemLinkByGUID = function(guid)
+			return guid
+		end,
+		GetItemLocation = function(guid)
+			return self.tooltipItems[guid] and { guid = guid }
+		end,
+		GetStackCount = function(location)
+			return self.tooltipItems[location.guid].quantity or 1
+		end,
+	})
+	local postCalls = {}
+	self.tooltipPostCalls = postCalls
+	rawset(G, "TooltipDataProcessor", {
+		AddTooltipPostCall = function(tooltipType, fn)
+			postCalls[#postCalls + 1] = { type = tooltipType, fn = fn }
+		end,
+	})
+	-- C code: the amount with coin icons; written with letters here.
+	rawset(G, "C_CurrencyInfo", {
+		GetCoinTextureString = function(amount)
+			local g, s, c = math.floor(amount / 10000), math.floor(amount / 100) % 100, amount % 100
+			return (g > 0 and g .. "g" or "") .. (s > 0 and s .. "s" or "") .. (c > 0 and c .. "c" or "")
+		end,
+	})
+	self:blizzardTable("LootFrameItemElementMixin", {
+		Init = function(row) -- LF:474, LF:612
+			if self.depth == 0 then
+				self:violation("taint: addon called Init on a loot row")
+			end
+			self:blizzard(function()
+				local slot = self.loot[row:GetSlotIndex()]
+				row.Text:SetText(slot.name)
+				self.G.SetItemButtonQuality(row.Item, Enum.ItemQuality[slot.quality or "Common"])
+			end)
+		end,
+	})
+	local frame = self:newWidget("Frame", "LootFrame", self.UIParent, true)
+	self.ws[frame].shown = false
+	self.lootFrame = frame
+end
+
+function World:lootRow(index)
+	local row = self.lootRows[index]
+	if not row then
+		row = self:newWidget("Frame", nil, self.lootFrame, true)
+		row.Text = self:newWidget("FontString", nil, row, true)
+		row.Item = self:addItemButton(row)
+		-- The client copies the mixin's functions, hooked or not, when it creates the row.
+		self:bset(row, "Init", self.G.LootFrameItemElementMixin and self.G.LootFrameItemElementMixin.Init)
+		self:defineMethod(row, "GetSlotIndex", function()
+			return assert(self.ws[row].slotIndex, "attempt to index a nil elementData")
+		end)
+		self.lootRows[index] = row
+	end
+	return row
+end
+
+-- The player opens a corpse with this loot.
+function World:openLoot(slots)
+	self.loot = slots
+	self:blizzard(function()
+		for index, slot in ipairs(slots) do
+			if not slot.money then
+				local row = self:lootRow(index)
+				self.ws[row].slotIndex = index
+				row:Show()
+				row:Init()
+			end
+		end
+		self.lootFrame:Show()
+	end)
+end
+
+function World:closeLoot()
+	self:blizzard(function()
+		self.lootFrame:Hide()
+		for _, row in pairs(self.lootRows) do
+			row:Hide()
+			self.ws[row].slotIndex = nil
+		end
+	end)
+	self.loot = {}
+end
+
+-- The client receives the data of an item that wasn't cached.
+function World:receiveItem(index)
+	self.loot[index].cached = nil
+	self:fire("GET_ITEM_INFO_RECEIVED", self.loot[index].id, true)
+end
+
+-- Text as the player reads it: color codes dropped, an inline texture as its file name in brackets.
+local function plainText(text)
+	return (text:gsub("|T[^|]-([^\\|:]+):[^|]*|t", "[%1]"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- Blizzard shows an item's tooltip. opts: owned = it is in the player's bags (its data has a guid, and
+-- its quantity is the stack's), lines = TooltipDataLineType names of lines the game shows besides the
+-- name, secret = the data's values are secret. Returns the lines added after Blizzard's.
+function World:showItemTooltip(item, opts)
+	opts = opts or {}
+	local types = self.Enum.TooltipDataLineType
+	local link = "item:" .. item.id
+	self.tooltipItems[link] = item
+	local lines = { { type = types.ItemName, leftText = item.name } }
+	for _, name in ipairs(opts.lines or {}) do
+		lines[#lines + 1] = { type = types[name], leftText = name }
+	end
+	local data = { type = self.Enum.TooltipDataType.Item, lines = lines }
+	data[opts.owned and "guid" or "hyperlink"] = opts.secret and wow.secret(link) or link
+	local s = self.ws[self.GameTooltip]
+	s.lines = {}
+	for _, line in ipairs(lines) do
+		s.lines[#s.lines + 1] = line.leftText
+	end
+	for _, call in ipairs(self.tooltipPostCalls) do
+		if call.type == data.type then
+			self:addonCall(call.fn, self.GameTooltip, data)
+		end
+	end
+	local added = {}
+	for i = #lines + 1, #s.lines do
+		added[#added + 1] = plainText(s.lines[i])
+	end
+	return added
+end
+
+-- How far TinyTweaks' line starts below the top of the item's name on a loot row.
+function World:lootDetailsOffset(index)
+	local row = self.lootRows[index]
+	local line = self:findAnchoredTo(row, row.Text, "FontString")
+	return -self.ws[line].points[1][5]
+end
+
+-- The text TinyTweaks shows on a loot row, as plain text; nil when it shows none.
+function World:lootDetails(index)
+	for _, child in ipairs(self.ws[self.lootRows[index]].children) do
+		local s = self.ws[child]
+		if s.kind == "FontString" and not s.blizzard and s.shown then
+			return s.text and plainText(s.text)
+		end
+	end
+	return nil
 end
 
 -- Blizzard: the target unit frame (Blizzard_UnitFrame, not load-on-demand, so it exists before addons
