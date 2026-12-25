@@ -211,6 +211,7 @@ ThreatMeter.lua         feature: who has the most threat on the player's target,
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
 ItemGlow.lua            feature: a quality-colored glow around item icons
+LootInfo.lua            feature: a line of item details on each loot window row, and in item tooltips
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -288,6 +289,10 @@ TinyTweaksDB = {
 	itemGlow = { -- ItemGlow; account-wide, absent while off
 		show = true,
 	},
+	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (off; bind and type on, level, price and tooltip off)
+		show = true?, bind = false?, type = false?, level = true?, price = true?,
+		tooltip = true?, -- show: in the loot window, tooltip: in item tooltips; the rest pick the details for both
+	},
 }
 ```
 
@@ -305,6 +310,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  QuestTracker.lua
           ←  WaypointMarker.lua
           ←  ItemGlow.lua
+          ←  LootInfo.lua
           ←  Options.lua
 ```
 
@@ -488,17 +494,29 @@ made; change an entry only by superseding it.
   settings next to its own storage (P3) without a module reading another's keys. The Edit Mode
   panels (Position, Group Layout) keep their own controls, next to Blizzard's dialog (D1).
 
-- **D16. The quality glow is a region on Blizzard's own item buttons.**
+- **D16. The quality glow and the loot details are regions on Blizzard's own buttons and rows.**
   Elsewhere TinyTweaks parents what it draws to `UIParent` (D2), because Blizzard's layout frames
   iterate their children, regions included (`BaseLayoutMixin:GetLayoutChildren` in `LayoutFrame.lua`).
-  Item buttons aren't layout frames, so nothing iterates what is added to them; never add a region
-  to a frame that is one. As a region, the glow follows the button's visibility, scrolling and
-  animations without any code. It is kept in a local table, never in a field. The
+  Item buttons and loot rows aren't layout frames, so nothing iterates what is added to them; never
+  add a region to a frame that is one. As regions, the glow and the text follow the button's
+  visibility, scrolling and animations without any code. They are kept in local tables, never in fields. The
   glow hooks `SetItemButtonBorder` and `SetItemButtonBorderVertexColor` rather than
   `SetItemButtonQuality`: the merchant window calls the button's own quality method, which bypasses
   that global, but every path ends in the border functions, and they carry the final color, so no
-  quality table is needed. It copies the border's color and leaves out gray and white by color.
-  *Why:* two hooks cover every window.
+  quality table is needed. It copies the border's color and leaves out gray and white by color. Loot
+  rows are hooked on `LootFrameItemElementMixin.Init` at load even while the setting is off, because
+  the client copies the mixin to each row when it creates it, and a later hook would miss those
+  rows. *Why:* two hooks cover every window, and nothing follows a scrolling list by hand.
+
+- **D17. Item tooltips are extended through `TooltipDataProcessor.AddTooltipPostCall`.** Calling a
+  Blizzard registration function from addon code is normally a write to a Blizzard table by another
+  name (see `RegisterGameMenuEscHandler` in D14). This one is built for addons: from insecure code
+  it passes the callback to a forbidden frame's attribute handler, keeps it in a table separate from
+  Blizzard's own callbacks, and runs it through `securecallfunction` and `forceinsecure`
+  (`TooltipDataHandler.lua`). The data it hands over types each line, so a detail is added only when
+  no line of that type is there, without parsing text or assuming what the client shows. *Why:* one
+  callback covers every item tooltip, and also runs when Blizzard rebuilds one, which hooks on each
+  `Set*` method would miss.
 
 ## Sources
 

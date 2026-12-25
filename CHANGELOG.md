@@ -8,6 +8,10 @@ player can notice; development tooling and refactors don't belong here.
 - Quality glow: a bright glow in the quality color around the icons of uncommon and better items,
   in your bags, on your character and in most other windows that show items. Turn it on with
   **Show quality glow** on the new Items tab of the settings.
+- Item details: how an item binds, its type and slot, its item level and its vendor price, on a
+  line under its name in the loot window (**Show in loot window**) and in item tooltips, where only
+  what the game leaves out is added (**Show in tooltips**). Turn on either and pick the details
+  under Item Details on the Items tab.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it on
   with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're

@@ -456,3 +456,17 @@ test("given_the_glow_turned_off_when_items_refresh_then_no_glow_is_touched", fun
 	-- Then
 	A.eq(world:calls(glow, "SetShown"), before)
 end)
+
+test("given_no_item_waiting_for_data_when_item_data_arrives_then_loot_rows_arent_read_again", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:click(world:settingCheckbox("Items", "Show in loot window"))
+	world:openLoot({ { id = 1, name = "Wool Cloth", type = "Trade Goods", subType = "Cloth", quality = "Common",
+		class = "Tradegoods" } })
+	local before = world.itemInfoQueries
+	-- When
+	world:fire("GET_ITEM_INFO_RECEIVED", 99, true)
+	-- Then
+	A.eq(world.itemInfoQueries, before)
+end)

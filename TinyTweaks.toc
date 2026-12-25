@@ -12,4 +12,5 @@ ThreatMeter.lua
 QuestTracker.lua
 WaypointMarker.lua
 ItemGlow.lua
+LootInfo.lua
 Options.lua
