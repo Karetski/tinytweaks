@@ -280,7 +280,7 @@ TinyTweaksDB = {
 		enabled = true?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
 		width = 100..300?, pets = false?, roles = false?,
 	},
-	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (both off)
+	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (all off)
 		compact = true?, completed = true?, -- completed applies only while compact is on
 		count = true?,
 	},
