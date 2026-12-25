@@ -30,6 +30,11 @@
 	    (so a line's type can be checked), and the text on screen when the callback runs, which has
 	    TinyTweaks' lines only once its own callback ran first.
 
+	  * Records what is super-tracked and where, as a line in the trail, each time tracking,
+	    the continent or a quest area changes: the tracking type, quest, its map and that map's type
+	    and continent, the player's continent, whether they are inside the quest's area, and the
+	    client's distance. The waypoint marker's rules can be checked against them.
+
 	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
 
@@ -280,6 +285,29 @@ local function RecordTooltips()
 	end)
 end
 
+-- Navigation ---------------------------------------------------------------------------------
+
+local function DescribeNavigation(reason)
+	local quest = C_SuperTrack.GetSuperTrackedQuestID()
+	local point = C_Map.GetUserWaypoint()
+	local map = quest and GetQuestUiMapID(quest) or point and point.uiMapID
+	local info = map and C_Map.GetMapInfo(map)
+	local continent = info and C_Map.GetWorldPosFromMapPos(map, CreateVector2D(0.5, 0.5))
+	local _, _, _, playerContinent = UnitPosition("player")
+	local marker = SuperTrackedFrame
+	return string.format("navigation, %s: type %s, quest %s, map %s (type %s, continent %s), player on continent %s, "
+		.. "in quest area %s, distance %s, marker alpha %s", reason,
+		tostring(Plain(C_SuperTrack.GetHighestPrioritySuperTrackingType())), tostring(Plain(quest)), tostring(Plain(map)),
+		tostring(info and info.mapType), tostring(Plain(continent)), tostring(Plain(playerContinent)),
+		tostring(quest and Plain(C_Minimap.IsInsideQuestBlob(quest))), tostring(Round(C_Navigation.GetDistance())),
+		tostring(marker and Round(marker:GetAlpha())))
+end
+
+local function RecordNavigation(reason)
+	local _, text = pcall(DescribeNavigation, reason)
+	Add({ reason = Text(text) })
+end
+
 -- Session -----------------------------------------------------------------------------------
 
 local function GetCVarValue(name)
@@ -383,6 +411,15 @@ local events = {
 				session.threatError = Text(err)
 			end
 		end
+	end,
+	SUPER_TRACKING_CHANGED = function()
+		RecordNavigation("tracking changed")
+	end,
+	PLAYER_ENTERING_WORLD = function()
+		RecordNavigation("entered world")
+	end,
+	PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED = function(quest, inside)
+		RecordNavigation((Plain(inside) == true and "entered" or "left") .. " the area of quest " .. tostring(Plain(quest)))
 	end,
 	ADDON_ACTION_BLOCKED = function(addon, func)
 		Add({ event = "blocked", addon = Text(addon), func = Text(func) })
