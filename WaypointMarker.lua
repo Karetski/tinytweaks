@@ -44,7 +44,7 @@
 	Performance: the hook runs every rendered frame while the client has a navigation frame (T3,
 	decision D13): two table reads while off; three C_Navigation calls and a SetAlpha while on; a
 	GetAlpha and a C_Navigation call per frame while a raised marker fades out; no allocation. Where
-	the target is gets looked up only when tracking, quest locations, or the player's zone or quest
+	the target is gets looked up only when tracking, the quest log, quest locations, or the player's zone or quest
 	area change (T2), and does nothing while off.
 ]]
 
@@ -57,9 +57,10 @@ local LABEL = "Show waypoint marker"
 local DEFAULT_HIDE_WITHIN = 150 -- yards
 local MAX_HIDE_WITHIN = 500
 local HIDE_WITHIN_STEP = 10
--- What can change where the target is, or which continent the player is on.
-local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "QUEST_POI_UPDATE", "PLAYER_ENTERING_WORLD",
-	"ZONE_CHANGED_NEW_AREA" }
+-- What can change where the target is, or which continent the player is on. Progress on a quest moves
+-- its target (to where it is turned in, say) without a tracking change.
+local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "QUEST_POI_UPDATE", "QUEST_LOG_UPDATE",
+	"PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }
 
 local marker -- SuperTrackedFrame
 local hooked = false
@@ -132,8 +133,10 @@ local function LocateTarget()
 	inQuestArea = quest ~= nil and C_Minimap.IsInsideQuestBlob(quest)
 end
 
+-- The quest's area also changes when its target moves, so everything is looked up again.
 local function OnQuestAreaChanged(_, quest, inside)
 	if IsOn() and quest == TrackedQuest() then
+		LocateTarget()
 		inQuestArea = inside
 	end
 end

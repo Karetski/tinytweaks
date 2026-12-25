@@ -515,3 +515,28 @@ test("given_the_player_in_the_tracked_quests_area_when_the_ui_loads_at_240_fps_t
 	-- Then
 	A.eq(alpha(world), 0, "marker alpha")
 end)
+
+test("given_the_player_in_the_quests_area_when_its_destination_moves_to_another_continent_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest", UNDERCITY)
+	world:setInQuestArea(true)
+	-- When
+	world:moveQuestTarget(TANARIS)
+	world:renderFrames(120)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_player_outside_the_quests_area_when_its_destination_moves_to_another_continent_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest", UNDERCITY)
+	-- When
+	world:moveQuestTarget(TANARIS)
+	world:renderFrames(120)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)

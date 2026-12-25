@@ -3575,6 +3575,19 @@ function World:superTrack(kind, map)
 	self:fire("SUPER_TRACKING_CHANGED")
 end
 
+-- Progress on the tracked quest moves its destination to another map, such as from its area to where
+-- it is turned in. Measured on Forever 1.60.1: the client fires no SUPER_TRACKING_CHANGED for it, and
+-- when the player was in the quest's area, GetQuestUiMapID already gives the new map as
+-- PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED fires. That QUEST_LOG_UPDATE follows is assumed.
+function World:moveQuestTarget(map)
+	self.tracked.map = map
+	if self.questAreas[TRACKED_QUEST] then
+		self:setInQuestArea(false)
+	else
+		self:fire("QUEST_LOG_UPDATE")
+	end
+end
+
 -- The UI loads (login or /reload) with a quest already tracked: the client restores the tracking
 -- without SUPER_TRACKING_CHANGED, so nothing resets the marker, which loads at alpha 1 (measured on
 -- Forever 1.60.1). map is as for superTrack.
