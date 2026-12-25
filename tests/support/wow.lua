@@ -3575,6 +3575,16 @@ function World:superTrack(kind, map)
 	self:fire("SUPER_TRACKING_CHANGED")
 end
 
+-- The UI loads (login or /reload) with a quest already tracked: the client restores the tracking
+-- without SUPER_TRACKING_CHANGED, so nothing resets the marker, which loads at alpha 1 (measured on
+-- Forever 1.60.1). map is as for superTrack.
+function World:enterWorldTracking(map)
+	self.tracked = { kind = "Quest", map = map or self.playerMap, questID = TRACKED_QUEST }
+	self.nav.valid = true
+	self.nav.frame = self:newWidget("Frame", nil, self.UIParent, true)
+	self:fire("PLAYER_ENTERING_WORLD", false, true)
+end
+
 -- The player arrives on another map after a loading screen, as on a zeppelin or a boat.
 function World:travel(map)
 	self.playerMap = map

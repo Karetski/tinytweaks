@@ -490,3 +490,28 @@ test("given_a_hide_range_of_0_when_in_the_quests_area_then_the_marker_never_hide
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
 end)
+
+test("given_a_quest_on_another_continent_tracked_when_the_ui_loads_at_240_fps_then_the_marker_fades_out_fully", function()
+	-- Given
+	local before = setup()
+	setShown(before, true)
+	local world = reload(before)
+	-- When
+	world:enterWorldTracking(TANARIS)
+	world:renderFrames(1200, 1 / 240)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_player_in_the_tracked_quests_area_when_the_ui_loads_at_240_fps_then_the_marker_fades_out_fully", function()
+	-- Given
+	local before = setup()
+	setShown(before, true)
+	local world = reload(before)
+	world:setInQuestArea(true)
+	-- When
+	world:enterWorldTracking(UNDERCITY)
+	world:renderFrames(1200, 1 / 240)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)

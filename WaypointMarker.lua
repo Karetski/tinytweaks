@@ -22,8 +22,9 @@
 	  * Turning it off leaves the marker to Blizzard, which fades it out.
 	  * Blizzard's fade lowers the alpha by a share of what is left each frame, and the client keeps
 	    alpha in steps of 1/255, so near 0 a frame's change rounds back to the same step and the
-	    fade stalls with the marker faintly visible (more often at high frame rates). After raising
-	    the marker, once Blizzard's update in a state it fades to 0 (Invalid, Disabled) no longer
+	    fade stalls with the marker faintly visible (more often at high frame rates). The marker also
+	    loads at alpha 1, so the same happens after a login or /reload. After raising the marker, and
+	    from when the hook is added, once Blizzard's update in a state it fades to 0 (Invalid, Disabled) no longer
 	    lowers the alpha, the marker gets alpha 0, which is where Blizzard's fade was heading.
 
 	Limitation: the client never reports a target as out of sight, so the marker doesn't dim behind
@@ -64,7 +65,7 @@ local marker -- SuperTrackedFrame
 local hooked = false
 local INVALID -- Enum.NavigationState.Invalid
 local FADES_TO_ZERO -- { [state] = true } for the states Blizzard fades to alpha 0 (QN:71-77)
-local fading = false -- TinyTweaks raised the marker and Blizzard hasn't faded it back to 0 yet
+local fading = false -- the marker is above alpha 0 (raised, or as it loaded) and Blizzard may still be fading it
 local lastAlpha = 0 -- the marker's alpha after the previous frame's update, while fading
 local mapCenter -- the point of a map that is looked up to find its continent
 local onOtherContinent = false -- the tracked target is on another continent than the player
@@ -185,6 +186,7 @@ local function Follow()
 		return
 	end
 	hooked = true
+	fading, lastAlpha = true, 1
 	hooksecurefunc(marker, "UpdateAlpha", OnUpdateAlpha)
 	for _, event in ipairs(LOCATE_EVENTS) do
 		ns:On(event, LocateTarget)
