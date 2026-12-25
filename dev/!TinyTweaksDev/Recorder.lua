@@ -25,6 +25,11 @@
 	    whether the client has the warrior's classicon-warrior atlas (C_Texture.GetAtlasInfo), as a
 	    sign of whether it has the classicon-<class> atlases the threat meter prefers.
 
+	  * Samples item tooltips, one per item, up to MAX_TOOLTIPS, in session.tooltips: the item's link,
+	    its bind type from C_Item.GetItemInfo, the type and text of every line in the tooltip's data
+	    (so a line's type can be checked), and the text on screen when the callback runs, which has
+	    TinyTweaks' lines only once its own callback ran first.
+
 	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
 
@@ -39,6 +44,7 @@ local MAX_SESSIONS = 5
 local MAX_ENTRIES = 500
 local MAX_TEXT = 4000
 local MAX_THREAT = 3000
+local MAX_TOOLTIPS = 60
 local THREAT_INTERVAL = 0.5
 local TAINT_LOG_LEVEL = 2
 
@@ -237,6 +243,43 @@ local function SampleThreat()
 	end
 end
 
+-- Item tooltips -----------------------------------------------------------------------------
+
+local tooltips = {} -- this session's samples; attached to the saved session once variables load
+local sampledItems = {} -- item link → true
+
+local function SampleTooltip(tooltip, data)
+	if #tooltips >= MAX_TOOLTIPS or tooltip ~= GameTooltip or Plain(data.guid) == "<secret>" then
+		return
+	end
+	local link = data.guid and C_Item.GetItemLinkByGUID(data.guid) or Plain(data.hyperlink)
+	if not link or sampledItems[link] then
+		return
+	end
+	sampledItems[link] = true
+	local lines, shown = {}, {}
+	for i, line in ipairs(data.lines) do
+		lines[i] = { Plain(line.type), Text(line.leftText) }
+	end
+	for i = 1, tooltip:NumLines() do
+		local text = _G["GameTooltipTextLeft" .. i]
+		shown[i] = text and Text(text:GetText())
+	end
+	tooltips[#tooltips + 1] = { link = Text(link), bind = Plain((select(14, C_Item.GetItemInfo(link)))), owned = data.guid ~= nil, lines = lines, shown = shown }
+end
+
+local function RecordTooltips()
+	if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall) then
+		return
+	end
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+		local ok, err = pcall(SampleTooltip, tooltip, data)
+		if not ok and session then
+			session.tooltipError = Text(err)
+		end
+	end)
+end
+
 -- Session -----------------------------------------------------------------------------------
 
 local function GetCVarValue(name)
@@ -257,6 +300,7 @@ local function StartSession()
 		entries = entries,
 		threat = threatSamples,
 		petFamilies = petFamilies,
+		tooltips = tooltips,
 	}
 	sessions[#sessions + 1] = session
 
@@ -287,6 +331,7 @@ local function OnLogin()
 	session.addons = addons
 	session.tinyTweaksVersion = C_AddOns.GetAddOnMetadata("TinyTweaks", "Version")
 
+	RecordTooltips()
 	local manager, dialog = EditModeManagerFrame, EditModeSystemSettingsDialog
 	if manager then
 		manager:HookScript("OnShow", function()
