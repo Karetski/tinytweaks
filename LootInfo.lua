@@ -7,6 +7,7 @@
 
 	  * Loot window: the line is a font string TinyTweaks adds to Blizzard's row, right under the item's name. It
 	    is filled after Blizzard fills the row. Money and currency rows get none.
+	    A name on two lines is drawn smaller while the line shows, or the three wouldn't fit the row.
 	  * Bind type: BoP, BoE or BoU. Item type: the armor kind and slot ("Leather, Chest"), the weapon
 	    kind (its slot only when it fits one hand but not the other), otherwise type and subtype
 	    ("Trade Goods, Cloth"). Item level: a helmet icon and
@@ -29,8 +30,9 @@
 
 	Taint notes: a post-hook on LootFrameItemElementMixin's Init, which the client copies to each row
 	it creates, hook included; the first row is created when loot first opens, after TinyTweaks has
-	loaded. TinyTweaks reads the row's slot with Blizzard's getter, adds a font string to the row and
-	keeps it in a local table, never in a field. It never calls Init or the loot window's functions.
+	loaded. TinyTweaks reads the row's slot with Blizzard's getter, adds a font string to the row,
+	keeps it in a local table, never in a field, and scales the name's text with the widget's
+	SetTextScale, which Blizzard doesn't use there. It never calls Init or the loot window's functions.
 	Nothing in the loot window is protected, so this applies in combat too. Tooltips go through
 	TooltipDataProcessor.AddTooltipPostCall, Blizzard's entry point for addons, which keeps addon
 	callbacks apart from its own (decision D17); the callback reads the tooltip's data, skips secret
@@ -54,6 +56,7 @@ local LEVEL_ICON = "|TInterface\\Icons\\INV_Helmet_08:%d:%d:0:0:64:64:5:59:5:59|
 local LOOT_ICON_SIZE, TOOLTIP_ICON_SIZE = 10, 14
 local NAME_WIDTH = 150 -- of the row's name, which wraps to a second line
 local NAME_GAP = 2 -- between the name and the line
+local WRAPPED_SCALE = 0.8 -- of a name on two lines, so that it, the gap and the line fit the row
 local MAX_OFFSET = 24 -- from the name's top; any lower and the line leaves the row
 local DEFAULTS = { show = false, bind = true, type = true, level = false, price = false, tooltip = false }
 
@@ -143,6 +146,14 @@ local function CreateLine(row)
 	return line
 end
 
+-- Makes room for the line under the name, or gives the name its own size back.
+local function FitName(row, hasLine)
+	row.Text:SetTextScale(1)
+	if hasLine and row.Text:GetNumLines() > 1 then
+		row.Text:SetTextScale(WRAPPED_SCALE)
+	end
+end
+
 local function UpdateRow(row)
 	local text
 	local isWaiting = false
@@ -158,11 +169,13 @@ local function UpdateRow(row)
 	waiting[row] = isWaiting or nil
 	if text and text ~= "" then
 		lines[row] = lines[row] or CreateLine(row)
+		FitName(row, true)
 		local offset = math.min(row.Text:GetStringHeight() + NAME_GAP, MAX_OFFSET)
 		lines[row]:SetPoint("TOPLEFT", row.Text, "TOPLEFT", 0, -offset)
 		lines[row]:SetText(text)
 		lines[row]:Show()
 	elseif lines[row] then
+		FitName(row, false)
 		lines[row]:Hide()
 	end
 end

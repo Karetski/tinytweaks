@@ -63,17 +63,28 @@ test("given_details_on_when_loot_opens_then_rows_show_bind_type_and_item_type_an
 end)
 
 -- A row is 46 tall, its name starts 12 below the top and the line is 8 tall (LootFrame.xml, Fonts.xml).
-test("given_details_on_when_names_take_one_line_or_two_then_the_line_sits_under_the_name_inside_the_row", function()
+test("given_details_on_when_a_name_takes_two_lines_then_it_shrinks_and_the_line_fits_under_it", function()
 	-- Given
 	local world = setup(LABEL)
 	world:openLoot({ vest(), cloth() })
 	A.eq(world:lootDetailsOffset(1), 14, "one line: 12 of name and a gap of 2")
+	local name = world.lootRows[1].Text
+	A.eq(name:GetTextScale(), 1)
 	-- When
-	world:state(world.lootRows[1].Text).stringHeight = 25
+	world:state(name).numLines = 2
 	world:openLoot({ vest(), cloth() })
 	-- Then
-	A.truthy(12 + world:lootDetailsOffset(1) + 8 <= 46, "two lines: still inside the row")
+	A.truthy(name:GetTextScale() < 1, "smaller name")
+	A.truthy(world:lootDetailsOffset(1) >= name:GetStringHeight() + 1, "below the name's second line")
+	A.truthy(12 + world:lootDetailsOffset(1) + 8 <= 46, "inside the row")
 	A.eq(world:lootDetailsOffset(2), 14, "the other row is unchanged")
+	-- And when details are turned off, or the row is reused for a short name
+	click(world, LABEL)
+	A.eq(name:GetTextScale(), 1, "own size without details")
+	click(world, LABEL)
+	world:state(name).numLines = 1
+	world:openLoot({ vest() })
+	A.eq(name:GetTextScale(), 1, "own size on one line")
 end)
 
 test("given_details_on_when_items_bind_in_other_ways_then_each_says_how", function()

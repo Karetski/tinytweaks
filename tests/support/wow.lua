@@ -856,9 +856,13 @@ function World:buildMethods()
 			end
 			st(o).text = string.format(fmt, unpack(args, 1, args.n))
 		end,
-		-- One line of a small font unless a test sets s.stringHeight; wrapping isn't modeled.
+		-- One line of a small font unless a test sets s.numLines; wrapping isn't modeled.
 		GetStringHeight = function(o)
-			return st(o).stringHeight or st(o).text and st(o).text ~= "" and 12 or 0
+			local s = st(o)
+			return s.numLines and s.numLines * 13 * (s.textScale or 1) or s.text and s.text ~= "" and 12 or 0
+		end,
+		GetNumLines = function(o)
+			return st(o).numLines or 1
 		end,
 		SetFontObject = function(o, font)
 			st(o).font = font
