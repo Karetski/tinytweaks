@@ -14,6 +14,11 @@
 	  * Within the hide range (Hide within in its settings, default 150 yards in steps of 10, 0 for never) the marker is
 	    left to Blizzard too, which fades it out; it shows again beyond the range. The client reports
 	    the same Invalid state right at the target, so the distance is all there is to go by.
+	  * The marker is also left to Blizzard while the target is on another continent than the player:
+	    the client then still gives it a screen position and a distance, both from raw coordinates that
+	    ignore the continent, so they point at nothing. A target whose continent isn't known, or that
+	    is on a dungeon's own map, counts as reachable.
+	  * And while the player is inside the tracked quest's area, unless Hide within is 0.
 	  * Turning it off leaves the marker to Blizzard, which fades it out.
 	  * Blizzard's fade lowers the alpha by a share of what is left each frame, and the client keeps
 	    alpha in steps of 1/255, so near 0 a frame's change rounds back to the same step and the
@@ -30,13 +35,16 @@
 
 	Taint notes: the only interaction is a post-hook on SuperTrackedFrame's UpdateAlpha, which repeats
 	the widget call SetAlpha on that frame, and reads of its alpha, its transparentUntil field and
-	the C_Navigation state. TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
+	the C_Navigation state, and of what is tracked and where (C_SuperTrack, C_Map, GetQuestUiMapID,
+	UnitPosition, C_Minimap). TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
 	write Blizzard's alpha table) and never writes a field on it. SuperTrackedFrame is a plain frame,
 	not protected, so this applies in combat too. The hook is added the first time the setting is on.
 
 	Performance: the hook runs every rendered frame while the client has a navigation frame (T3,
 	decision D13): two table reads while off; three C_Navigation calls and a SetAlpha while on; a
-	GetAlpha and a C_Navigation call per frame while a raised marker fades out; no allocation.
+	GetAlpha and a C_Navigation call per frame while a raised marker fades out; no allocation. Where
+	the target is gets looked up only when tracking, quest locations, or the player's zone or quest
+	area change (T2), and does nothing while off.
 ]]
 
 local _, ns = ...
@@ -48,6 +56,9 @@ local LABEL = "Show waypoint marker"
 local DEFAULT_HIDE_WITHIN = 150 -- yards
 local MAX_HIDE_WITHIN = 500
 local HIDE_WITHIN_STEP = 10
+-- What can change where the target is, or which continent the player is on.
+local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "QUEST_POI_UPDATE", "PLAYER_ENTERING_WORLD",
+	"ZONE_CHANGED_NEW_AREA" }
 
 local marker -- SuperTrackedFrame
 local hooked = false
@@ -55,6 +66,9 @@ local INVALID -- Enum.NavigationState.Invalid
 local FADES_TO_ZERO -- { [state] = true } for the states Blizzard fades to alpha 0 (QN:71-77)
 local fading = false -- TinyTweaks raised the marker and Blizzard hasn't faded it back to 0 yet
 local lastAlpha = 0 -- the marker's alpha after the previous frame's update, while fading
+local mapCenter -- the point of a map that is looked up to find its continent
+local onOtherContinent = false -- the tracked target is on another continent than the player
+local inQuestArea = false -- the player is inside the tracked quest's area
 
 -- Storage ---------------------------------------------------------------------------------------
 
@@ -75,10 +89,62 @@ local function SetValue(key, value)
 	ns.db.waypointMarker = next(db) and db or nil
 end
 
+-- Where the target is ---------------------------------------------------------------------------
+
+local function TrackedQuest()
+	if C_SuperTrack.GetHighestPrioritySuperTrackingType() == Enum.SuperTrackingType.Quest then
+		return C_SuperTrack.GetSuperTrackedQuestID()
+	end
+end
+
+-- The map the tracked quest or map pin is on, or nil when there is none or the client doesn't say.
+local function TargetMap()
+	local quest = TrackedQuest()
+	if quest then
+		local map = GetQuestUiMapID(quest)
+		return map ~= 0 and map or nil
+	end
+	if C_SuperTrack.GetHighestPrioritySuperTrackingType() == Enum.SuperTrackingType.UserWaypoint then
+		local point = C_Map.GetUserWaypoint()
+		return point and point.uiMapID
+	end
+end
+
+-- The continent a map is on, as UnitPosition names it, or nil when it isn't known. A dungeon's map
+-- has the dungeon's own ID instead, which says nothing about where its entrance is.
+local function ContinentOf(map)
+	local info = C_Map.GetMapInfo(map)
+	if not info or info.mapType == Enum.UIMapType.Dungeon then
+		return nil
+	end
+	return (C_Map.GetWorldPosFromMapPos(map, mapCenter))
+end
+
+local function LocateTarget()
+	if not IsOn() then
+		return
+	end
+	local quest, map = TrackedQuest(), TargetMap()
+	local target = map and ContinentOf(map)
+	local _, _, _, player = UnitPosition("player")
+	onOtherContinent = target ~= nil and player ~= nil and target ~= player
+	inQuestArea = quest ~= nil and C_Minimap.IsInsideQuestBlob(quest)
+end
+
+local function OnQuestAreaChanged(_, quest, inside)
+	if IsOn() and quest == TrackedQuest() then
+		inQuestArea = inside
+	end
+end
+
 -- Blizzard hook -------------------------------------------------------------------------------
 
 -- Whether the marker should be at alpha 1 now that Blizzard has set its alpha.
 local function ShouldShow(frame, hideWithin)
+	hideWithin = hideWithin or DEFAULT_HIDE_WITHIN
+	if onOtherContinent or inQuestArea and hideWithin > 0 then
+		return false
+	end
 	if C_Navigation.GetTargetState() ~= INVALID or not C_Navigation.HasValidScreenPosition() then
 		return false
 	end
@@ -87,7 +153,7 @@ local function ShouldShow(frame, hideWithin)
 		return false
 	end
 	local distance = C_Navigation.GetDistance()
-	return not (distance and distance < (hideWithin or DEFAULT_HIDE_WITHIN))
+	return not (distance and distance < hideWithin)
 end
 
 -- Ends Blizzard's fade toward 0 at 0 once a frame's update no longer lowers the alpha.
@@ -120,12 +186,17 @@ local function Follow()
 	end
 	hooked = true
 	hooksecurefunc(marker, "UpdateAlpha", OnUpdateAlpha)
+	for _, event in ipairs(LOCATE_EVENTS) do
+		ns:On(event, LocateTarget)
+	end
+	ns:On("PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", OnQuestAreaChanged)
 end
 
 local function Toggle(on)
 	SetValue("show", on or nil)
 	if on then
 		Follow()
+		LocateTarget()
 	end
 end
 
@@ -147,7 +218,7 @@ local settings = {
 		{
 			kind = "number",
 			label = "Hide within",
-			tooltip = "The marker fades out when you're closer than this, and comes back when you move away. 0 never hides it.",
+			tooltip = "The marker fades out when you're closer than this or in the quest's area, and comes back when you move away. 0 never hides it there.",
 			min = 0,
 			max = MAX_HIDE_WITHIN,
 			step = HIDE_WITHIN_STEP,
@@ -171,13 +242,25 @@ local function HasMarker()
 		and Enum.NavigationState.Disabled ~= nil
 end
 
+local function CanLocate()
+	return C_SuperTrack ~= nil and type(C_SuperTrack.GetHighestPrioritySuperTrackingType) == "function"
+		and type(C_SuperTrack.GetSuperTrackedQuestID) == "function"
+		and Enum.SuperTrackingType ~= nil and Enum.UIMapType ~= nil
+		and C_Map ~= nil and type(C_Map.GetMapInfo) == "function" and type(C_Map.GetUserWaypoint) == "function"
+		and type(C_Map.GetWorldPosFromMapPos) == "function"
+		and C_Minimap ~= nil and type(C_Minimap.IsInsideQuestBlob) == "function"
+		and type(GetQuestUiMapID) == "function" and type(UnitPosition) == "function"
+		and type(CreateVector2D) == "function"
+end
+
 -- Blizzard_QuestNavigation isn't load-on-demand, so it has loaded before TinyTweaks.
 function M:Init()
 	ns:WhenLoaded("Blizzard_QuestNavigation", function()
-		if not HasMarker() then
+		if not (HasMarker() and CanLocate()) then
 			return
 		end
 		marker = SuperTrackedFrame
+		mapCenter = CreateVector2D(0.5, 0.5)
 		INVALID = Enum.NavigationState.Invalid
 		FADES_TO_ZERO = { [INVALID] = true, [Enum.NavigationState.Disabled] = true }
 		if IsOn() then

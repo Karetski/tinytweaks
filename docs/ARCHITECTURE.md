@@ -448,7 +448,11 @@ made; change an entry only by superseding it.
   sets alpha 1 while the state is `Invalid`, the position is valid, Blizzard's brief hide after
   a tracking change is over and the target is farther than the player's hide range
   (`C_Navigation.GetDistance()`; the client reports `Invalid` even a fraction of a yard away, so
-  distance is the only signal); every other state keeps Blizzard's alpha. This is a T3 path,
+  distance is the only signal); every other state keeps Blizzard's alpha. The marker also stays
+  hidden while the target's map is on another continent than the player, because the client then
+  computes its position and distance from raw coordinates that ignore the continent, and inside
+  the tracked quest's area (`C_Minimap.IsInsideQuestBlob`) unless the hide range is 0. Both are
+  looked up on events, not per frame. This is a T3 path,
   accepted because any marker that follows a point in the world updates every frame, and
   Blizzard's `OnUpdate` runs anyway: the hook is added only once the setting is on, returns
   after two table reads while off, and allocates nothing while on (pinned in

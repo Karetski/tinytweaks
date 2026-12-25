@@ -35,12 +35,16 @@ read_globals = {
 	"C_QuestLog",
 	"Constants",
 	"C_Item",
+	"C_Map",
+	"C_Minimap",
+	"C_SuperTrack",
 	"C_Texture",
 	"C_Navigation",
 	"C_Timer",
 	"CompactRaidFrameContainer",
 	"CopyTable",
 	"CreateFrame",
+	"CreateVector2D",
 	"EditModeManagerFrame",
 	"EditModeSystemSettingsDialog",
 	"Enum",
@@ -55,6 +59,7 @@ read_globals = {
 	"GetLootSlotType",
 	"GetNormalizedRealmName",
 	"GetNumGroupMembers",
+	"GetQuestUiMapID",
 	"GetTime",
 	"GetThreatStatusColor",
 	"hooksecurefunc",
@@ -96,6 +101,7 @@ read_globals = {
 	"UnitGUID",
 	"UnitIsUnit",
 	"UnitName",
+	"UnitPosition",
 }
 
 -- Test code runs on the host (it may use io/os/debug/require) and gets the runner's globals.

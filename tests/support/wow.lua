@@ -192,8 +192,13 @@
 	     showInGameNavigation CVar doesn't exist, GetTargetState is always Invalid while a map pin or a
 	     quest is super-tracked with a valid screen position, so the marker stays at alpha 0; with the
 	     table's Invalid entry at 1 it showed at alpha 1. GetDistance returns yards (191 for a pin
-	     a few map percent away, 0.24 standing on a quest's spot). world:superTrack, world.nav and
-	     world:renderFrames drive it. UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
+	     a few map percent away, 0.24 standing on a quest's spot). A target on another continent still
+	     has a valid screen position, with a distance from raw coordinates that ignore the continent
+	     (seen in game: 9.6K yards from Undercity to a quest in Tanaris). world:superTrack, world.nav,
+	     world:travel, world:setInQuestArea and world:renderFrames drive it. UnitPosition and
+	     C_Map.GetWorldPosFromMapPos name continents by the same ID (measured in Tanaris: both 1), and
+	     GetQuestUiMapID gives a tracked quest's map there. Assumed from the API documentation, not
+	     measured: C_Minimap.IsInsideQuestBlob and its event work for every quest in the log. UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
 	     InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate are guarded.
 	 18. Addon windows. Escape runs ToggleGameMenu (Blizzard_GameMenuEsc.lua:109), whose handlers
 	     include the panel manager's CloseAllWindows; that hides every shown frame whose global name
@@ -337,6 +342,7 @@ local function newEnum()
 		NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 },
 		SuperTrackingType = { Quest = 0, UserWaypoint = 1, Corpse = 2, Scenario = 3, Content = 4, PartyMember = 5,
 			MapPin = 6, Vignette = 7 },
+		UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6 },
 		AddOnEnableState = { None = 0, Some = 1, All = 2 },
 		ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4 },
 		ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3, Quest = 4 },
@@ -1470,6 +1476,59 @@ function World:buildGlobals()
 		end,
 		GetDistance = function()
 			return world.nav.distance
+		end,
+	})
+	-- Where the player and the tracked target are. world.maps lists the maps by ID, each with the
+	-- continent (world map ID) that UnitPosition and GetWorldPosFromMapPos report. world.tracked is
+	-- what world:superTrack set: { kind, map, questID }. world.questAreas[questID] is whether the
+	-- player is inside that quest's area.
+	world.maps = {
+		[1458] = { continent = 0, mapType = world.Enum.UIMapType.Zone }, -- Undercity
+		[1420] = { continent = 0, mapType = world.Enum.UIMapType.Zone }, -- Tirisfal Glades
+		[1446] = { continent = 1, mapType = world.Enum.UIMapType.Zone }, -- Tanaris
+		[219] = { continent = 209, mapType = world.Enum.UIMapType.Dungeon }, -- Zul'Farrak
+	}
+	world.playerMap = 1458
+	world.questAreas = {}
+	set("CreateVector2D", function(x, y)
+		return { x = x, y = y }
+	end)
+	set("UnitPosition", function()
+		return 0, 0, 0, world.maps[world.playerMap].continent
+	end)
+	set("GetQuestUiMapID", function(questID)
+		local tracked = world.tracked
+		return tracked and tracked.questID == questID and tracked.map or 0
+	end)
+	set("C_Map", {
+		GetMapInfo = function(mapID)
+			local map = world.maps[mapID]
+			return map and { mapID = mapID, mapType = map.mapType }
+		end,
+		GetWorldPosFromMapPos = function(mapID, position)
+			local map = world.maps[mapID]
+			if map then
+				return map.continent, position
+			end
+		end,
+		GetUserWaypoint = function()
+			local tracked = world.tracked
+			if tracked and tracked.kind == "UserWaypoint" then
+				return { uiMapID = tracked.map, position = { x = 0.5, y = 0.5 } }
+			end
+		end,
+	})
+	set("C_SuperTrack", {
+		GetHighestPrioritySuperTrackingType = function()
+			return world.tracked and world.Enum.SuperTrackingType[world.tracked.kind]
+		end,
+		GetSuperTrackedQuestID = function()
+			return world.tracked and world.tracked.questID
+		end,
+	})
+	set("C_Minimap", {
+		IsInsideQuestBlob = function(questID)
+			return world.questAreas[questID] == true
 		end,
 	})
 	set("ReloadUI", function()
@@ -3233,8 +3292,12 @@ end
 -- "Quest", …) or nil. Starting creates the navigation frame if there is none and fires
 -- NAVIGATION_FRAME_CREATED; every change fires SUPER_TRACKING_CHANGED (QN:17-27). Stopping leaves the
 -- navigation frame in place with no valid screen position (in game it is destroyed some seconds later).
-function World:superTrack(kind)
+-- map is the target's map ID (default: the player's map). A tracked quest has the ID TRACKED_QUEST.
+local TRACKED_QUEST = 101
+
+function World:superTrack(kind, map)
 	local frame = self.superTrackedFrame
+	self.tracked = kind and { kind = kind, map = map or self.playerMap, questID = kind == "Quest" and TRACKED_QUEST or nil }
 	self:blizzard(function()
 		if kind then
 			self.nav.valid = true
@@ -3247,6 +3310,20 @@ function World:superTrack(kind)
 		end
 		frame:ForceTransparentUntil(self.time + 0.2)
 	end)
+	self:fire("SUPER_TRACKING_CHANGED")
+end
+
+-- The player arrives on another map after a loading screen, as on a zeppelin or a boat.
+function World:travel(map)
+	self.playerMap = map
+	self:fire("PLAYER_ENTERING_WORLD", false, false)
+end
+
+-- The player walks into or out of the area of a quest (default: the tracked one).
+function World:setInQuestArea(inside, questID)
+	questID = questID or TRACKED_QUEST
+	self.questAreas[questID] = inside
+	self:fire("PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", questID, inside)
 end
 
 -- Renders n frames (default 1) of dt seconds each (default 1/60): advances GetTime and runs

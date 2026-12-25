@@ -15,7 +15,8 @@ player can notice; development tooling and refactors don't belong here.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it on
   with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're
-  closer than **Hide within** (150 yards by default).
+  closer than **Hide within** (150 yards by default) or inside the tracked quest's area, and stays
+  hidden while the target is on another continent.
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
   the other sections), with the quests moved up into the room they leave. Turn it on with
   **Compact quest tracker** on the Map & Quests tab of the settings. **Compact completed quests**

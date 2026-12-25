@@ -6,6 +6,7 @@ local A = require("support.assert")
 
 local LABEL = "Show waypoint marker"
 local FAR = 400 -- yards, beyond the default hide range
+local UNDERCITY, TIRISFAL, TANARIS, ZUL_FARRAK = 1458, 1420, 1446, 219 -- the player starts in Undercity
 
 local function setup(opts)
 	opts = opts or {}
@@ -36,8 +37,8 @@ local function setShown(world, on)
 end
 
 -- Tracks something and renders past Blizzard's 0.2 s of transparency after a tracking change.
-local function track(world, kind)
-	world:superTrack(kind or "UserWaypoint")
+local function track(world, kind, map)
+	world:superTrack(kind or "UserWaypoint", map)
 	world:renderFrames(20)
 end
 
@@ -332,4 +333,151 @@ test("given_a_typed_hide_range_when_entered_then_it_snaps_to_10_yards_and_moves_
 	A.eq(box:GetText(), "80")
 	A.eq(slider:GetValue(), 80)
 	A.eq(world:saved().waypointMarker, { show = true, hideWithin = 80 })
+end)
+
+test("given_the_checkbox_on_when_the_tracked_quest_is_on_another_continent_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "Quest", TANARIS)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_checkbox_on_when_the_tracked_pin_is_on_another_continent_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "UserWaypoint", TANARIS)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_checkbox_on_when_the_target_is_in_another_zone_of_the_continent_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "Quest", TIRISFAL)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_a_quest_tracked_on_another_continent_when_the_player_arrives_there_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest", TANARIS)
+	-- When
+	world:travel(TANARIS)
+	world:renderFrames(1)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_marker_shown_when_the_player_leaves_the_continent_then_it_fades_out", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest", UNDERCITY)
+	-- When
+	world:travel(TANARIS)
+	world:renderFrames(120)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_a_quest_on_another_continent_tracked_when_the_checkbox_is_turned_on_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	track(world, "Quest", TANARIS)
+	-- When
+	setShown(world, true)
+	world:renderFrames(20)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_checkbox_on_when_the_tracked_quest_is_on_a_dungeon_map_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "Quest", ZUL_FARRAK)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_checkbox_on_when_the_targets_map_is_unknown_then_the_marker_shows", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	track(world, "Quest", 0)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_marker_shown_for_a_quest_when_the_player_enters_its_area_then_it_fades_out", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest")
+	-- When
+	world:setInQuestArea(true)
+	world:renderFrames(120)
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_player_in_the_quests_area_when_they_leave_it_then_the_marker_shows_again", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest")
+	world:setInQuestArea(true)
+	world:renderFrames(120)
+	-- When
+	world:setInQuestArea(false)
+	world:renderFrames(1)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_the_player_in_the_quests_area_when_the_quest_is_tracked_then_the_marker_stays_hidden", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	world:setInQuestArea(true)
+	-- When
+	track(world, "Quest")
+	-- Then
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_the_marker_shown_for_a_quest_when_the_player_enters_another_quests_area_then_it_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world, "Quest")
+	-- When
+	world:setInQuestArea(true, 202)
+	world:renderFrames(20)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_a_hide_range_of_0_when_in_the_quests_area_then_the_marker_never_hides", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 0)
+	track(world, "Quest")
+	-- When
+	world:setInQuestArea(true)
+	world:renderFrames(20)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
 end)

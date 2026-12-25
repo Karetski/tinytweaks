@@ -85,7 +85,7 @@ With **Compact completed quests** below it, also off by default, a quest that's 
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
 
-Turn it on with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it) and comes back when you move away.
+Turn it on with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. It's off by default. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the tracked quest's area, and comes back when you move away. It stays hidden while its target is on another continent.
 
 ### Quality glow
 Adds a bright glow in the item's quality color around its icon, on top of the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
