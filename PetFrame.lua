@@ -52,7 +52,7 @@ table.insert(ns.modules, M)
 
 -- The number settings.
 local PER_ROW = { key = "perRow", default = 6, min = 1, max = 16 }
-local ICON_SIZE = { key = "iconSize", default = 16, min = 10, max = 40 }
+local ICON_SIZE = { key = "iconSize", default = 14, min = 10, max = 40 }
 local SPACING = { key = "spacing", default = 2, min = 0, max = 20 }
 local BAR_WIDTH = { key = "barWidth", default = 100, min = 50, max = 300 }
 local BAR_GAP = { key = "barGap", default = 4, min = 0, max = 50 }

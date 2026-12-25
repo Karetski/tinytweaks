@@ -283,7 +283,7 @@ TinyTweaksDB = {
 		enabled = false?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
 		width = 100..300?, pets = false?, roles = false?,
 	},
-	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both on, bar below, 6 a row, size 16, spacing 2, bar 100 wide and 4 from the icons, padding 2)
+	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both on, bar below, 6 a row, size 14, spacing 2, bar 100 wide and 4 from the icons, padding 2)
 		buffs = false?, castBar = false?, barAbove = true?, -- buffs: the icons, debuffs included
 		perRow = 1..16?, iconSize = 10..40?, spacing = 0..20?,
 		barWidth = 50..300?, barGap = 0..50?, padding = -100..100?,

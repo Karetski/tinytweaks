@@ -309,12 +309,16 @@ local function setNumber(world, label, value)
 	world:closeTinyTweaks()
 end
 
--- The places of the visible icons, from the container's top left.
+-- The places of the visible icons from the container's top left, in pixels at the pet frame's scale.
 local function places(world)
 	local out = {}
+	local scale = world:findKind(holder(world), "AuraContainer"):GetScale()
+	local function pixels(offset)
+		return math.floor(offset * scale * 100 + 0.5) / 100
+	end
 	for _, obj in ipairs(world:descendants(holder(world))) do
 		if obj:GetObjectType() == "AuraButton" and obj:IsVisible() then
-			out[#out + 1] = { world:state(obj).x, world:state(obj).y }
+			out[#out + 1] = { pixels(world:state(obj).x), pixels(world:state(obj).y) }
 		end
 	end
 	return out
@@ -338,7 +342,7 @@ test("given_the_defaults_when_the_pet_has_many_auras_then_all_show_6_a_row", fun
 	-- Then
 	local at = places(world)
 	A.eq(#at, 19)
-	A.eq({ at[6], at[7], at[13] }, { { 90, 0 }, { 0, 18 }, { 0, 36 } })
+	A.eq({ at[6], at[7], at[13] }, { { 80, 0 }, { 0, 16 }, { 0, 32 } })
 end)
 
 test("given_two_icons_per_row_when_the_pet_has_three_auras_then_the_third_starts_a_row", function()
@@ -349,7 +353,7 @@ test("given_two_icons_per_row_when_the_pet_has_three_auras_then_the_third_starts
 	-- When
 	setBuffs(world, { HOWL, MARK, POISON })
 	-- Then
-	A.eq(places(world), { { 0, 0 }, { 21, 0 }, { 0, 21 } })
+	A.eq(places(world), { { 0, 0 }, { 19, 0 }, { 0, 19 } })
 end)
 
 test("given_the_cast_bar_below_when_showing_then_it_hangs_from_the_last_row", function()
