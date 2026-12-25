@@ -33,7 +33,9 @@
 	  * Records what is super-tracked and where, as a line in the trail, each time tracking,
 	    the continent or a quest area changes: the tracking type, quest, its map and that map's type
 	    and continent, the player's continent, whether they are inside the quest's area, and the
-	    client's distance. The waypoint marker's rules can be checked against them.
+	    client's distance. Every NAVIGATION_INTERVAL seconds it also adds a line if the marker became
+	    visible or hidden, or the map or continent changed, so the trail shows how long a marker was
+	    on screen. The waypoint marker's rules can be checked against them.
 
 	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
@@ -51,6 +53,7 @@ local MAX_TEXT = 4000
 local MAX_THREAT = 3000
 local MAX_TOOLTIPS = 60
 local THREAT_INTERVAL = 0.5
+local NAVIGATION_INTERVAL = 2
 local TAINT_LOG_LEVEL = 2
 
 local entries = {} -- this session's trail; attached to the saved session once variables load
@@ -296,16 +299,36 @@ local function DescribeNavigation(reason)
 	local _, _, _, playerContinent = UnitPosition("player")
 	local marker = SuperTrackedFrame
 	return string.format("navigation, %s: type %s, quest %s, map %s (type %s, continent %s), player on continent %s, "
-		.. "in quest area %s, distance %s, marker alpha %s", reason,
+		.. "in quest area %s, distance %s, marker alpha %s, shown %s, on screen %s, clamped %s, destination map %s", reason,
 		tostring(Plain(C_SuperTrack.GetHighestPrioritySuperTrackingType())), tostring(Plain(quest)), tostring(Plain(map)),
 		tostring(info and info.mapType), tostring(Plain(continent)), tostring(Plain(playerContinent)),
 		tostring(quest and Plain(C_Minimap.IsInsideQuestBlob(quest))), tostring(Round(C_Navigation.GetDistance())),
-		tostring(marker and Round(marker:GetAlpha())))
+		tostring(marker and Round(marker:GetAlpha())), tostring(marker and marker:IsVisible()),
+		tostring(Plain(C_Navigation.HasValidScreenPosition())), tostring(Plain(C_Navigation.WasClampedToScreen())),
+		tostring(quest and Plain(GetQuestUiMapID(quest, true))))
 end
 
 local function RecordNavigation(reason)
 	local _, text = pcall(DescribeNavigation, reason)
 	Add({ reason = Text(text) })
+end
+
+local lastNavigation -- what the marker's last sample showed
+
+local function SampleNavigation()
+	local marker = SuperTrackedFrame
+	if not marker then
+		return
+	end
+	local quest = C_SuperTrack.GetSuperTrackedQuestID()
+	local _, _, _, continent = UnitPosition("player")
+	local visible = marker:IsVisible() and marker:GetAlpha() > 0 and Plain(C_Navigation.HasValidScreenPosition()) == true
+	local now = table.concat({ tostring(visible), tostring(quest and Plain(GetQuestUiMapID(quest))),
+		tostring(Plain(continent)) }, " ")
+	if now ~= lastNavigation then
+		lastNavigation = now
+		RecordNavigation(visible and "marker visible" or "marker hidden")
+	end
 end
 
 -- Session -----------------------------------------------------------------------------------
@@ -386,6 +409,9 @@ local function OnLogin()
 		end)
 	end
 	Record("login")
+	C_Timer.NewTicker(NAVIGATION_INTERVAL, function()
+		pcall(SampleNavigation)
+	end)
 end
 
 local events = {
