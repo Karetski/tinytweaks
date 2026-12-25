@@ -338,6 +338,209 @@ test("given_a_moved_window_when_dragged_back_to_the_middle_then_nothing_is_store
 	-- Then
 	A.isNil(world:saved().window)
 end)
+
+-- Resets ---------------------------------------------------------------------------------------
+
+-- Saved data with something changed on every tab and in Edit Mode.
+local function changed()
+	return { TinyTweaksDB = {
+		layouts = { ["1:Mine"] = { groupGrid = { enabled = true, columns = 3, order = "across",
+			corner = "TOPLEFT", hSpacing = 0, vSpacing = 0 } } },
+		minimap = { hide = true, angle = 30 },
+		window = { x = 300, y = -120 },
+		threatMeter = { enabled = true, side = "LEFT", padding = 10, rows = 3, width = 200, pets = false, roles = false },
+		petFrame = { buffs = true, castBar = true, barAbove = true, perRow = 4, iconSize = 20, spacing = 5,
+			barWidth = 150, barGap = 8, padding = 6 },
+		questTracker = { compact = true, completed = true, count = true },
+		waypointMarker = { show = true, hideWithin = 0 },
+		itemGlow = { show = true },
+		lootInfo = { show = true, tooltip = true, bind = false, type = false, level = true, price = true },
+	} }
+end
+
+local function sectionReset(world, tab, title)
+	local section = world:settingRow(tab, title)
+	return world:findButton(section, "Reset") or world:findButton(section, "Confirm?")
+end
+
+local function tabReset(world, tab)
+	local window = world:openTinyTweaks(tab)
+	for _, obj in ipairs(world:descendants(window)) do
+		if world:state(obj).kind == "Button" and obj:IsVisible() and world:state(obj).scripts.OnEnter
+			and world:hover(obj)[1] == "Reset " .. tab then
+			return obj
+		end
+	end
+end
+
+local function resetAll(world)
+	return world:findKind(world:settingRow("General", "Reset all settings"), "Button")
+end
+
+local function confirm(world, button)
+	world:click(button)
+	world:click(button)
+end
+
+test("given_changed_settings_when_a_section_is_reset_then_only_that_section_returns_to_its_defaults", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	local rows = world:findKind(world:settingRow("Combat", "Rows"), "EditBox")
+	A.eq(rows:GetText(), "3")
+	-- When
+	confirm(world, sectionReset(world, "Combat", "Threat Meter"))
+	-- Then
+	local expected = changed().TinyTweaksDB
+	expected.threatMeter = nil
+	A.eq(world:saved(), expected)
+	A.eq(rows:GetText(), "5")
+	A.falsy(world:settingCheckbox("Combat", "Show threat meter"):GetChecked())
+end)
+
+test("given_changed_settings_when_a_tab_is_reset_then_only_its_sections_return_to_their_defaults", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	-- When
+	confirm(world, tabReset(world, "Combat"))
+	-- Then
+	local expected = changed().TinyTweaksDB
+	expected.threatMeter, expected.petFrame = nil, nil
+	A.eq(world:saved(), expected)
+end)
+
+test("given_changed_settings_when_the_general_tab_is_reset_then_the_minimap_button_and_the_window_return_too", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	-- When
+	confirm(world, tabReset(world, "General"))
+	-- Then
+	local expected = changed().TinyTweaksDB
+	expected.minimap, expected.window = nil, nil
+	A.eq(world:saved(), expected)
+	A.truthy(world:minimapButton():IsShown())
+	A.near((world:minimapAngle(world:minimapButton())), 225, 0.01)
+	A.eq({ windowOffset(world) }, { 0, 0 })
+end)
+
+test("given_every_setting_changed_when_all_are_reset_then_only_edit_mode_data_is_left", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	-- When
+	confirm(world, resetAll(world))
+	-- Then
+	A.eq(world:saved(), { layouts = changed().TinyTweaksDB.layouts })
+	A.falsy(resetAll(world):IsEnabled())
+end)
+
+test("given_combat_when_all_settings_are_reset_then_nothing_is_blocked", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	world:setCombat(true)
+	-- When
+	confirm(world, resetAll(world))
+	-- Then: no blocked action or error (the emulator would record one)
+	A.eq(world:saved(), { layouts = changed().TinyTweaksDB.layouts })
+end)
+
+test("given_a_reset_clicked_once_when_no_second_click_follows_in_time_then_nothing_is_reset", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	local reset = sectionReset(world, "Combat", "Threat Meter")
+	world:click(reset)
+	A.eq(reset:GetText(), "Confirm?")
+	A.eq(world:saved(), changed().TinyTweaksDB)
+	-- When: the timer runs out
+	world:nextFrame()
+	-- Then: the next click asks again
+	A.eq(reset:GetText(), "Reset")
+	world:click(reset)
+	A.eq(world:saved(), changed().TinyTweaksDB)
+end)
+
+test("given_a_reset_waiting_for_its_second_click_when_another_reset_is_clicked_then_the_first_is_called_off", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	local threat = sectionReset(world, "Combat", "Threat Meter")
+	local pet = sectionReset(world, "Combat", "Pet Frame")
+	world:click(threat)
+	-- When
+	world:click(pet)
+	-- Then
+	A.eq(threat:GetText(), "Reset")
+	A.eq(pet:GetText(), "Confirm?")
+	A.eq(world:saved(), changed().TinyTweaksDB)
+end)
+
+test("given_a_reset_waiting_for_its_second_click_when_the_tab_changes_then_it_is_called_off", function()
+	-- Given
+	local world = setup({ saved = changed() })
+	world:click(resetAll(world))
+	-- When
+	world:openTinyTweaks("Combat")
+	-- Then
+	A.eq(resetAll(world):GetText(), "Reset All")
+	A.eq(world:saved(), changed().TinyTweaksDB)
+end)
+
+test("given_a_new_install_when_the_resets_are_hovered_then_they_are_disabled_and_say_why", function()
+	-- Given
+	local world = setup()
+	for _, reset in ipairs({ sectionReset(world, "Combat", "Threat Meter"), tabReset(world, "Combat"), resetAll(world) }) do
+		-- When
+		local lines = world:hover(reset)
+		-- Then
+		A.falsy(reset:IsEnabled())
+		A.eq(lines[3], "Everything is at its default.")
+	end
+end)
+
+test("given_a_default_setting_when_it_is_changed_then_its_resets_become_available", function()
+	-- Given
+	local world = setup()
+	-- When
+	world:click(world:settingCheckbox("Combat", "Show threat meter"))
+	-- Then
+	A.truthy(sectionReset(world, "Combat", "Threat Meter"):IsEnabled())
+	A.falsy(sectionReset(world, "Combat", "Pet Frame"):IsEnabled())
+	A.truthy(tabReset(world, "Combat"):IsEnabled())
+	A.truthy(resetAll(world):IsEnabled())
+end)
+
+test("given_the_open_window_when_the_minimap_button_is_dragged_then_reset_all_becomes_available", function()
+	-- Given
+	local world = setup()
+	local reset = resetAll(world)
+	A.falsy(reset:IsEnabled())
+	-- When
+	world:dragAroundMinimap(world:minimapButton(), 30)
+	-- Then
+	A.truthy(reset:IsEnabled())
+end)
+
+test("given_the_recorder_enabled_when_all_settings_are_reset_then_debug_recording_stays_and_its_tab_has_no_reset", function()
+	-- Given
+	local world = setup({ saved = changed(), recorder = { enabled = true, loaded = true } })
+	-- When
+	confirm(world, resetAll(world))
+	-- Then
+	A.truthy(world.addons[RECORDER].enabled)
+	A.isNil(tabReset(world, "Debug"))
+end)
+
+-- Every setting a module adds has to say what a reset puts it back to.
+test("given_a_new_install_when_settings_are_declared_then_each_is_at_its_declared_default", function()
+	-- Given / When
+	local world = setup()
+	-- Then
+	for _, section in ipairs(world.ns.settingsSections) do
+		for _, control in ipairs(section.controls) do
+			if control.kind ~= "button" then
+				A.eq(control.default, control.get(), control.label)
+			end
+		end
+	end
+end)
+
 -- Debug ----------------------------------------------------------------------------------------
 
 local function debugBox(world)

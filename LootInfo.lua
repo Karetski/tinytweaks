@@ -285,6 +285,7 @@ local function Toggle(key, label, tooltip, disabled)
 		kind = "toggle",
 		label = label,
 		tooltip = tooltip,
+		default = DEFAULTS[key],
 		disabled = disabled,
 		get = function()
 			return Get(key)

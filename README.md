@@ -120,7 +120,8 @@ Below them, pick the details both places show:
 TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
 
 - The settings are on tabs: **General**, **Combat**, **Map & Quests** and **Items**.
-- Drag the window anywhere. **Reset** on the General tab puts it back in the middle of the screen. Press Escape or click the X to close it. Like the game's own windows, it also closes on a loading screen and when you lose control of your character.
+- Drag the window anywhere. **Reset** next to **Window position** on the General tab puts it back in the middle of the screen. Press Escape or click the X to close it. Like the game's own windows, it also closes on a loading screen and when you lose control of your character.
+- To go back to the defaults, click **Reset** next to a section's title, the arrow next to the X for the whole tab, or **Reset All** on the General tab for every setting. Each asks for a second click to confirm. What you changed in Edit Mode (typed values, offsets and the raid group grid) stays.
 - Settings that only matter while another one is on are grayed out until it is.
 - A number setting has a slider and a box: drag the slider, or type a value and press Enter.
 - Click the minimap button to open or close the window, and drag it to move it around the minimap's edge. To hide it, uncheck **Show minimap button** on the General tab.

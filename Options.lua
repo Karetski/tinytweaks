@@ -18,21 +18,31 @@
 	    loaded.
 
 	Sections (ns:AddSettings): { tab = one of TABS, title = "Feature Name"?, controls = { ... },
-	onShow = fn?, onHide = fn? }. onShow and onHide run when the section comes on screen and leaves
-	it (window opened or closed, tab switched); ns:IsSettingsShown(section) tells whether it is.
+	onShow = fn?, onHide = fn?, unlisted = { ... }? }. onShow and onHide run when the section comes on
+	screen and leaves it (window opened or closed, tab switched); ns:IsSettingsShown(section) tells
+	whether it is. unlisted holds settings that have no control but are reset with the section, each
+	{ get, set, default }.
 	Every control has kind, label (the row's text, left) and tooltip (one plain sentence or two),
 	and optionally:
 	  dependsOn = <a toggle of the same section>: indented under it, disabled while it is off;
 	  disabled = fn() → reason or nil: disabled, with the reason in its tooltip, while it returns one.
+	  default = <the value a reset sets>: for every toggle, number and choice; one without it is left
+	            alone by resets.
 	Kinds:
 	  toggle  get() → boolean, set(boolean). A check button: on/off.
 	  number  get() → number, set(number), min, max, step? (1), unit? ("yd"). A slider with steppers
 	          and a box to type the value; whole numbers, snapped to step and clamped to the range.
 	  choice  get() → value, set(value), options = { { value =, label = }, ... } (2-4). Buttons side
 	          by side; the selected one is lit.
-	  button  text, run(). An action, not a state.
+	  button  text, run(), confirm?. An action, not a state; with confirm = true it needs a second click.
 	set and run are called only with a changed value or on a click; after either, every control on
 	screen reads its value again, so controls that depend on each other stay in step.
+
+	Resets: a Reset button beside a section's title, an icon in the title bar for the open tab, and
+	"Reset all settings" on General. Each calls set(default) on what differs from its default, and is
+	disabled while nothing does. Each needs a second click within CONFIRM_SECONDS; until then it
+	says "Confirm?", and any other change in the window, or another reset, calls it off. Per-layout
+	Edit Mode data (ns.db.layouts) isn't a setting here, so no reset touches it.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.minimap = { hide = true?, angle = degrees? },
 	absent while everything is at its default (shown, at DEFAULT_ANGLE); TinyTweaksDB.window =
@@ -86,6 +96,10 @@ local SLIDER_WIDTH = 150
 local BOX_WIDTH = 44
 local CHOICE_GAP = 4
 local ACTION_WIDTH = 120
+local RESET_WIDTH = 76 -- a section's Reset button, ending where the controls end
+local RESET_ICON_SIZE = 16 -- the open tab's reset in the title bar
+local CONFIRM_SECONDS = 4
+local CONFIRM_TEXT = "Confirm?"
 local GOLD = { 1, 0.82, 0 }
 local WHITE = { 1, 1, 1 }
 local GRAY = { 0.5, 0.5, 0.5 }
@@ -154,12 +168,47 @@ local function DisabledReason(spec)
 	return spec.disabled and spec.disabled() or nil
 end
 
+local function IsChanged(setting)
+	return setting.default ~= nil and setting.get() ~= setting.default
+end
+
+-- The settings of these sections that aren't at their default.
+local function ChangedSettings(sections)
+	local changed = {}
+	for _, section in ipairs(sections) do
+		for _, list in ipairs({ section.controls, section.unlisted or {} }) do
+			for _, setting in ipairs(list) do
+				if IsChanged(setting) then
+					table.insert(changed, setting)
+				end
+			end
+		end
+	end
+	return changed
+end
+
+local function ResetSections(sections)
+	for _, setting in ipairs(ChangedSettings(sections)) do
+		setting.set(setting.default)
+	end
+end
+
+-- Why a reset of these sections is disabled, or nil while there is something to reset.
+local function NothingToReset(sections)
+	return #ChangedSettings(sections) == 0 and "Everything is at its default." or nil
+end
+
 -- Minimap button --------------------------------------------------------------------------------
 
 local function PlaceButton(angle)
 	local x, y = ButtonOffset(angle, Minimap:GetWidth() / 2 + EDGE_OFFSET)
 	button:ClearAllPoints()
 	button:SetPoint("CENTER", Minimap, "CENTER", x, y)
+end
+
+local function SetAngle(angle)
+	SetStored("minimap", "angle", angle ~= DEFAULT_ANGLE and angle or nil)
+	PlaceButton(angle)
 end
 
 local dragAngle
@@ -176,6 +225,7 @@ local function OnDragUpdate()
 end
 
 local ToggleWindow -- defined with the window
+local Refresh -- defined with the controls
 
 local function CreateButton()
 	button = CreateFrame("Button", nil, Minimap)
@@ -215,10 +265,9 @@ local function CreateButton()
 	button:SetScript("OnDragStop", function(self)
 		self:SetScript("OnUpdate", nil)
 		if dragAngle then
-			local angle = RoundAngle(dragAngle)
-			SetStored("minimap", "angle", angle ~= DEFAULT_ANGLE and angle or nil)
+			SetAngle(RoundAngle(dragAngle))
+			Refresh()
 		end
-		PlaceButton(SavedAngle())
 	end)
 	-- The drag's OnUpdate must not outlive it, even if the button hides before the drop.
 	button:SetScript("OnHide", function(self)
@@ -374,16 +423,57 @@ local function CreateChoice(row, spec, changed)
 	end
 end
 
+local callOff -- puts the reset waiting for its second click back to normal; nil while none waits
+
+local function CallOffConfirm()
+	if callOff then
+		local fn = callOff
+		callOff = nil
+		fn()
+	end
+end
+
+-- Makes a button run only on a second click within CONFIRM_SECONDS. showWaiting(waiting) changes how
+-- it looks in between.
+local function RequireConfirm(target, showWaiting, run)
+	local mine -- this button's callOff, from its latest first click
+	target:SetScript("OnClick", function()
+		local confirmed = mine ~= nil and callOff == mine
+		CallOffConfirm()
+		if confirmed then
+			run()
+			return
+		end
+		local function back()
+			showWaiting(false)
+		end
+		mine, callOff = back, back
+		showWaiting(true)
+		C_Timer.After(CONFIRM_SECONDS, function()
+			if callOff == back then
+				CallOffConfirm()
+			end
+		end)
+	end)
+end
+
 local function CreateAction(row, spec, changed)
 	local action = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
 	action:SetSize(ACTION_WIDTH, 22)
 	action:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
 	action:SetText(spec.text)
 	action:SetMotionScriptsWhileDisabled(true)
-	action:SetScript("OnClick", function()
+	local function Run()
 		spec.run()
 		changed()
-	end)
+	end
+	if spec.confirm then
+		RequireConfirm(action, function(waiting)
+			action:SetText(waiting and CONFIRM_TEXT or spec.text)
+		end, Run)
+	else
+		action:SetScript("OnClick", Run)
+	end
 	AddTooltip(action, spec)
 	return function(reason)
 		action:SetEnabled(not reason)
@@ -392,7 +482,8 @@ end
 
 local KINDS = { toggle = CreateToggle, number = CreateNumber, choice = CreateChoice, button = CreateAction }
 
-local function Refresh()
+function Refresh()
+	CallOffConfirm()
 	for _, refresh in ipairs(refreshers) do
 		refresh()
 	end
@@ -427,6 +518,75 @@ local function CreateRow(parent, spec, y)
 	end)
 end
 
+local function HasDefaults(sections)
+	for _, section in ipairs(sections) do
+		for _, setting in ipairs(section.controls) do
+			if setting.default ~= nil then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- What makes a button reset these sections: its tooltip, its confirming click, and its refresh.
+-- showEnabled(enabled) is optional, for a button whose look doesn't follow its state by itself.
+local function MakeReset(target, sections, label, tooltip, showWaiting, showEnabled)
+	target:SetMotionScriptsWhileDisabled(true)
+	AddTooltip(target, {
+		label = label,
+		tooltip = tooltip,
+		disabled = function()
+			return NothingToReset(sections)
+		end,
+	})
+	RequireConfirm(target, showWaiting, function()
+		ResetSections(sections)
+		Refresh()
+	end)
+	table.insert(refreshers, function()
+		local enabled = not NothingToReset(sections)
+		target:SetEnabled(enabled)
+		if showEnabled then
+			showEnabled(enabled)
+		end
+	end)
+end
+
+local function CreateSectionReset(frame, section)
+	local reset = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	reset:SetSize(RESET_WIDTH, 20)
+	reset:SetPoint("TOPRIGHT", frame, "TOPLEFT", CONTROL_X + CONTROL_WIDTH, 4)
+	reset:SetText("Reset")
+	MakeReset(reset, { section }, "Reset " .. section.title, "Puts the settings in this section back to their defaults.",
+		function(waiting)
+			reset:SetText(waiting and CONFIRM_TEXT or "Reset")
+		end)
+end
+
+-- The tab's reset, left of the close button. It belongs to the page, so it shows with its tab.
+local function CreateTabReset(page, group, close)
+	local reset = CreateFrame("Button", nil, page)
+	reset:SetSize(RESET_ICON_SIZE, RESET_ICON_SIZE)
+	reset:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	reset:SetFrameLevel(close:GetFrameLevel()) -- above the window's border
+	reset:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	local icon = reset:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints()
+	icon:SetAtlas("common-icon-undo")
+	local confirm = reset:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	confirm:SetPoint("RIGHT", reset, "LEFT", -4, 0)
+	confirm:SetText(CONFIRM_TEXT)
+	confirm:Hide()
+	MakeReset(reset, group.sections, "Reset " .. group.tab, "Puts every setting on this tab back to its default.",
+		function(waiting)
+			confirm:SetShown(waiting)
+		end,
+		function(enabled)
+			icon:SetAlpha(enabled and 1 or 0.4)
+		end)
+end
+
 -- A section's frame: its title, then a row per control. Returns its height.
 local function CreateSection(page, section, y)
 	local frame = CreateFrame("Frame", nil, page)
@@ -437,6 +597,9 @@ local function CreateSection(page, section, y)
 		local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 		title:SetPoint("TOPLEFT", LABEL_X - 8, 0)
 		title:SetText(section.title)
+		if HasDefaults({ section }) then
+			CreateSectionReset(frame, section)
+		end
 		top = -HEADER_HEIGHT
 	end
 	for _, spec in ipairs(section.controls) do
@@ -534,6 +697,9 @@ local function CreateWindow()
 		page:SetPoint("TOPLEFT", 0, -TOP)
 		page:SetPoint("BOTTOMRIGHT")
 		page:Hide()
+		if HasDefaults(group.sections) then
+			CreateTabReset(page, group, close)
+		end
 		local y = 0
 		for i, section in ipairs(group.sections) do
 			if i > 1 then
@@ -616,13 +782,29 @@ local function IsRecorderPending()
 	return IsRecorderEnabled() ~= (C_AddOns.IsAddOnLoaded(RECORDER) and true or false)
 end
 
+local function CenterWindow()
+	ns.db.window = nil
+	PlaceWindow()
+end
+
 local function AddGeneralSettings()
 	local controls = {}
+	local unlisted = {
+		{ -- whether the window was moved
+			default = false,
+			get = function()
+				return ns.db.window ~= nil
+			end,
+			set = CenterWindow,
+		},
+	}
 	if button then
+		table.insert(unlisted, { default = DEFAULT_ANGLE, get = SavedAngle, set = SetAngle })
 		table.insert(controls, {
 			kind = "toggle",
 			label = "Show minimap button",
 			tooltip = "A button on the edge of the minimap that opens these settings.",
+			default = true,
 			get = function()
 				local db = GetMinimapDB()
 				return not (db and db.hide)
@@ -641,12 +823,22 @@ local function AddGeneralSettings()
 		disabled = function()
 			return not ns.db.window and "The window is in the middle of the screen." or nil
 		end,
+		run = CenterWindow,
+	})
+	table.insert(controls, {
+		kind = "button",
+		label = "Reset all settings",
+		text = "Reset All",
+		tooltip = "Puts the settings on every tab, the minimap button and this window back to their defaults. What you changed in Edit Mode stays.",
+		confirm = true,
+		disabled = function()
+			return NothingToReset(ns.settingsSections)
+		end,
 		run = function()
-			ns.db.window = nil
-			PlaceWindow()
+			ResetSections(ns.settingsSections)
 		end,
 	})
-	ns:AddSettings({ tab = "General", controls = controls })
+	ns:AddSettings({ tab = "General", controls = controls, unlisted = unlisted })
 end
 
 local function AddDebugSettings()

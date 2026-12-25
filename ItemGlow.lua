@@ -161,6 +161,7 @@ local settings = {
 			kind = "toggle",
 			label = "Show quality glow",
 			tooltip = "Adds a bright glow in the quality color around the icons of uncommon and better items, in your bags and wherever else the game shows items.",
+			default = false,
 			get = IsOn,
 			set = Toggle,
 		},

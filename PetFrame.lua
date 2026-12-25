@@ -419,6 +419,7 @@ local function Toggle(key, label, tooltip)
 		kind = "toggle",
 		label = label,
 		tooltip = tooltip,
+		default = false,
 		get = function()
 			return IsOn(key)
 		end,
@@ -436,6 +437,7 @@ local function Number(spec, label, tooltip, dependsOn)
 		tooltip = tooltip,
 		min = spec.min,
 		max = spec.max,
+		default = spec.default,
 		dependsOn = dependsOn,
 		get = function()
 			return GetNumber(spec)
@@ -463,6 +465,7 @@ local BAR_POSITION = {
 	label = "Cast bar position",
 	tooltip = "Whether the cast bar goes above or below the buffs and debuffs. Below them, it moves with the last row.",
 	options = { { value = "above", label = "Above" }, { value = "below", label = "Below" } },
+	default = "below",
 	dependsOn = castBar,
 	disabled = function()
 		return not IsOn("buffs") and 'Turn on "Show pet buffs/debuffs" first.' or nil

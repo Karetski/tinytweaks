@@ -505,6 +505,13 @@ made; change an entry only by superseding it.
   by hand; one set of controls built in one place keeps them consistent, and keeps each module's
   settings next to its own storage (P3) without a module reading another's keys. The Edit Mode
   panels (Position, Group Layout) keep their own controls, next to Blizzard's dialog (D1).
+  Resets (a section, a tab, everything) use the same data: each setting declares its `default`, and
+  a reset calls its `set` with it rather than clearing storage, so the change applies at once and
+  modules need no reset code. A setting without a control (the minimap button's angle, the window's
+  position) goes in the section's `unlisted`. A reset needs a second click within a few seconds
+  instead of a dialog, because `StaticPopupDialogs` is a Blizzard table. Resets leave the per-layout
+  Edit Mode data alone: the window doesn't show it, and restoring frames would mean moving protected
+  ones. Debug recording has no default, so resets leave it as it is.
 
 - **D16. The quality glow and the loot details are regions on Blizzard's own buttons and rows.**
   Elsewhere TinyTweaks parents what it draws to `UIParent` (D2), because Blizzard's layout frames

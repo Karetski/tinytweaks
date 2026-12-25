@@ -532,6 +532,7 @@ local compact = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Makes the headers in the objective tracker smaller, so it takes less room.",
+	default = false,
 	get = IsCompact,
 	set = Toggle,
 }
@@ -540,6 +541,7 @@ local count = { -- added only on a client that tells the numbers
 	kind = "toggle",
 	label = "Show quest count",
 	tooltip = "Shows how many quests are in your quest log, and how many fit, on the Quests header. It turns red when your quest log is full.",
+	default = false,
 	get = IsCountOn,
 	set = ToggleCount,
 }
@@ -553,6 +555,7 @@ local settings = {
 			kind = "toggle",
 			label = "Compact completed quests",
 			tooltip = "Shows only the title of quests that are ready to turn in.",
+			default = false,
 			dependsOn = compact,
 			get = IsCompletedChosen,
 			set = ToggleCompleted,

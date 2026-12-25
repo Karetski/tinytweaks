@@ -206,6 +206,7 @@ local show = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest.",
+	default = false,
 	get = IsOn,
 	set = Toggle,
 }
@@ -223,6 +224,7 @@ local settings = {
 			max = MAX_HIDE_WITHIN,
 			step = HIDE_WITHIN_STEP,
 			unit = "yd",
+			default = DEFAULT_HIDE_WITHIN,
 			dependsOn = show,
 			get = HideWithin,
 			set = function(yards)

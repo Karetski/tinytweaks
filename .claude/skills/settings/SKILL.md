@@ -60,6 +60,7 @@ local enable = {
 	kind = "toggle",
 	label = "Show threat meter",
 	tooltip = "Lists who has the most threat on your target, next to the Target frame while you're in combat.",
+	default = false,
 	get = IsEnabled,
 	set = function(on)
 		Set("enabled", on or nil)
@@ -90,6 +91,11 @@ rather than keeping a flag (the threat meter's preview does this).
 ## 4. The controls
 
 Every control has `kind`, `label`, `tooltip`, and optionally `dependsOn` and `disabled`.
+Every toggle, number and choice also has `default`: the value `get` returns on a new
+install. The section, tab and Reset All resets call `set(default)`; a setting without a
+`default` is never reset (only Debug's recording toggle). A `button` with `confirm = true`
+needs a second click. A stored setting without a control goes in the section's
+`unlisted = { { get, set, default }, … }` so that resets cover it.
 These four kinds are the whole set:
 
 | Kind | Use for | Fields | Looks like |
@@ -97,7 +103,7 @@ These four kinds are the whole set:
 | `toggle` | on/off: a feature, an inclusion | `get() → bool`, `set(bool)` | check button |
 | `number` | any whole number in a range: counts, sizes, distances, offsets | `get() → n`, `set(n)`, `min`, `max`, `step?` (1), `unit?` ("yd") | slider with steppers, plus a box to type the value |
 | `choice` | one of 2–4 named options | `get() → value`, `set(value)`, `options = { { value, label }, … }` | buttons side by side, the selected one lit |
-| `button` | an action, not a state: reset, reload | `text`, `run()` | push button |
+| `button` | an action, not a state: reset, reload | `text`, `run()`, `confirm?` | push button |
 
 Choosing:
 

@@ -687,6 +687,7 @@ local function NumberSetting(spec, label, tooltip, apply)
 		tooltip = tooltip,
 		min = spec.min,
 		max = spec.max,
+		default = spec.default,
 		get = function()
 			return GetNumber(spec)
 		end,
@@ -701,6 +702,7 @@ local enable = {
 	kind = "toggle",
 	label = LABEL,
 	tooltip = "Lists who has the most threat on your target, and your own threat, next to the Target frame while you're in combat.",
+	default = false,
 	get = IsEnabled,
 	set = function(on)
 		Set("enabled", on or nil)
@@ -727,6 +729,7 @@ settings = {
 			label = "Position",
 			tooltip = "The side of the Target frame the meter sits on.",
 			options = SIDE_OPTIONS,
+			default = DEFAULT_SIDE.key,
 			get = function()
 				return GetSide().key
 			end,
@@ -741,6 +744,7 @@ settings = {
 			kind = "toggle",
 			label = "Include pets",
 			tooltip = "Lists pets with the players, in shorter rows like their owner's, with an icon of their kind.",
+			default = true,
 			get = IncludesPets,
 			set = function(on)
 				-- Stored only while off: absent means the default, included.
@@ -756,6 +760,7 @@ settings = {
 			kind = "toggle",
 			label = "Show roles",
 			tooltip = "Shows each player's group role (tank, healer or damage) before their threat. Players without a role show none.",
+			default = true,
 			get = ShowsRoles,
 			set = function(on)
 				-- Stored only while off: absent means the default, shown.
