@@ -51,6 +51,12 @@ local function ShowPosition()
 	options.Reset:SetEnabled(IsPinned() or Get(M.OFFSETS.x) ~= 0 or Get(M.OFFSETS.y) ~= 0)
 end
 
+function M.UpdateRevert()
+	if options then
+		options.Revert:SetEnabled(M.HasUnsavedLook())
+	end
+end
+
 -- Pins the bar's center at x, y from the screen's, with no offset.
 local function Pin(x, y, label)
 	Set(M.X, x)
@@ -99,6 +105,16 @@ local function SetOption(spec, value)
 	M.PlaceBar()
 end
 
+-- As the buttons in Blizzard's dialog (EditModeDialogs.xml), y from the bottom.
+local function CreateOptionsButton(text, y, onClick)
+	local button = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+	button:SetSize(330, 28)
+	button:SetPoint("BOTTOM", 0, y)
+	button:SetText(text)
+	button:SetScript("OnClick", onClick)
+	return button
+end
+
 local function CreateOptions()
 	options = CreateFrame("Frame", nil, UIParent)
 	options:SetFrameStrata("DIALOG")
@@ -130,16 +146,16 @@ local function CreateOptions()
 		ns.NumberControl(M.SCALE, "Scale", "Size of the whole bar, text included.", Get, SetOption),
 		ns.NumberControl(M.WIDTH, "Width", "Length of the bar. Destinations that don't fit are cut off.", Get, SetOption),
 	}, -42)
-	-- As the button in Blizzard's dialog (EditModeSystemSettingsDialogExtraButtonTemplate).
-	local reset = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
-	reset:SetSize(330, 28)
-	reset:SetPoint("BOTTOM", 0, 20)
-	reset:SetText(HUD_EDIT_MODE_RESET_POSITION)
-	reset:SetScript("OnClick", function()
+	options.Reset = CreateOptionsButton(HUD_EDIT_MODE_RESET_POSITION, 20, function()
 		Pin(M.X.default, M.Y.default)
 	end)
-	options.Reset = reset
-	options:SetSize(OPTIONS_WIDTH, height + 100)
+	options.Revert = CreateOptionsButton(HUD_EDIT_MODE_REVERT_CHANGES, 52, function()
+		M.RevertLook()
+		ShowPosition()
+		ns:RefreshControls()
+	end)
+	M.UpdateRevert()
+	options:SetSize(OPTIONS_WIDTH, height + 132)
 
 	position = ns:CreatePositionPanel(options, function(axis, value)
 		Set(M.OFFSETS[axis], value)

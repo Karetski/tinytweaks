@@ -34,8 +34,9 @@ function ns:GetLayoutKey()
 	return activeKey
 end
 
-function ns:GetLayoutDB(create)
-	local key = self:GetLayoutKey()
+-- A layout's data, the active one's unless `key` is another's; nil when there is none, unless `create`.
+function ns:GetLayoutDB(create, key)
+	key = key or self:GetLayoutKey()
 	if not key then
 		return nil
 	end
@@ -51,6 +52,14 @@ end
 -- imported layout starts without any. The player does each in a dialog that Blizzard's manager opens, so
 -- the layouts there are then are compared with those at the next save. PrepareSystemsForSave is that
 -- save's first step: the client applies the layouts after it, and finds the data in place.
+local movedListeners = {}
+
+-- Calls fn(from, to, isCopy) after the data of the layout with the key `from` moved to `to`, was copied there, or was
+-- removed with its layout, when `to` is nil.
+function ns:OnLayoutMoved(fn)
+	table.insert(movedListeners, fn)
+end
+
 local layoutsBefore -- set of layout keys when the dialog opened
 local copiedLayout -- the key of the layout that a new one is a copy of
 
@@ -98,6 +107,11 @@ local function MoveLayoutData()
 		layouts[removed] = nil
 	end
 	layoutsBefore = nil
+	if removed or copiedLayout then
+		for _, fn in ipairs(movedListeners) do
+			ns.Try(fn, removed or copiedLayout, added, not removed)
+		end
+	end
 end
 
 local function FollowLayouts()

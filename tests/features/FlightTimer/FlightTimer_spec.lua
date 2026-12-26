@@ -400,7 +400,7 @@ test("given_edit_mode_when_opened_and_closed_then_a_highlighted_sample_shows_onl
 	A.eq(world:state(bar(world)).mouse, false, "clicks go through it during a flight")
 end)
 
-test("given_edit_mode_when_the_bar_is_dragged_then_its_place_is_saved_per_layout", function()
+test("given_edit_mode_when_the_bar_is_dragged_and_saved_then_its_place_is_kept_per_layout", function()
 	-- Given
 	local world = setup()
 	world:setEditMode(true)
@@ -409,6 +409,7 @@ test("given_edit_mode_when_the_bar_is_dragged_then_its_place_is_saved_per_layout
 	world:dragFrame(bar(world), 100, -50)
 	-- Then
 	A.eq({ offset(world) }, { x + 100, y - 50 })
+	world:saveEditMode()
 	world:switchLayout("Other")
 	A.eq({ offset(world) }, { x, y }, "place in another layout")
 	world:switchLayout("Main")
@@ -418,7 +419,7 @@ test("given_edit_mode_when_the_bar_is_dragged_then_its_place_is_saved_per_layout
 	A.eq({ offset(again) }, { x + 100, y - 50 }, "place after a reload")
 end)
 
-test("given_the_bar_selected_when_options_change_then_they_apply_at_once_and_defaults_store_nothing", function()
+test("given_the_bar_selected_when_options_change_then_they_apply_at_once_and_saving_the_defaults_stores_nothing", function()
 	-- Given
 	local world = setup()
 	world:setEditMode(true)
@@ -430,10 +431,13 @@ test("given_the_bar_selected_when_options_change_then_they_apply_at_once_and_def
 	A.truthy(world:findText(world:state(numberBox(world, "Scale")).parent, "%"), "Scale's unit")
 	A.eq(bar(world):GetScale(), 1.5)
 	A.eq(bar(world):GetWidth(), 300)
+	world:saveEditMode()
 	A.eq(world:saved().layouts["1:Main"].flightTimer, { scale = 150, width = 300 })
 	-- And back at the defaults nothing is stored
+	selectBar(world)
 	world:typeInto(numberBox(world, "Scale"), "100")
 	world:typeInto(numberBox(world, "Width"), "220")
+	world:saveEditMode()
 	A.isNil(world:saved().layouts["1:Main"].flightTimer)
 end)
 
@@ -452,14 +456,17 @@ test("given_the_bar_selected_when_typing_offsets_then_it_moves_from_its_pin", fu
 	world:typeInto(offsetBox(world, "Y Offset"), "-220")
 	-- Then
 	A.eq({ offset(world) }, { x + 30, y - 220 })
+	world:saveEditMode()
 	local again = reload(world)
 	again:setEditMode(true)
 	A.eq({ offset(again) }, { x + 30, y - 220 }, "place after a reload")
 	-- And back at 0 it is at the pin and nothing is stored
+	selectBar(world)
 	world:typeInto(numberBox(world, "Scale"), "100")
 	world:typeInto(offsetBox(world, "X Offset"), "0")
 	world:typeInto(offsetBox(world, "Y Offset"), "0")
 	A.eq({ offset(world) }, { x, y })
+	world:saveEditMode()
 	A.isNil(world:saved().layouts["1:Main"].flightTimer)
 end)
 
@@ -485,6 +492,7 @@ test("given_show_destination_unchecked_when_flying_then_only_the_time_shows", fu
 	selectBar(world)
 	local row = world:state(world:findText(options(world), "Show destination")).parent
 	world:click(world:findKind(row, "CheckButton"))
+	world:saveEditMode()
 	world:setEditMode(false)
 	-- When
 	takeOff(world, CROSSROADS)
@@ -734,6 +742,7 @@ test("given_a_moved_bar_when_its_position_is_reset_then_it_is_back_at_the_defaul
 	A.eq(offsetBox(world, "X Offset"):GetText(), "0")
 	A.truthy(world:findText(position(world), "Default position"))
 	A.eq(reset:IsEnabled(), false)
+	world:saveEditMode()
 	A.eq(world:saved().layouts["1:Main"].flightTimer, { width = 300 }, "its other options stay")
 end)
 
@@ -758,6 +767,7 @@ test("given_the_grid_when_the_bar_is_dropped_near_its_lines_then_it_snaps_to_the
 	A.eq({ dropAt(world, 413, -140) }, { 410, -140 })
 	A.truthy(world:findText(position(world), "Grid line"))
 	-- And what it is pinned to is kept
+	world:saveEditMode()
 	local again = reload(world)
 	again:setEditMode(true)
 	selectBar(again)

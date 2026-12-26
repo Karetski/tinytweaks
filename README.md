@@ -125,7 +125,7 @@ Shows a bar while you're on a flight path, with where you're flying to and the t
 - On any other new route the bar stays full and counts up. After that flight, it knows the time.
 - The Frequent Flier perk is taken into account.
 
-To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode, and red lines show where while you drag it. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout as soon as you change them; Edit Mode's Save and Revert buttons don't affect them.
+To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode, and red lines show where while you drag it. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout, with Edit Mode's **Save** and **Revert All Changes** buttons, like the game's own frames; **Revert Changes** undoes only the bar's. If you close Edit Mode or pick another layout with unsaved changes to the bar, you're asked whether to keep them.
 
 It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweaks** at the bottom of the Edit Mode window. The times it learned are kept.
 

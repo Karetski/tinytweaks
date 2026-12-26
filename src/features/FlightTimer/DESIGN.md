@@ -10,10 +10,10 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   through other stops for each. Computing times from the map was the alternative; it would need the
   flight paths' curves, which the client doesn't give. The bar can't be registered as an Edit Mode system: that
   writes Blizzard's list of systems, and every pass over it would then run tainted (P2). So the bar
-  shows itself while Edit Mode is open, in the art of Blizzard's selection border, and saves its place and
-  look at once, per layout (D5). It reads the grid and
+  shows itself while Edit Mode is open, in the art of Blizzard's selection border, and its place and look
+  are stored per layout (D5). It reads the grid and
   Edit Mode's Snap setting and snaps by the same rules as Blizzard's frames, to the grid and the screen but not to
-  other frames. Save and Revert don't cover it. Its only
+  other frames. Edit Mode's Save and Revert cover it (D27). Its only
   switch, account-wide, is a check box in a TinyTweaks section below Edit Mode's window, anchored to it and not its child, since
   Blizzard's layout code iterates those (D2). One border goes around both, and `SetAlpha` hides the window's
   own meanwhile, so the two look like one window. The settings window has no switch for it, unlike other account-wide settings
@@ -34,3 +34,20 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   the bar hides or Edit Mode closes. It isn't throttled, since late lines would point at the wrong place; it
   returns at once while the bar is held still, and allocates nothing (its budgets pin both). *Why:* without the lines the
   bar jumps when it is dropped, and nothing said where to.
+
+- **D27. The bar's changes are a draft that follows Edit Mode's Save and Revert.** Players expect the bar to behave like the
+  frames beside it: a change shows at once, and is kept only when it is saved. Blizzard's own list of unsaved
+  changes can't have the bar: its `hasActiveChanges` flag is read by the code that saves, closes and switches layouts, which would
+  then run tainted (P2). So a draft is kept in `Look.lua`, and Blizzard's two buttons are enabled for it with
+  `SetEnabled`, a widget call whose scripts only change textures. A click runs Blizzard's own handler, untainted, and post-hooks
+  on what it calls save or drop the draft: `PrepareSystemsForSave` for every save, and for a revert both the button's
+  `OnClick` and `RevertAllChanges`, since the button calls the function it was given at load, past any hook.
+  Blizzard's question about unsaved changes comes up only for its own, and there is no hook before it closes Edit Mode or
+  switches layouts. So when only the bar has changes, TinyTweaks asks afterwards, in a frame of its own, with no way to
+  cancel but opening Edit Mode again. When Blizzard has asked, its answer counts for the bar too.
+  Saving on a preset makes a new layout, as for Blizzard's frames; the draft goes there and the preset keeps what it had.
+  Saving from TinyTweaks' own question is the exception: it stores to the preset, since Blizzard's dialog for a new
+  layout can't be opened from addon code. The check box that turns the timer on or off is account-wide and applies at
+  once, like those of Edit Mode's window. Offsets and typed sizes on Blizzard's frames are still stored at once. On a client without
+  these functions or buttons, so is the bar's look. *Why:* the bar looks like one of Edit Mode's frames, so storing at once
+  read as a bug, and a drag by mistake couldn't be undone.

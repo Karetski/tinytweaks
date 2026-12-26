@@ -117,6 +117,81 @@ function World:createEditModeGlobals()
 	end)
 end
 
+-- Saving and reverting: the manager's two buttons, enabled while a frame has changes that aren't saved
+-- (hasActiveChanges, EM:272-297), and the question Blizzard asks before they would be lost (ED:408-478). A button calls the
+-- function it was given at load (EM:57), so a hook on the manager's field misses a click on Revert All Changes. Closing Edit
+-- Mode always reverts (EM:119). What Blizzard's own frames go back to isn't modelled.
+function World:createUnsavedChanges(manager)
+	local world = self
+	local function button(parent, key, text, onClick)
+		local b = self:newWidget("Button", nil, parent, true)
+		b:SetText(text)
+		self.ws[b].scripts.OnClick = function()
+			world:blizzard(onClick)
+		end
+		self:bset(parent, key, b)
+		return b
+	end
+	self:defineMethod(manager, "HasActiveChanges", function(this)
+		return this.hasActiveChanges
+	end, false)
+	self:defineMethod(manager, "SetHasActiveChanges", function(this, has)
+		this.hasActiveChanges = has
+		this.SaveChangesButton:SetEnabled(has)
+		this.RevertAllChangesButton:SetEnabled(has)
+	end, true)
+	self:defineMethod(manager, "RevertAllChanges", function(this)
+		this:ClearSelectedSystem()
+		world:applyLayoutData({})
+	end, true)
+	self:defineMethod(manager, "SaveLayoutChanges", function(this)
+		if world.layout.layoutType == world.Enum.EditModeLayoutType.Preset then
+			this:ShowNewLayoutDialog()
+		else
+			this:SaveLayouts()
+		end
+	end, true)
+	local save, revertAll = manager.SaveLayoutChanges, manager.RevertAllChanges
+	button(manager, "SaveChangesButton", "Save", function()
+		save(manager)
+	end)
+	button(manager, "RevertAllChangesButton", "Revert All Changes", function()
+		revertAll(manager)
+	end)
+	manager:SetHasActiveChanges(false)
+	self.ws[manager].scripts.OnHide = function()
+		world:blizzard(function()
+			manager:RevertAllChanges()
+			world.unsavedDialog:Hide() -- OnEditModeExit (ED:426)
+		end)
+	end
+
+	local dialog = self:newWidget("Frame", "EditModeUnsavedChangesDialog", self.UIParent, true)
+	self.unsavedDialog = dialog
+	self.ws[dialog].shown = false
+	self:defineMethod(manager, "ShowRevertWarningDialog", function(_, layoutName)
+		world.selectedLayout = layoutName
+		dialog:Show()
+	end, true)
+	self:bset(dialog, "Proceed", function() -- ED:456
+		if world.selectedLayout then
+			world:switchLayout(world.selectedLayout)
+			dialog:Hide()
+		else
+			manager:Hide()
+		end
+	end)
+	button(dialog, "SaveAndProceedButton", "Save and Exit", function()
+		manager:SaveLayoutChanges()
+	end)
+	button(dialog, "ProceedButton", "Exit", function()
+		dialog.Proceed()
+	end)
+	button(dialog, "CancelButton", "Cancel", function()
+		dialog:Hide()
+	end)
+end
+
 function World:createEditMode()
 	local world = self
 	local G = self.G
@@ -153,10 +228,14 @@ function World:createEditMode()
 	self:defineMethod(manager, "SaveLayouts", function(this)
 		this:PrepareSystemsForSave()
 		world:applyLayoutData({})
+		if world.unsavedDialog:IsShown() then
+			world.unsavedDialog.Proceed() -- on "EditMode.SavedLayouts" (ED:418)
+		end
 	end, true)
+	self:createUnsavedChanges(manager)
 	-- EM:1575: reverts unsaved changes, adds the layout, saves and switches to it.
 	self:defineMethod(manager, "MakeNewLayout", function(this, info, layoutType, name)
-		world:applyLayoutData({})
+		this:RevertAllChanges()
 		info.layoutType, info.layoutName = layoutType, name
 		table.insert(world.layouts, info)
 		this:SaveLayouts()
@@ -244,6 +323,7 @@ function World:createEditMode()
 			end
 		end
 		if changed then
+			this:SetHasActiveChanges(true)
 			info.isInDefaultPosition = false
 			if world.dialog then
 				world.dialog:UpdateDialog(frame)
@@ -618,6 +698,9 @@ function World:addSystemFrame(spec)
 		end
 		if def.raw ~= raw then
 			def.raw = raw
+			if world.manager then
+				world.manager:SetHasActiveChanges(true) -- ET:412
+			end
 			this:UpdateSystemSetting(setting)
 		end
 	end, true)

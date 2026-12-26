@@ -84,6 +84,31 @@ function World:applyLayoutData(changes)
 	self:blizzard(function()
 		self.manager:InitSystemAnchors()
 		self.manager:UpdateSystems()
+		self.manager:SetHasActiveChanges(false) -- ClearActiveChangesFlags (EM:1034)
+	end)
+end
+
+-- Clicks Save in Edit Mode's window. On a preset layout Blizzard then asks for the name of a new one: `newName`.
+function World:saveEditMode(newName)
+	self:click(self.manager.SaveChangesButton)
+	if newName then
+		self:blizzard(function()
+			self.manager:MakeNewLayout(wow.deepcopy(self.dialogLayout), self.Enum.EditModeLayoutType.Account, newName)
+		end)
+	end
+end
+
+-- Closes Edit Mode with its X, or picks another layout in its list: with unsaved changes Blizzard asks first (EM:47,
+-- EM:1350); answer that with a click on a button of world.unsavedDialog.
+function World:leaveEditMode(otherLayout)
+	self:blizzard(function()
+		if self.manager:HasActiveChanges() then
+			self.manager:ShowRevertWarningDialog(otherLayout)
+		elseif otherLayout then
+			self:switchLayout(otherLayout)
+		else
+			self.manager:Hide()
+		end
 	end)
 end
 
