@@ -52,8 +52,9 @@ convenient ones, and the unsafe ones are refused mechanically:
 
 - Post-hooks only (`hooksecurefunc`, `HookScript`). Never replace or pre-hook a Blizzard
   function or script.
-- Read Blizzard state; never write fields into Blizzard frames or tables. The one exception
-  is the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14).
+- Read Blizzard state; never write fields into Blizzard frames or tables. The two exceptions
+  are the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14), and `/way` in
+  `SlashCmdList`, Blizzard's registry for addon commands (D22).
 - Never call a Blizzard function that changes Edit Mode state, except `ClearSelectedSystem` outside
   combat (D3). Re-do only the *widget* call Blizzard's handler makes, through the original
   widget methods: `SetAlpha`, and on
@@ -221,6 +222,7 @@ ThreatMeter.lua         feature: who has the most threat on the player's target,
 PetFrame.lua            feature: the pet's buffs, debuffs and a cast bar under Blizzard's pet frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, and a quest log count
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown; removes a reached pin
+Waypoints.lua           feature: /way and a stand-in for the TomTom global, both setting the player's map pin
 FlightTimes.lua         data: how long flights take, from InFlight (MIT)
 FlightTimer.lua         feature: a bar during flight paths with the time left, moved in Edit Mode
 ItemGlow.lua            feature: a quality-colored glow inside the border of item icons
@@ -342,6 +344,7 @@ Core.lua  ←  EditModeFineTune.lua
           ←  PetFrame.lua
           ←  QuestTracker.lua
           ←  WaypointMarker.lua
+          ←  Waypoints.lua
           ←  FlightTimer.lua  (and its data, FlightTimes.lua)
           ←  ItemGlow.lua
           ←  LootInfo.lua
@@ -513,7 +516,7 @@ made; change an entry only by superseding it.
   opens, moves and changes settings in combat. Its position is stored account-wide as an offset
   from the screen's center (`TinyTweaksDB.window`) rather than left to the client's own frame
   cache, so it is the same for every character and Reset can clear it. Escape: the window's name
-  is appended to `UISpecialFrames`, the one write to a Blizzard table TinyTweaks makes, and the
+  is appended to `UISpecialFrames`, a write to a Blizzard table (D22 has the only other one), and the
   reason the window has a global name (`TinyTweaksSettings`; its template derives a few more,
   such as `TinyTweaksSettingsBg`). Blizzard reads that list only inside
   `securecall("CloseSpecialWindows")` (`UIParentPanelManager.lua`, `CloseWindows`), which keeps an
@@ -640,6 +643,23 @@ made; change an entry only by superseding it.
   save, in a post-hook on `PrepareSystemsForSave`. *Why:* that is the save's first step, so the data is in
   place before the client applies the layouts; a post-hook on `RenameLayout` or `MakeNewLayout` runs after
   the save, and could be too late.
+- **D22. Waypoints are the player's one map pin, set by `/way` and by a stand-in for TomTom.** The client
+  holds, draws and tracks one pin, so TinyTweaks stores and draws nothing of its own: a new waypoint replaces
+  the last one, and there is no list, title, arrow or minimap pin. Rejected: a queue of waypoints, which
+  needs saved data for points the map can't show. Other addons offer waypoints only while a global named
+  `TomTom` has `AddWaypoint`, so TinyTweaks provides one with that and `RemoveWaypoint`. It is decided at
+  `PLAYER_LOGIN`, when every enabled addon has loaded: if something else provides `TomTom`, TinyTweaks adds
+  neither the global nor `/way`. This makes three exceptions: the globals `TomTom` and
+  `SLASH_TINYTWEAKS_WAY1`, and a key in Blizzard's `SlashCmdList`. That table is Blizzard's registry for addon
+  commands; it is global because addons use it directly (`SlashCommandsRegistry.lua`), secure commands are
+  kept in a separate private table that is looked up first, and Blizzard reads addon entries inside
+  `secureexecuterange` (`ChatFrameUtil.lua`, `ImportListToHash`), which contains their taint. Neither has a
+  switch in the settings (compare D19), because neither does anything until the player types the command or
+  clicks another addon's waypoint. Known risk: a pin set while the world map is open is redrawn inside our
+  call (D13), possibly tainted. Waiting for the map to close would make waypoints clicked on the map seem
+  broken, so the pin is set at once; playing showed no blocked action, but no taint.log confirms it.
+  *Why:* `/way` and other addons' waypoints are what players keep TomTom for once the native marker shows
+  the way.
 
 ## Sources
 

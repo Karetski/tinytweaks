@@ -271,7 +271,7 @@ end
 local show = {
 	kind = "toggle",
 	label = LABEL,
-	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest. A pin is removed when you reach it.",
+	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin, or type /way 49 50) or a quest. A pin is removed when you reach it.",
 	default = true,
 	get = IsOn,
 	set = Toggle,

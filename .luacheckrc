@@ -2,9 +2,8 @@
 --
 -- The addon runs in the WoW client's Lua 5.1 with WoW's globals. Every WoW global the addon reads
 -- is listed below on purpose: a new global is a new dependency on Blizzard's API surface and
--- should be added here deliberately, not silenced. The addon writes exactly one global from Lua,
--- its SavedVariables table; the settings window's frame name is a global too, set by CreateFrame
--- (decision D14).
+-- should be added here deliberately, not silenced. The globals the addon writes from Lua are listed
+-- under `globals`; the settings window's frame name is a global too, set by CreateFrame (decision D14).
 
 std = "lua51"
 max_line_length = false
@@ -22,6 +21,10 @@ ignore = {
 
 globals = {
 	"TinyTweaksDB",
+	-- Waypoints.lua, decision D22
+	"SLASH_TINYTWEAKS_WAY1",
+	"SlashCmdList",
+	"TomTom",
 }
 
 read_globals = {
@@ -109,6 +112,7 @@ read_globals = {
 	"TaxiGetNodeSlot",
 	"TaxiRequestEarlyLanding",
 	"TooltipDataProcessor",
+	"UiMapPoint",
 	"UIErrorsFrame",
 	"UIParent",
 	"UISpecialFrames",

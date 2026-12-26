@@ -94,9 +94,21 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 **Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
 ### Waypoint marker
-Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
+Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin, or use [`/way`](#waypoints). A quest you track also gets the marker.
 
 It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. A pin's marker leads you all the way, and the pin is removed when you come within 10 yards of it, except on a flight path or while the world map is open. A quest's marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the quest's area, and comes back when you move away. The marker stays hidden while its target is on another continent.
+
+### Waypoints
+Type `/way` to put the game's map pin at a spot and track it:
+
+- `/way 49 50`: in the zone you're in.
+- `/way The Barrens 49 50`: in another zone, by its full name.
+- `/way #1413 49 50`: on a map, by its ID.
+- `/way clear`: removes the pin.
+
+There's one pin at a time, so a new waypoint replaces the last one. Anything after the coordinates is ignored.
+
+Addons that send their waypoints to TomTom, such as Questie, set the same pin. If TomTom itself is installed and enabled, it keeps `/way` and those waypoints, and TinyTweaks leaves both alone.
 
 ### Flight timer
 Shows a bar while you're on a flight path, with where you're flying to and the time left.

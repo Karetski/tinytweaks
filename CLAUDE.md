@@ -11,7 +11,8 @@ is described in `README.md`.
 
 **Blizzard's UI stays authoritative and untainted.** TinyTweaks only post-hooks, reads
 Blizzard state and repeats widget calls; it never writes Blizzard tables or frame fields
-(one recorded exception: the settings window's name in `UISpecialFrames`, decision D14),
+(two recorded exceptions: the settings window's name in `UISpecialFrames`, decision D14, and
+`/way` in `SlashCmdList`, decision D22),
 never calls Blizzard's Edit Mode functions (one recorded exception: `ClearSelectedSystem`,
 decision D3), never parents into Blizzard layout frames, and never touches protected
 frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Load the
@@ -27,6 +28,7 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `ThreatMeter.lua` | Who has the most threat on the player's target, next to the Target frame |
 | `QuestTracker.lua` | A compact objective tracker and the quest count |
 | `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown; a reached pin is removed |
+| `Waypoints.lua` | `/way` and a stand-in for the `TomTom` global, both setting the player's map pin |
 | `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
 | `FlightTimer.lua`, `FlightTimes.lua` | A countdown bar during flight paths, moved in Edit Mode; the flight times it starts with (data from InFlight, MIT) |
 | `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |
@@ -95,8 +97,8 @@ coding conduct imported above comes from the same place.
 
 ## Conventions
 
-- Lua 5.1. Tabs. Everything `local`; the only globals are `TinyTweaksDB` and the settings
-  window's frame name (decision D14).
+- Lua 5.1. Tabs. Everything `local`; the only globals are `TinyTweaksDB`, the settings
+  window's frame name (decision D14), and `SLASH_TINYTWEAKS_WAY1` and `TomTom` (decision D22).
 - Each module: `local M = {}; table.insert(ns.modules, M)` and an `M:Init()`.
 - Blizzard API: probe before use (`Enum.X and Enum.X.Y`, `type(obj.Method) == "function"`).
 - Player-facing text: short, plain, Blizzard's tone; numbers without trailing zeros;

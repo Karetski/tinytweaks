@@ -33,6 +33,9 @@ player can notice; development tooling and refactors don't belong here.
   with **Show waypoint marker** on the Map & Quests tab of the settings. A pin is removed once you're
   within 10 yards of it. A quest's marker fades out once you're closer than **Hide within** (150 yards by
   default) or inside the quest's area. The marker stays hidden while the target is on another continent.
+- Waypoints: type `/way 49 50`, or `/way The Barrens 49 50` for another zone, to place the game's map pin
+  and track it, and `/way clear` to remove it. Addons that send waypoints to TomTom, such as Questie, set the
+  same pin. While TomTom is enabled, it handles both instead.
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
   the other sections), with the quests moved up into the room they leave. Turn it off with
   **Compact quest tracker** on the Map & Quests tab of the settings. **Compact completed quests**
