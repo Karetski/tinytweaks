@@ -66,23 +66,10 @@ local function CreateOffsetRow(panel, previous, labelText, hint, commit, refresh
 	end, row)
 	row.Slider = slider
 
-	local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-	box:SetSize(BOX_WIDTH, 20)
+	local box = ns.CreateValueBox(row, BOX_WIDTH, 7, function(value)
+		commit(Round1(value))
+	end, refresh)
 	box:SetPoint("LEFT", slider, "RIGHT", 10, 0)
-	box:SetAutoFocus(false)
-	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(7)
-	box:SetScript("OnEnterPressed", function(self)
-		local value = ns.ParseNumber(self:GetText())
-		if value then
-			commit(Round1(value))
-		end
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEscapePressed", function(self)
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEditFocusLost", refresh)
 	box:SetScript("OnEnter", function(self)
 		ns:ShowTooltip(self, labelText, hint .. "\nDrag the slider, or type any value and press Enter.")
 	end)

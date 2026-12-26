@@ -359,20 +359,13 @@ local function RefreshInput(box)
 	end
 end
 
-local function CommitInput(box)
+local function CommitInput(value, box)
 	local frame, setting = box.systemFrame, box.setting
 	if not frame or not setting then
 		return
 	end
 	if InCombatLockdown() and frame:IsProtected() then
 		UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
-		RefreshInput(box)
-		return
-	end
-
-	local value = ns.ParseNumber(box:GetText())
-	if not value then
-		RefreshInput(box)
 		return
 	end
 
@@ -385,25 +378,11 @@ local function CommitInput(box)
 	end
 
 	M:SetValue(frame, setting, value)
-	RefreshInput(box)
 end
 
 local function CreateInput(sliderFrame)
-	local box = CreateFrame("EditBox", nil, sliderFrame, "InputBoxTemplate")
-	box:SetSize(40, 20)
-	box:SetAutoFocus(false)
-	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(7)
+	local box = ns.CreateValueBox(sliderFrame, 40, 7, CommitInput, RefreshInput)
 	box:SetPoint("LEFT", sliderFrame.Slider, "RIGHT", 6, 0)
-
-	box:SetScript("OnEnterPressed", function(self)
-		CommitInput(self)
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEscapePressed", function(self)
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEditFocusLost", RefreshInput)
 	box:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("TinyTweaks")

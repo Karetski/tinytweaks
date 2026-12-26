@@ -137,17 +137,6 @@ local function CreateNumber(row, spec, changed)
 	local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
 	slider:SetWidth(SLIDER_WIDTH)
 	slider:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
-	local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-	box:SetSize(BOX_WIDTH, 20)
-	box:SetPoint("LEFT", slider, "RIGHT", 12, 0)
-	box:SetAutoFocus(false)
-	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(math.max(#tostring(spec.min), #tostring(spec.max)))
-	if spec.unit then
-		local unit = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-		unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
-		unit:SetText(spec.unit)
-	end
 
 	local shown -- the value on the slider
 	local function Apply(value)
@@ -163,18 +152,15 @@ local function CreateNumber(row, spec, changed)
 			Apply(value)
 		end
 	end, row)
-	box:SetScript("OnEnterPressed", function(self)
-		local value = ns.ParseNumber(self:GetText())
-		if value then
-			Apply(value)
-		end
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEscapePressed", function(self)
-		self:ClearFocus()
-	end)
-	-- Shows the value again: the typed one, snapped, or the one it had.
-	box:SetScript("OnEditFocusLost", changed)
+
+	-- Leaving the box shows the value again: the typed one, snapped, or the one it had.
+	local box = ns.CreateValueBox(row, BOX_WIDTH, math.max(#tostring(spec.min), #tostring(spec.max)), Apply, changed)
+	box:SetPoint("LEFT", slider, "RIGHT", 12, 0)
+	if spec.unit then
+		local unit = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
+		unit:SetText(spec.unit)
+	end
 	AddSliderTooltip(slider, spec)
 	Controls.AddTooltip(box, spec)
 
@@ -322,4 +308,25 @@ function ns:CreateControls(parent, controls, y)
 		CreateRow(parent, spec, y - (i - 1) * ROW_HEIGHT)
 	end
 	return #controls * ROW_HEIGHT
+end
+
+-- The number control of a setting declared as spec = { min, max, step?, unit?, default?, ... }. get(spec) and
+-- set(spec, value) read and store it.
+function ns.NumberControl(spec, label, tooltip, get, set)
+	return {
+		kind = "number",
+		label = label,
+		tooltip = tooltip,
+		min = spec.min,
+		max = spec.max,
+		step = spec.step,
+		unit = spec.unit,
+		default = spec.default,
+		get = function()
+			return get(spec)
+		end,
+		set = function(value)
+			set(spec, value)
+		end,
+	}
 end

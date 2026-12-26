@@ -63,7 +63,7 @@ local DEBUFF_BORDER = 40 / 30 -- the border's size to the icon's, as on the play
 local RIGHT, TOP = 118, -43 -- the end of the pet frame's bars and the bottom of its art, from its top left corner
 local BAR_HEIGHT = 8 -- without its border
 local BAR_TEXT_SCALE = 0.8 -- the small font at 8 points instead of 10
--- Blizzard's cast bar is 11 tall; its frame reaches 2 out of it, its background 1, and its spark is 8x20
+-- Blizzard's cast bar is 11 tall; its frame reaches 2 out of it, and its spark is 8x20
 -- (CastingBarFrame.xml). The same in this bar's size:
 local ART_SCALE = BAR_HEIGHT / 11
 local BAR_EDGE = 2 * ART_SCALE
@@ -277,28 +277,11 @@ local function SyncScale()
 	end
 end
 
--- Adds a piece of Blizzard's cast bar art that reaches `edge` out of the bar. It is scaled as a whole to
--- the bar's height and only its middle stretches to the width, so its ends keep their shape.
-local function AddArt(atlas, layer, sublevel, edge)
-	local texture = bar:CreateTexture(nil, layer, nil, sublevel)
-	texture:SetAtlas(atlas)
-	local info = C_Texture.GetAtlasInfo(atlas)
-	local scale = info and (BAR_HEIGHT + 2 * edge) / info.height or 1
-	if info then
-		texture:SetTextureSliceMargins(info.height / 2, 0, info.height / 2, 0)
-		texture:SetScale(scale)
-	end
-	edge = edge / scale -- offsets are in the texture's scale
-	texture:SetPoint("TOPLEFT", bar, "TOPLEFT", -edge, edge)
-	texture:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", edge, -edge)
-end
-
 local function CreateBar()
 	bar = CreateFrame("StatusBar", nil, holder, "DisableUntrustedLayoutScriptsTemplate")
 	bar:SetHeight(BAR_HEIGHT)
 	bar:Hide()
-	AddArt("ui-castingbar-background", "BACKGROUND", 2, ART_SCALE)
-	AddArt("ui-castingbar-frame", "ARTWORK", 4, BAR_EDGE)
+	ns.AddCastBarArt(bar, BAR_HEIGHT)
 
 	bar.Spark = bar:CreateTexture(nil, "OVERLAY", nil, 2)
 	bar.Spark:SetAtlas("ui-castingbar-pip")
@@ -440,23 +423,15 @@ local function Toggle(key, label, tooltip)
 	}
 end
 
+local function SetNumber(spec, value)
+	Set(spec.key, value)
+	Place()
+end
+
 local function Number(spec, label, tooltip, dependsOn)
-	return {
-		kind = "number",
-		label = label,
-		tooltip = tooltip,
-		min = spec.min,
-		max = spec.max,
-		default = spec.default,
-		dependsOn = dependsOn,
-		get = function()
-			return GetNumber(spec)
-		end,
-		set = function(value)
-			Set(spec.key, value)
-			Place()
-		end,
-	}
+	local control = ns.NumberControl(spec, label, tooltip, GetNumber, SetNumber)
+	control.dependsOn = dependsOn
+	return control
 end
 
 local buffs = Toggle("buffs", "Show pet buffs/debuffs",

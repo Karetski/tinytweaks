@@ -669,21 +669,10 @@ end
 
 -- A number setting, stored under spec.key; apply() puts a new value into effect.
 local function NumberSetting(spec, label, tooltip, apply)
-	return {
-		kind = "number",
-		label = label,
-		tooltip = tooltip,
-		min = spec.min,
-		max = spec.max,
-		default = spec.default,
-		get = function()
-			return GetNumber(spec)
-		end,
-		set = function(value)
-			Set(spec.key, value)
-			apply()
-		end,
-	}
+	return ns.NumberControl(spec, label, tooltip, GetNumber, function(_, value)
+		Set(spec.key, value)
+		apply()
+	end)
 end
 
 local enable = {

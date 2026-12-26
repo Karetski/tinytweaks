@@ -46,7 +46,7 @@ local _, ns = ...
 local M = {}
 table.insert(ns.modules, M)
 
-local SCALE = { key = "scale", default = 100, min = 50, max = 200 } -- percent
+local SCALE = { key = "scale", default = 100, min = 50, max = 200, unit = "%" }
 local WIDTH = { key = "width", default = 220, min = 100, max = 500 }
 local X = { key = "x", default = 0 }
 local Y = { key = "y" } -- its default depends on the screen's height: see Place
@@ -213,22 +213,6 @@ end
 
 -- The bar -----------------------------------------------------------------------------------------
 
--- Adds a piece of Blizzard's cast bar art that reaches `edge` out of the bar, scaled to its height
--- with only the middle stretched.
-local function AddArt(atlas, layer, sublevel, edge)
-	local texture = bar:CreateTexture(nil, layer, nil, sublevel)
-	texture:SetAtlas(atlas)
-	local info = C_Texture.GetAtlasInfo(atlas)
-	local scale = info and (HEIGHT + 2 * edge) / info.height or 1
-	if info then
-		texture:SetTextureSliceMargins(info.height / 2, 0, info.height / 2, 0)
-		texture:SetScale(scale)
-	end
-	edge = edge / scale -- offsets are in the texture's scale
-	texture:SetPoint("TOPLEFT", bar, "TOPLEFT", -edge, edge)
-	texture:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", edge, -edge)
-end
-
 -- Puts the bar where the active layout has it. Its offsets are in its own scale.
 local function Place()
 	if not bar or not IsOn() then
@@ -339,22 +323,9 @@ local function PlaceOptions()
 	end
 end
 
-local function Option(spec, label, tooltip, unit)
-	return {
-		kind = "number",
-		label = label,
-		tooltip = tooltip,
-		unit = unit,
-		min = spec.min,
-		max = spec.max,
-		get = function()
-			return Get(spec)
-		end,
-		set = function(value)
-			Set(spec, value)
-			Place()
-		end,
-	}
+local function SetOption(spec, value)
+	Set(spec, value)
+	Place()
 end
 
 local function CreateOptions()
@@ -385,8 +356,8 @@ local function CreateOptions()
 				Place()
 			end,
 		},
-		Option(SCALE, "Scale", "Size of the whole bar, text included.", "%"),
-		Option(WIDTH, "Width", "Length of the bar. Destinations that don't fit are cut off."),
+		ns.NumberControl(SCALE, "Scale", "Size of the whole bar, text included.", Get, SetOption),
+		ns.NumberControl(WIDTH, "Width", "Length of the bar. Destinations that don't fit are cut off.", Get, SetOption),
 	}, -42)
 	-- As the button in Blizzard's dialog (EditModeSystemSettingsDialogExtraButtonTemplate).
 	local reset = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
@@ -467,8 +438,7 @@ local function CreateBar()
 	end)
 	bar:SetScript("OnDragStop", OnDragStop)
 	bar:Hide()
-	AddArt("ui-castingbar-background", "BACKGROUND", 2, 1)
-	AddArt("ui-castingbar-frame", "ARTWORK", 4, 2)
+	ns.AddCastBarArt(bar, HEIGHT)
 
 	bar.Name = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	bar.Time = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

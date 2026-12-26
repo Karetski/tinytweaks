@@ -426,6 +426,7 @@ test("given_the_bar_selected_when_options_change_then_they_apply_at_once_and_def
 	world:typeInto(numberBox(world, "Scale"), "150")
 	world:typeInto(numberBox(world, "Width"), "300")
 	-- Then
+	A.truthy(world:findText(world:state(numberBox(world, "Scale")).parent, "%"), "Scale's unit")
 	A.eq(bar(world):GetScale(), 1.5)
 	A.eq(bar(world):GetWidth(), 300)
 	A.eq(world:saved().layouts["1:Main"].flightTimer, { scale = 150, width = 300 })

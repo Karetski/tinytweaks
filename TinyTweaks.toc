@@ -11,6 +11,7 @@ src\core\EditMode.lua
 src\core\Layouts.lua
 src\core\Start.lua
 src\ui\Widgets.lua
+src\ui\CastBarArt.lua
 src\ui\Controls.lua
 src\ui\PositionPanel.lua
 src\settings\Registry.lua
