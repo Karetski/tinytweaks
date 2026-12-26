@@ -55,6 +55,21 @@ cause, the rule it violates, the fix in place. Add one entry per newly discovere
   their default position. `ApplyOffset` in `EditModePosition.lua` moves frames with
   `SetPointBase`. The emulator flags an addon call to any of the three overrides.
 
+## A frame whose size Blizzard doesn't take from the size slider
+
+- **Symptom:** after a typed size, the Focus or Boss frames with their larger size turned off, or the
+  cast bar locked to a scaled player frame, jump to the size slider's value on the next layout update.
+- **Root cause:** for these Blizzard's size handler sets another scale (1, 0.75, or the slider's divided
+  by the player frame's), and mostly only when the checkbox changes. Restoring `GetSettingValue / 100`
+  overwrites it, and nothing puts it back.
+- **Rule:** repeat a handler's widget call only under the conditions in which the handler makes it; in
+  every other case leave the frame alone. The same goes for anchors: a frame without an offset is
+  already where Blizzard wants it, which isn't always its stored pin.
+- **Fix in place:** `RestoreFrame` in `EditModeFineTune.lua` restores the slider's value only while the
+  handler uses it, or for a managed frame back in its default position. `ApplyOffset` in
+  `EditModePosition.lua` moves only frames with an offset. The emulator models the special cases in
+  `SizedByBlizzard` and `attachCastBar`.
+
 ## Writing Blizzard settings tables
 
 - **Symptom:** tainted saves, or settings that revert.

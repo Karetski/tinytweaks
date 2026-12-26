@@ -57,18 +57,18 @@ Inside a section, order controls as:
 ## 3. Declare it
 
 ```lua
+local Get, Set = ns.AccountSettings("threatMeter", { enabled = true, rows = 5 }) -- every key's default
+
 local enable = {
 	kind = "toggle",
 	label = "Show threat meter",
 	tooltip = "Lists who has the most threat on your target, next to the Target frame while you're in combat.",
 	default = true,
-	get = IsEnabled, -- Get("enabled") ~= false: absent means on
+	get = function()
+		return Get("enabled")
+	end,
 	set = function(on)
-		if on then
-			Set("enabled", nil)
-		else
-			Set("enabled", false)
-		end
+		Set("enabled", on)
 		SetWatching(on)
 	end,
 }
@@ -149,9 +149,9 @@ then change `Options.lua` (Controls), the emulator, `options_spec.lua`, this tab
 
 - Account-wide, one table per module: `TinyTweaksDB.<feature> = { … }`. Never read another
   module's keys (P3).
-- A key is absent while at its default, and the table is absent while every key is
-  (`Set(key, value ~= DEFAULT and value or nil)`; for a default-true flag store `false`
-  only while off, with an explicit `if`, not `not on and false or nil`, which is always nil).
+- Read and write it with the `Get` and `Set` that `ns.AccountSettings(name, defaults)` returns, called
+  once as the file loads. A key is absent while at its default, and the table is absent while every key
+  is; the helper takes care of both, also for data saved by an earlier version.
 - Document the keys in the module's doc block and in the storage schema in
   `docs/ARCHITECTURE.md`. Changing an existing key's meaning or format needs a migration
   (P9).

@@ -43,8 +43,9 @@ line wrote, or run because this line called it?* If yes, it is forbidden.
 - **Lint** (`python3 tools/check.py --only taint`): flags the same patterns statically.
   A line that is genuinely safe takes `-- taint-ok: <reason>`; the reason must name why
   secure code never reads the result. Prefer refining the rule over adding escapes.
-- **In game**: `/console taintLog 1`, reproduce, then read
-  `_forever_/Logs/taint.log` (see the `ingame-verify` skill). Turn it off afterwards.
+- **In game**: `/console taintLog 2`, reproduce, then read
+  `_forever_/Logs/taint.log` (see the `ingame-verify` skill). Turn it off afterwards. At level 1
+  only blocked actions are logged, so a missing log proves nothing.
 
 ## Patterns
 

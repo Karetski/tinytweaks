@@ -75,7 +75,7 @@ The watcher's output is the report. Then:
 - **taint.log**: any TinyTweaks block is a failure. An `ADDON_ACTION_BLOCKED` names the
   addon that tripped the protected call, which isn't always the one that introduced the
   taint; follow the chain back to the first tainted read. If the report says there is no
-  taint.log and `taintLog` isn't 1, the client refused the setting; say that taint wasn't
+  taint.log and `taintLog` isn't 2, the client refused the setting; say that taint wasn't
   checked.
 - **Saved records vs. frames**: every FAIL is a bug in the addon or in the check. INFO
   lines explain records that are inactive by design (slider moved, frame re-pinned).
