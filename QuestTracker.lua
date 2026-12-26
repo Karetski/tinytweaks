@@ -89,14 +89,14 @@ local busy = false -- set while TinyTweaks makes the widget calls its own hooks 
 
 -- Storage ---------------------------------------------------------------------------------------
 
+local Get, Set = ns.AccountSettings("questTracker", { compact = true, completed = true, count = true })
+
 local function IsCompact()
-	local db = ns.db.questTracker
-	return db == nil or db.compact ~= false
+	return Get("compact")
 end
 
 local function IsCompletedChosen()
-	local db = ns.db.questTracker
-	return db == nil or db.completed ~= false
+	return Get("completed")
 end
 
 local function IsCompletedCompact()
@@ -104,19 +104,7 @@ local function IsCompletedCompact()
 end
 
 local function IsCountOn()
-	local db = ns.db.questTracker
-	return db == nil or db.count ~= false
-end
-
--- Stored only while off: absent means the default, on.
-local function SetValue(key, on)
-	local db = ns.db.questTracker or {}
-	if on then
-		db[key] = nil
-	else
-		db[key] = false
-	end
-	ns.db.questTracker = next(db) ~= nil and db or nil
+	return Get("count")
 end
 
 -- Compute ---------------------------------------------------------------------------------------
@@ -354,7 +342,7 @@ local function ApplyAll()
 end
 
 local function Toggle(on)
-	SetValue("compact", on)
+	Set("compact", on)
 	if on then
 		for header in pairs(headers) do
 			ReadHeader(header)
@@ -367,7 +355,7 @@ local function Toggle(on)
 end
 
 local function ToggleCompleted(on)
-	SetValue("completed", on)
+	Set("completed", on)
 	Run(ApplySections)
 end
 
@@ -400,7 +388,7 @@ local function UpdateCount()
 end
 
 local function ToggleCount(on)
-	SetValue("count", on)
+	Set("count", on)
 	UpdateCount()
 end
 
