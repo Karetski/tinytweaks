@@ -224,6 +224,10 @@
 	     get a gray border, poor ones none (Blizzard_Colors/Mainline/ColorConstants.lua:21). Some
 	     windows then set the border's color or hide it directly: read mail turns gray
 	     (MailFrame.lua:383), an empty inspect slot hides it (InspectPaperDollFrame.lua:263).
+	     Quest rewards aren't ItemButtons: their border has no size, only two anchors that stretch it over
+	     the 39 px icon (IB.xml:165-200, Blizzard_UIPanels_Game/Vanilla/QuestInfo.xml:50). Blizzard colors
+	     a new one before positioning it (QuestInfo.lua:549-582). Inferred from a screenshot: until then
+	     the border's GetSize is that of its texture, 64 px.
 	 20. Loot window (Blizzard_UIPanels_Game/Mainline/LootFrame.lua, LF, and .xml). Its rows are pooled;
 	     one is created the first time it is needed and takes its Init from the mixin table then, so a
 	     post-hook on LootFrameItemElementMixin.Init made at load reaches every row. Item and currency
@@ -1921,6 +1925,20 @@ function World:addItemButton(parent, size)
 				self.G.SetItemButtonBorderVertexColor(this, color[1], color[2], color[3])
 			end
 		end, true)
+		return button
+	end)
+end
+
+-- A quest reward's button as Blizzard has just created it: not positioned yet, its border stretched over
+-- a 39 px icon and still the size of its texture (header, 19).
+function World:addRewardButton()
+	local button = self:addItemButton(nil, 64)
+	return self:blizzard(function()
+		local icon = self:newWidget("Texture", nil, button, true)
+		icon:SetSize(39, 39)
+		button.Icon = icon
+		button.IconBorder:SetPoint("TOPLEFT", icon)
+		button.IconBorder:SetPoint("BOTTOMRIGHT", icon)
 		return button
 	end)
 end

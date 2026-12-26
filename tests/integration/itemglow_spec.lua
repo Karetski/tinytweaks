@@ -127,6 +127,19 @@ test("given_a_larger_icon_when_it_glows_then_the_glow_is_larger_in_proportion", 
 	A.near(world:addonTexture(large):GetWidth(), 2 * world:addonTexture(small):GetWidth(), 0.01)
 end)
 
+test("given_a_new_quest_reward_button_when_blizzard_colors_it_before_positioning_it_then_the_glow_fits_its_icon", function()
+	-- Given
+	local world = setup()
+	toggle(world)
+	local reward, sameSize = world:addRewardButton(), world:addItemButton(nil, 39)
+	-- When
+	world:setItemQuality(reward, "Uncommon")
+	world:setItemQuality(sameSize, "Uncommon")
+	-- Then
+	A.near(world:addonTexture(reward):GetWidth(), world:addonTexture(sameSize):GetWidth(), 0.01)
+	A.near(world:addonTexture(reward):GetHeight(), world:addonTexture(sameSize):GetHeight(), 0.01)
+end)
+
 test("given_items_already_showing_when_the_glow_is_turned_on_off_and_on_then_they_follow_at_once", function()
 	-- Given
 	local world = setup()

@@ -69,8 +69,19 @@ local function Refresh(border)
 	glow:SetShown(border:IsShown() and IsColored(r, g, b))
 end
 
+-- A border stretched between two anchors gets its size from the region it covers. Until the button is
+-- positioned, its own GetSize is its texture's, and Blizzard colors new quest rewards before that.
+local function SizeOf(button, border)
+	local region = border
+	while region ~= button and region:GetNumPoints() > 1 do
+		local _, covered = region:GetPoint(1)
+		region = covered or button
+	end
+	return region:GetSize()
+end
+
 local function CreateGlow(button, border)
-	local width, height = border:GetSize()
+	local width, height = SizeOf(button, border)
 	if width == 0 or height == 0 then
 		width, height = DEFAULT_SIZE, DEFAULT_SIZE
 	end
