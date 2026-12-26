@@ -369,8 +369,7 @@ local function CommitInput(box)
 		return
 	end
 
-	local text = box:GetText():gsub("[%%%s]", ""):gsub(",", ".")
-	local value = tonumber(text)
+	local value = ns.ParseNumber(box:GetText())
 	if not value then
 		RefreshInput(box)
 		return

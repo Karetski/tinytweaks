@@ -579,7 +579,7 @@ local function CreateSpacingBox(row, key, labelText, anchor, x)
 	box:SetJustifyH("CENTER")
 	box:SetMaxLetters(3)
 	box:SetScript("OnEnterPressed", function(self)
-		local value = tonumber(self:GetText())
+		local value = ns.ParseNumber(self:GetText())
 		if value then
 			SetConfig(key, math.max(0, math.min(100, math.floor(value))))
 		end

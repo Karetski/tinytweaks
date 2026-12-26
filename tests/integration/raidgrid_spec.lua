@@ -135,6 +135,8 @@ test("given_spacing_input_when_out_of_range_or_fractional_then_it_is_clamped_to_
 	-- Then
 	A.eq(config(world).hSpacing, 100)
 	A.eq(config(world).vSpacing, 3)
+	spacing(world, "Vert.", "5,5")
+	A.eq(config(world).vSpacing, 5, "a decimal comma")
 end)
 
 test("given_a_group_with_no_members_when_the_grid_is_placed_then_other_groups_keep_their_cells", function()

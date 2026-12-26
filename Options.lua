@@ -158,11 +158,6 @@ local function Snap(value, spec)
 	return math.max(spec.min, math.min(spec.max, value))
 end
 
--- A typed number: spaces dropped, a decimal comma read as a point; nil if it isn't a number.
-local function ParseNumber(text)
-	return tonumber((text:gsub("%s", ""):gsub(",", ".")))
-end
-
 -- Why a control is disabled, or nil while it is enabled.
 local function DisabledReason(spec)
 	if spec.dependsOn and not spec.dependsOn.get() then
@@ -363,7 +358,7 @@ local function CreateNumber(row, spec, changed)
 		end
 	end, row)
 	box:SetScript("OnEnterPressed", function(self)
-		local value = ParseNumber(self:GetText())
+		local value = ns.ParseNumber(self:GetText())
 		if value then
 			Apply(value)
 		end

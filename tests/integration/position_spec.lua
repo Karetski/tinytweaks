@@ -169,8 +169,11 @@ test("given_an_offset_box_when_typing_decimals_or_text_then_values_round_to_one_
 	-- Then
 	A.eq(xBox:GetText(), "12.3")
 	A.near((offset(frame)), 12.3)
-	world:typeInto(xBox, "abc")
-	A.eq(xBox:GetText(), "12.3")
+	for _, text in ipairs({ "abc", "inf", "nan" }) do
+		world:typeInto(xBox, text)
+		A.eq(xBox:GetText(), "12.3", text)
+		A.near((offset(frame)), 12.3, nil, text)
+	end
 end)
 
 test("given_the_offset_slider_when_dragged_then_the_frame_moves_and_the_box_follows", function()

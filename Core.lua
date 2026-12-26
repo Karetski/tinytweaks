@@ -57,6 +57,13 @@ function ns.IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
 end
 
+-- A number the player typed: spaces and % dropped, a decimal comma read as a point; nil if it isn't a plain
+-- decimal number. tonumber alone also reads "inf", "nan" and "0x10".
+function ns.ParseNumber(text)
+	text = text:gsub("[%s%%]", ""):gsub(",", ".")
+	return text:find("^[+-]?%d*%.?%d*$") and tonumber(text) or nil
+end
+
 -- Work on protected frames waits for combat to end. Each fn/arg pair runs once, however often it
 -- was queued, in the order first queued.
 local afterCombat, afterCombatQueued = {}, {}
@@ -202,7 +209,7 @@ local function CreateOffsetRow(panel, previous, labelText, hint, commit, refresh
 	box:SetJustifyH("CENTER")
 	box:SetMaxLetters(7)
 	box:SetScript("OnEnterPressed", function(self)
-		local value = tonumber((self:GetText():gsub("%s", ""):gsub(",", ".")))
+		local value = ns.ParseNumber(self:GetText())
 		if value then
 			commit(Round1(value))
 		end

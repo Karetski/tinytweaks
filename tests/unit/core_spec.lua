@@ -242,3 +242,17 @@ test("given_queued_work_that_fails_when_combat_ends_then_the_error_is_reported_a
 	A.eq(ran, { "y" })
 	A.eq(#world:takeErrors(), 1)
 end)
+
+test("given_typed_text_when_parsed_then_only_plain_decimal_numbers_are_read", function()
+	-- Given
+	local _, ns = loaded()
+	local cases = {
+		["12"] = 12, ["-3.5"] = -3.5, ["+4"] = 4, [" 1 200 "] = 1200, ["87,5"] = 87.5, ["90%"] = 90, [".5"] = 0.5, ["5."] = 5,
+		[""] = false, ["abc"] = false, ["-"] = false, ["."] = false, ["1.2.3"] = false,
+		["inf"] = false, ["-inf"] = false, ["nan"] = false, ["0x10"] = false, ["1e9"] = false,
+	}
+	for text, expected in pairs(cases) do
+		-- When / Then
+		A.eq(ns.ParseNumber(text) or false, expected, '"' .. text .. '"')
+	end
+end)
