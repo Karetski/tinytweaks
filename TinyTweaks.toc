@@ -30,6 +30,10 @@ src\features\RaidGroupGrid\Panel.lua
 src\features\ThreatMeter\ThreatMeter.lua
 src\features\PetFrame\PetFrame.lua
 src\features\QuestTracker\QuestTracker.lua
+src\features\QuestTracker\Sections.lua
+src\features\QuestTracker\Blocks.lua
+src\features\QuestTracker\Zones.lua
+src\features\QuestTracker\Count.lua
 src\features\WaypointMarker\WaypointMarker.lua
 src\features\Waypoints\Waypoints.lua
 src\features\FlightTimer\FlightTimer.lua

@@ -1,0 +1,282 @@
+-- Quests under the name of their zone: which zone each is in, a row for each zone's name, and collapsing them.
+
+local _, ns = ...
+
+local M = ns.QuestTracker
+
+local SECTION_HEIGHT = 26 -- a section's header at scale 1 (ObjectiveTrackerModuleHeaderTemplate)
+local ZONE_HEIGHT = 20 -- a zone's row at scale 1
+local ZONE_RAISE = 2 -- how far above its middle a zone's name and button sit, clear of the band's line
+local BAND = "UI-QuestTracker-Secondary-Objective-Header" -- the art behind a section's header
+local ZONE_BAND_ALPHA = 0.5 -- of the band behind a zone's name, fainter than a section header's
+local OFF_SCREEN = 10000 -- above the tracker, for the quests of a collapsed zone
+
+local zoneNames = {} -- quest ID → the name of its zone
+local zones = {} -- the names of the zones in the tracker, in order
+local zoneRows = {} -- their rows, a button each, made as more are needed
+-- Quest block → what grouping takes off its section's height for it: all of it in a collapsed zone, less
+-- the room of the zone's row for the first one in a zone.
+local givenUp = {}
+local laidOut = false -- whether Blizzard has laid out quests since they were last grouped
+
+function M.GivenUp(block)
+	return givenUp[block] or 0
+end
+
+function M.IsZoneCollapsed(zone)
+	local collapsed = M.Get("collapsed")
+	return collapsed ~= nil and collapsed[zone] == true
+end
+
+-- Read ------------------------------------------------------------------------------------------
+
+function M.CanGroup()
+	return C_QuestLog ~= nil and type(C_QuestLog.GetHeaderIndexForQuest) == "function"
+		and type(C_QuestLog.GetInfo) == "function" and type(GetRealZoneText) == "function"
+end
+
+-- The zone or category a quest's block belongs to, by its header in the quest log. Nil for other kinds of
+-- block, such as the popup of an automatic quest.
+function M.ZoneOf(block)
+	if not block.SetPOIInfo then
+		return nil
+	end
+	local name = zoneNames[block.id]
+	if not name then
+		local index = C_QuestLog.GetHeaderIndexForQuest(block.id)
+		local info = index and C_QuestLog.GetInfo(index)
+		name = info and info.title
+		zoneNames[block.id] = name
+	end
+	return name or OTHER
+end
+
+-- Whether Blizzard has already placed a quest of this zone in the section.
+local function HasZone(section, zone)
+	local block = section.firstBlock
+	while block do
+		if M.ZoneOf(block) == zone then
+			return true
+		end
+		block = block.nextBlock
+	end
+	return false
+end
+
+local function IsListed(zone)
+	for _, listed in ipairs(zones) do
+		if listed == zone then
+			return true
+		end
+	end
+	return false
+end
+
+-- Lists the zones of a section's quests: the player's first, then in the order of Blizzard's quests.
+local function ListZones(section)
+	for i = #zones, 1, -1 do
+		zones[i] = nil
+	end
+	local current = GetRealZoneText()
+	local block = section.firstBlock
+	while block do
+		local zone = M.ZoneOf(block)
+		if zone and not IsListed(zone) then
+			table.insert(zones, zone == current and 1 or #zones + 1, zone)
+		end
+		block = block.nextBlock
+	end
+end
+
+-- What Blizzard is to count for a quest's title of height `full`: the row of the zone too with the title of the
+-- zone's first quest, and almost nothing for a title in a collapsed zone.
+function M.CountedTitleHeight(block, full)
+	local section, zone = block.parentModule, M.ZoneOf(block)
+	local collapsed = M.IsZoneCollapsed(zone)
+	local counted = collapsed and M.NO_HEIGHT or full
+	if not HasZone(section, zone) then
+		-- The gap Blizzard counts for the quest is the row's while the quest is out of sight.
+		counted = counted + ZONE_HEIGHT * M.HeaderScale() + (collapsed and 0 or -section.fromBlockOffsetY)
+	end
+	return counted
+end
+
+-- Apply -----------------------------------------------------------------------------------------
+
+-- Blizzard's band behind a header, for a row that is less tall. The art is a shadow that fades out upward from a
+-- line, so what the row lacks is cut off its top; squeezing it showed. Its line stays as far below the row's
+-- bottom as it is below a header's.
+local function AddBand(row)
+	local band = row:CreateTexture(nil, "BACKGROUND")
+	band:SetAlpha(ZONE_BAND_ALPHA)
+	local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(BAND)
+	if not info then
+		band:SetAtlas(BAND, true)
+		band:SetPoint("CENTER")
+		return band
+	end
+	local lacking = SECTION_HEIGHT - ZONE_HEIGHT
+	local top, bottom = info.topTexCoord, info.bottomTexCoord
+	band:SetTexture(info.file or info.filename)
+	band:SetTexCoord(info.leftTexCoord, info.rightTexCoord, top + (bottom - top) * lacking / info.height, bottom)
+	band:SetSize(info.width, info.height - lacking)
+	band:SetPoint("BOTTOM", row, "BOTTOM", 0, (SECTION_HEIGHT - info.height) / 2)
+	return band
+end
+
+-- The row for the zone at this place in the list: Blizzard's art and font for a section's header, as wide as the
+-- section's own header, with its button at the same end. A click collapses the zone or expands it.
+local function ZoneRow(section, i)
+	local row = zoneRows[i]
+	if not row then
+		row = CreateFrame("Button", nil, section.ContentsFrame)
+		row:SetHeight(ZONE_HEIGHT)
+		row:SetPoint("LEFT", section.Header, "LEFT", 0, 0)
+		row:SetPoint("RIGHT", section.Header, "RIGHT", 0, 0)
+		row.Background = AddBand(row)
+		row.Icon = row:CreateTexture(nil, "ARTWORK")
+		row.Icon:SetPoint("CENTER", row, "RIGHT", -7, ZONE_RAISE) -- the middle of Blizzard's 16 wide button
+		row.Text = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
+		row.Text:SetPoint("LEFT", row, "LEFT", 7, ZONE_RAISE)
+		row.Text:SetPoint("RIGHT", row, "RIGHT", -M.COUNT_RIGHT, ZONE_RAISE)
+		row.Text:SetWordWrap(false)
+		local r, g, b = row.Text:GetTextColor() -- the font's, as Blizzard's headers have
+		row:SetScript("OnEnter", function()
+			row.Text:SetTextColor(1, 1, 1)
+		end)
+		row:SetScript("OnLeave", function()
+			row.Text:SetTextColor(r, g, b)
+		end)
+		row:SetScript("OnClick", function()
+			M.ToggleZone(row.zone)
+		end)
+		zoneRows[i] = row
+	end
+	return row
+end
+
+-- Hangs a quest's block or a zone's row from the one above it, or puts it at the top of the section.
+local function PlaceRow(section, row, above)
+	local scale = row:GetScale() -- a scaled frame's offsets scale with it
+	if above then
+		row:SetPoint("TOP", above, "BOTTOM", 0, section.fromBlockOffsetY / scale)
+	else
+		row:SetPoint("TOP", section.ContentsFrame, "TOP", 0, section.fromHeaderOffsetY / scale)
+	end
+	return row
+end
+
+-- A zone's row with its quests below it, or out of sight while it's collapsed. Returns the last row.
+local function PlaceZone(section, i, above)
+	local zone = zones[i]
+	local collapsed = M.IsZoneCollapsed(zone)
+	local row = ZoneRow(section, i)
+	if row.zone ~= zone or row.collapsed ~= collapsed then
+		row.zone, row.collapsed = zone, collapsed
+		row.Text:SetText(zone)
+		row.Icon:SetAtlas(collapsed and "ui-questtrackerbutton-secondary-expand" or "ui-questtrackerbutton-secondary-collapse", true)
+	end
+	local scale = M.HeaderScale()
+	if row:GetScale() ~= scale then
+		row:SetScale(scale)
+	end
+	row:Show()
+	above = PlaceRow(section, row, above)
+	local gap = -section.fromBlockOffsetY
+	local rowRoom = ZONE_HEIGHT * scale + gap
+	local block = section.firstBlock
+	while block do
+		if M.ZoneOf(block) == zone then
+			local hidden = 0
+			if collapsed then
+				block:SetPoint("TOP", section.ContentsFrame, "TOP", 0, OFF_SCREEN)
+				hidden = block.height - M.ShortenedBy(block) + gap
+			else
+				above = PlaceRow(section, block, above)
+			end
+			givenUp[block] = hidden - rowRoom
+			rowRoom = 0 -- counted once, with the zone's first quest
+		end
+		block = block.nextBlock
+	end
+	return above
+end
+
+-- Hangs a section's quests from each other by zone, or in Blizzard's order while they aren't grouped.
+function M.PlaceBlocks(section)
+	local grouped = M.IsGrouped(section)
+	for block in pairs(givenUp) do
+		givenUp[block] = nil
+	end
+	local above
+	local block = section.firstBlock
+	while block do
+		if not grouped or not M.ZoneOf(block) then
+			above = PlaceRow(section, block, above)
+		end
+		block = block.nextBlock
+	end
+	local shown = 0
+	if grouped then
+		ListZones(section)
+		shown = #zones
+		for i = 1, shown do
+			above = PlaceZone(section, i, above)
+		end
+	end
+	for i = shown + 1, #zoneRows do
+		zoneRows[i]:Hide()
+	end
+end
+
+-- Blizzard laid out a quest at its own height: what it gives up is set again when the section's quests are placed.
+function M.NoteLaidOut(section, block)
+	laidOut = laidOut or M.IsGrouped(section)
+	givenUp[block] = nil
+end
+
+-- Places a section's quests if Blizzard has laid them out since they were last placed.
+function M.PlaceIfLaidOut(section)
+	if laidOut and M.IsGrouped(section) then
+		laidOut = false
+		M.PlaceBlocks(section)
+	end
+end
+
+local function ArrangeZones(section)
+	M.PlaceBlocks(section)
+	M.SizeSection(section)
+end
+
+function M.SetByZone(on)
+	M.Set("zones", on)
+	local section = QuestObjectiveTracker
+	if not M.IsFollowed(section) then
+		return
+	end
+	if on and not M.IsCompact() then
+		M.ReadHeight(section)
+	end
+	M.Run(M.FitBlocks, section)
+	M.Run(ArrangeZones, section)
+end
+
+function M.SetCollapsedZones(collapsed)
+	M.Set("collapsed", collapsed)
+	if M.IsGrouped(QuestObjectiveTracker) and M.IsFollowed(QuestObjectiveTracker) then
+		M.Run(ArrangeZones, QuestObjectiveTracker)
+	end
+end
+
+function M.OnZoneChanged()
+	if M.IsGrouped(QuestObjectiveTracker) and M.IsFollowed(QuestObjectiveTracker) then
+		M.Run(M.PlaceBlocks, QuestObjectiveTracker)
+	end
+end
+
+function M.ToggleZone(zone)
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	local collapsed = M.Get("collapsed") or {}
+	collapsed[zone] = not collapsed[zone] or nil
+	M.SetCollapsedZones(next(collapsed) ~= nil and collapsed or nil)
+end
