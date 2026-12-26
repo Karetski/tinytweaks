@@ -93,8 +93,10 @@ local flight
 
 -- Storage ---------------------------------------------------------------------------------------
 
+local GetAccount, SetAccount = ns.AccountSettings("flightTimer", { show = true })
+
 local function IsOn()
-	return not (ns.db.flightTimer and ns.db.flightTimer.show == false)
+	return GetAccount("show")
 end
 
 local function Get(spec)
@@ -484,7 +486,7 @@ end
 local Update
 
 local function SetOn(on)
-	ns.db.flightTimer = not on and { show = false } or nil
+	SetAccount("show", on)
 	if not on then
 		flight = nil
 		watcher:Hide()

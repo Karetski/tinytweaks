@@ -115,21 +115,10 @@ local refreshers = {} -- one per control: reads its value and whether it is enab
 
 -- Storage ---------------------------------------------------------------------------------------
 
--- Stores one value under ns.db[key] (nil clears it) and drops the table once nothing differs from
--- the defaults.
-local function SetStored(key, field, value)
-	local db = ns.db[key] or {}
-	db[field] = value
-	ns.db[key] = next(db) ~= nil and db or nil
-end
-
-local function GetMinimapDB()
-	return ns.db.minimap
-end
+local GetMinimap, SetMinimap = ns.AccountSettings("minimap", { hide = false, angle = DEFAULT_ANGLE })
 
 local function SavedAngle()
-	local db = GetMinimapDB()
-	return db and db.angle or DEFAULT_ANGLE
+	return GetMinimap("angle")
 end
 
 -- Compute ---------------------------------------------------------------------------------------
@@ -205,7 +194,7 @@ local function PlaceButton(angle)
 end
 
 local function SetAngle(angle)
-	SetStored("minimap", "angle", angle ~= DEFAULT_ANGLE and angle or nil)
+	SetMinimap("angle", angle)
 	PlaceButton(angle)
 end
 
@@ -273,8 +262,7 @@ local function CreateButton()
 	end)
 
 	PlaceButton(SavedAngle())
-	local db = GetMinimapDB()
-	button:SetShown(not (db and db.hide))
+	button:SetShown(not GetMinimap("hide"))
 end
 
 -- Controls --------------------------------------------------------------------------------------
@@ -818,11 +806,10 @@ local function AddGeneralSettings()
 			tooltip = "A button on the edge of the minimap that opens these settings.",
 			default = true,
 			get = function()
-				local db = GetMinimapDB()
-				return not (db and db.hide)
+				return not GetMinimap("hide")
 			end,
 			set = function(on)
-				SetStored("minimap", "hide", not on or nil)
+				SetMinimap("hide", not on)
 				button:SetShown(on)
 			end,
 		})
