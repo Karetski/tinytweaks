@@ -10,6 +10,8 @@ player can notice; development tooling and refactors don't belong here.
 - Typed sizes, offsets, the raid grid and the flight timer are now saved with Edit Mode's **Save** button, undone with its
   Revert buttons, and you're asked before unsaved changes are lost, as with the game's own settings.
 - Reverting a drag or a slider in Edit Mode brings back the offset or typed size it had replaced.
+- The raid frames no longer jump to the top of the screen when you save in Edit Mode while they're hidden there, a
+  bug in the game itself.
 - Reset settings to their defaults: one section with **Reset** next to its title, a whole tab with
   the arrow next to the window's X, or everything with **Reset All** on the General tab. Each asks for a
   second click to confirm, and what you changed in Edit Mode stays.

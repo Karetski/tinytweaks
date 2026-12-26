@@ -26,6 +26,18 @@ cause, the rule it violates, the fix in place. Add one entry per newly discovere
 - **Fix:** the pet's aura row uses that container (decision D18). The emulator's `GetUnitAuras`
   raises in combat.
 
+## Saving in Edit Mode moves raid frames that aren't visible
+
+- **Symptom:** after a save, the raid frames are at the top of the screen, though nobody moved them. It happens while no raid
+  group is visible, with the raid frames hidden in Edit Mode, and unless they are in their default position. Not taint, and
+  Blizzard's own bug; TinyTweaks' changes only make saves more frequent.
+- **Root cause:** `CompactRaidFrameContainer:RefreshSize` takes the bounds of the visible groups. With none it sets a
+  negative size, and the client then reports the container at the top of the screen. A save pins the frame to its `GetTop`
+  (`PrepareForSave`, `BreakFrameSnap`).
+- **Rule:** a frame's rect is only as good as its size; check it before relying on where the client says a frame is.
+- **Fix:** a post-hook on `RefreshSize` gives an empty container 1x1, as Blizzard's `Layout` does, after combat if need be.
+  The emulator's `RefreshSize` sets the bad size too.
+
 ## Addon children of the settings dialog taint its layout
 
 - **Symptom:** native Edit Mode settings break after the TinyTweaks panel is shown.

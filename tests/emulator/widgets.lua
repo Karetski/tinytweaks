@@ -236,6 +236,9 @@ local function regionMethods(world, kit)
 		local ax, ay = rfx * us.width + p[4] * scale, rfy * us.height + p[5] * scale
 		local left = ax - pfx * s.width * scale
 		local bottom = ay - pfy * s.height * scale
+		if s.clampedToScreen and s.height < 0 then
+			bottom = us.height - s.height * scale -- see RefreshSize in raid_frames.lua
+		end
 		return left / scale, bottom / scale, s.width, s.height
 	end
 	function region.GetLeft(o)

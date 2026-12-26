@@ -40,6 +40,7 @@ function World:createRaidContainer()
 	local cs = self.ws[container]
 	cs.groupMode = "discrete"
 	cs.ready = true
+	cs.clampedToScreen = true
 	self:bset(container, "flowFrames", {})
 	self:bset(container, "flowFrameTypes", {})
 	self:bset(container, "flowOrientation", "vertical")
@@ -84,9 +85,21 @@ function World:createRaidContainer()
 		if not cs.pendingSizeRefresh then
 			cs.pendingSizeRefresh = true
 			world:runNextFrame(function()
-				world:refreshContainerSize(this)
+				this:RefreshSize()
 				cs.pendingSizeRefresh = nil
 			end)
+		end
+	end, true)
+
+	-- C:162 GetBounds / C:187 RefreshSize over the visible groups. With none visible (outside a raid, or the raid frames
+	-- hidden in Edit Mode) it works out 0 - 100000. The client then reports a size of 0 x -0.002, with the top at the
+	-- top of the screen, whatever the container's anchor: seen in game on build 71619.
+	self:defineMethod(container, "RefreshSize", function(this)
+		local minX, minY, maxX, maxY = world:childExtent(this, true)
+		if minX then
+			this:SetSize(maxX - minX, maxY - minY)
+		else
+			this:SetSize(0, -0.002)
 		end
 	end, true)
 
@@ -121,6 +134,8 @@ function World:createRaidContainer()
 		index = "Raid",
 		systemName = "Raid Frames",
 		protected = true,
+		alwaysTopLeft = true, -- Blizzard_CompactRaidFrameContainer.xml
+		isInDefaultPosition = true,
 		anchorInfo = { point = "TOPLEFT", relativeTo = "UIParent", relativePoint = "TOPLEFT", offsetX = 20, offsetY = -200 },
 		settings = {
 			{ key = "FrameWidth", value = 72, min = 72, max = 144, step = 2 },
@@ -193,15 +208,6 @@ function World:sizeToChildren(container)
 	local _, _, maxX, maxY = self:childExtent(container, false)
 	if maxX and maxX > 0 and maxY > 0 then
 		container:SetSize(maxX, maxY)
-	end
-end
-
--- C:162 GetBounds / C:187 RefreshSize over the visible groups. (With nothing visible Blizzard would
--- compute a negative size; the emulator leaves the size alone.)
-function World:refreshContainerSize(container)
-	local minX, minY, maxX, maxY = self:childExtent(container, true)
-	if minX then
-		container:SetSize(maxX - minX, maxY - minY)
 	end
 end
 

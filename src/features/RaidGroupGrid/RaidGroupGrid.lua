@@ -12,6 +12,9 @@
 
 	Only applies in "Separate Groups" mode.
 
+	Also, with the grid on or off: keeps the raid frames in place when Edit Mode saves while no raid group is visible
+	(see FixEmptySize).
+
 	Stored per Edit Mode layout: layout.groupGrid = { enabled, columns = 1..8, order = "across"|"down",
 	corner = "TOPLEFT"|"TOPRIGHT"|"BOTTOMLEFT"|"BOTTOMRIGHT", hSpacing = 0..100, vSpacing = 0..100 }.
 
@@ -149,6 +152,23 @@ function M:ScheduleRefresh(onlyIfResized)
 	C_Timer.After(0, RunScheduledRefresh)
 end
 
+-- The container's size without groups -----------------------------------------------------
+
+-- With no group visible (outside a raid, or the raid frames hidden in Edit Mode) Blizzard's RefreshSize works out a
+-- negative size, and the client then has the container at the top of the screen. Saving in Edit Mode pins
+-- the raid frames to where the container is, so they would move there. 1x1 is what Blizzard's own Layout gives an
+-- empty container, and keeps it at its anchor.
+local function FixEmptySize(container)
+	if container:GetWidth() > 0 and container:GetHeight() > 0 then
+		return
+	end
+	if InCombatLockdown() then
+		ns:RunAfterCombat(FixEmptySize, container)
+		return
+	end
+	container:SetSize(1, 1)
+end
+
 -- Init -------------------------------------------------------------------------------
 
 local hookedGroups = {}
@@ -184,6 +204,11 @@ function M:Init()
 			hooksecurefunc(CompactRaidFrameContainer, "LayoutFrames", function()
 				M:Refresh()
 			end)
+			if type(CompactRaidFrameContainer.RefreshSize) == "function" then
+				hooksecurefunc(CompactRaidFrameContainer, "RefreshSize", function(container)
+					ns.Try(FixEmptySize, container)
+				end)
+			end
 			hooksecurefunc(EditModeManagerFrame, "UpdateRaidContainerFlow", function()
 				-- Normally ends in LayoutFrames (hooked above). If the container wasn't ready to lay
 				-- out, Blizzard still re-flowed it when changing orientation, so re-apply later.

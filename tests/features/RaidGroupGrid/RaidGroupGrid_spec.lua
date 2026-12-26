@@ -460,3 +460,60 @@ test("given_a_grid_when_groups_resize_after_blizzards_re_flow_then_the_grid_is_r
 	A.eq(world:calls(world.groups[5], "SetPoint") - placements, 3, "Blizzard's flow, the grid, one re-apply")
 	A.eq(world:nextFrame(), 0, "settled")
 end)
+
+-- Moves another frame in Edit Mode and saves.
+local function saveAnotherChange(world)
+	local target = world:addSystemFrame(wow.frames.target())
+	world:setEditMode(true)
+	world:nudgeSystem(target, 5, 0)
+	world:saveEditMode()
+end
+
+-- As setup, with the raid frames moved from their default position.
+local function setupMoved()
+	local world = setup()
+	world:dragSystem(world.container, { point = "TOPLEFT", relativeTo = "UIParent", relativePoint = "TOPLEFT", offsetX = 20, offsetY = -150 })
+	return world
+end
+
+-- Where the raid container is anchored.
+local function place(world)
+	local point, _, relativePoint, x, y = world.container:GetPoint(1)
+	return { point, relativePoint, x, y }
+end
+
+test("given_the_raid_frames_hidden_in_edit_mode_when_it_saves_then_they_keep_their_place", function()
+	for _, grid in ipairs({ false, true }) do
+		-- Given
+		local world = setupMoved()
+		if grid then
+			toggle(world)
+		end
+		local before = place(world)
+		world:closeDialog()
+		world:blizzard(function()
+			world.container:Hide()
+		end)
+		world:raidLayout()
+		world:nextFrame()
+		-- When
+		saveAnotherChange(world)
+		-- Then
+		A.eq(place(world), before)
+	end
+end)
+
+test("given_no_raid_groups_after_combat_when_edit_mode_saves_then_the_raid_frames_keep_their_place", function()
+	-- Given
+	local world = setupMoved()
+	local before = place(world)
+	world:closeDialog()
+	world:setCombat(true)
+	world:setRaidRoster({})
+	world:nextFrame()
+	world:setCombat(false)
+	-- When
+	saveAnotherChange(world)
+	-- Then
+	A.eq(place(world), before)
+end)
