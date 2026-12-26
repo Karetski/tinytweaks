@@ -75,21 +75,14 @@ local inQuestArea = false -- the player is inside the tracked quest's area
 
 -- Storage ---------------------------------------------------------------------------------------
 
+local Get, Set = ns.AccountSettings("waypointMarker", { show = true, hideWithin = DEFAULT_HIDE_WITHIN })
+
 local function IsOn()
-	local db = ns.db.waypointMarker
-	return db == nil or db.show ~= false
+	return Get("show")
 end
 
 local function HideWithin()
-	local db = ns.db.waypointMarker
-	return db and db.hideWithin or DEFAULT_HIDE_WITHIN
-end
-
--- Stores one value (nil clears it) and drops the table once nothing differs from the defaults.
-local function SetValue(key, value)
-	local db = ns.db.waypointMarker or {}
-	db[key] = value
-	ns.db.waypointMarker = next(db) and db or nil
+	return Get("hideWithin")
 end
 
 -- Where the target is ---------------------------------------------------------------------------
@@ -159,8 +152,8 @@ end
 -- Blizzard hook -------------------------------------------------------------------------------
 
 -- Whether the marker should be at alpha 1 now that Blizzard has set its alpha.
-local function ShouldShow(frame, hideWithin)
-	hideWithin = hideWithin or DEFAULT_HIDE_WITHIN
+local function ShouldShow(frame)
+	local hideWithin = HideWithin()
 	if onOtherContinent or inQuestArea and hideWithin > 0 then
 		return false
 	end
@@ -190,8 +183,7 @@ end
 
 -- After Blizzard sets the marker's alpha (SuperTrackedFrame.lua, UpdateAlpha, every frame).
 local function OnUpdateAlpha(frame)
-	local db = ns.db.waypointMarker
-	if (not db or db.show ~= false) and ShouldShow(frame, db and db.hideWithin) then
+	if IsOn() and ShouldShow(frame) then
 		frame:SetAlpha(1)
 		fading, lastAlpha = true, 1
 	elseif fading then
@@ -217,11 +209,11 @@ end
 
 local function Toggle(on)
 	if on then
-		SetValue("show", nil)
+		Set("show", true)
 		Follow()
 		LocateTarget()
 	else
-		SetValue("show", false)
+		Set("show", false)
 	end
 end
 
@@ -253,7 +245,7 @@ local settings = {
 			dependsOn = show,
 			get = HideWithin,
 			set = function(yards)
-				SetValue("hideWithin", yards ~= DEFAULT_HIDE_WITHIN and yards or nil)
+				Set("hideWithin", yards)
 			end,
 		},
 	},
