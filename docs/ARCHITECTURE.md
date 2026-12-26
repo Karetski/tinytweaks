@@ -74,7 +74,8 @@ check, not a comment.
 interfaces" (Lattner, AOSA). Tools are assembled from the libraries they need.*
 
 `Core.lua` is a small library (events, Blizzard-addon load gating, per-layout storage,
-work deferred until combat ends, visiting every Edit Mode system frame, output). Each feature is one module file that depends only on `Core`. Modules never
+work deferred until combat ends, visiting every Edit Mode system frame, the Position panel and
+its pin labels, output). Each feature is one module file that depends only on `Core`. Modules never
 reference each other: the only shared state is the `ns` namespace that `Core` defines.
 This keeps every feature independently removable and testable, and is why disabling
 a feature can never break another.

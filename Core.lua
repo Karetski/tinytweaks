@@ -122,6 +122,207 @@ function ns:ShowTooltip(owner, title, text, anchor)
 	GameTooltip:Show()
 end
 
+-- The Position panel below the settings of a frame selected in Edit Mode: what the frame is pinned to
+-- and its X and Y offset from there. Row: label, slider, value box, whose border art reaches ~6px
+-- outside it.
+local LABEL_WIDTH = 90
+local SLIDER_WIDTH = 180
+local BOX_WIDTH = 48
+local ROW_WIDTH = LABEL_WIDTH + 5 + SLIDER_WIDTH + 10 + BOX_WIDTH + 6
+local PANEL_MIN_WIDTH = ROW_WIDTH + 2 * 24
+-- The sliders' range is centered on the pin, so 0 is always the middle. A typed value outside it widens
+-- the range symmetrically.
+local SLIDER_RANGE = 200
+
+local function Round1(value)
+	return math.floor(value * 10 + 0.5) / 10
+end
+
+local function CreatePositionRow(panel, previous, labelText, height)
+	local row = CreateFrame("Frame", nil, panel)
+	row:SetSize(ROW_WIDTH, height)
+	row:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
+	row.Label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightMedium")
+	row.Label:SetSize(LABEL_WIDTH, height)
+	row.Label:SetPoint("LEFT")
+	row.Label:SetJustifyH("LEFT")
+	row.Label:SetText(labelText)
+	return row
+end
+
+local function CreatePinRow(panel, previous)
+	local row = CreatePositionRow(panel, previous, "Pinned to", 24)
+	row.Value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	row.Value:SetPoint("LEFT", row.Label, "RIGHT", 5, 0)
+	row.Value:SetPoint("RIGHT")
+	row.Value:SetJustifyH("LEFT")
+	row.Value:SetWordWrap(false)
+	if row.SetMouseMotionEnabled then
+		row:SetMouseMotionEnabled(true)
+	else
+		row:EnableMouse(true)
+	end
+	row:SetScript("OnEnter", function(self)
+		if self.tooltip then
+			ns:ShowTooltip(self, "Pinned to", self.tooltip)
+		end
+	end)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	return row
+end
+
+local function CreateOffsetRow(panel, previous, labelText, hint, commit, refresh)
+	local row = CreatePositionRow(panel, previous, labelText, 32)
+
+	-- Same layout as Blizzard's EditModeSettingSliderTemplate, with a value box like EditModeFineTune's.
+	local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+	slider:SetSize(SLIDER_WIDTH, 32)
+	slider:SetPoint("LEFT", row.Label, "RIGHT", 5, 0)
+	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+		if not row.initInProgress then
+			commit(Round1(value))
+		end
+	end, row)
+	row.Slider = slider
+
+	local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+	box:SetSize(BOX_WIDTH, 20)
+	box:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+	box:SetAutoFocus(false)
+	box:SetJustifyH("CENTER")
+	box:SetMaxLetters(7)
+	box:SetScript("OnEnterPressed", function(self)
+		local value = tonumber((self:GetText():gsub("%s", ""):gsub(",", ".")))
+		if value then
+			commit(Round1(value))
+		end
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEditFocusLost", refresh)
+	box:SetScript("OnEnter", function(self)
+		ns:ShowTooltip(self, labelText, hint .. "\nDrag the slider, or type any value and press Enter.")
+	end)
+	box:SetScript("OnLeave", GameTooltip_Hide)
+	row.Box = box
+
+	return row
+end
+
+-- Creates the panel, hidden, below `dialog`. `commit(axis, value)` stores and applies a new offset and
+-- calls ShowPosition; `refresh()` calls it for the current one. Parented to UIParent and only anchored
+-- to the dialog: Blizzard's ResizeLayoutFrame code would iterate a child, which taints its dialog.
+function ns:CreatePositionPanel(dialog, commit, refresh)
+	local panel = CreateFrame("Frame", nil, UIParent)
+	panel.dialog = dialog
+	panel:SetFrameStrata(dialog:GetFrameStrata())
+	panel:SetFrameLevel(dialog:GetFrameLevel())
+	panel:SetPoint("TOP", dialog, "BOTTOM", 0, 2)
+	panel:SetWidth(PANEL_MIN_WIDTH)
+	panel:SetHeight(140)
+	panel:EnableMouse(true)
+	panel:Hide()
+
+	local border = CreateFrame("Frame", nil, panel, "DialogBorderTranslucentTemplate")
+	border:SetAllPoints()
+
+	panel.Title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
+	panel.Title:SetPoint("TOP", 0, -15)
+	panel.Title:SetText("Position")
+
+	-- Rows are centered; the panel is as wide as the dialog, or wider when the dialog is narrow.
+	local top = CreateFrame("Frame", nil, panel)
+	top:SetSize(ROW_WIDTH, 1)
+	top:SetPoint("TOP", panel.Title, "BOTTOM", 0, -8)
+
+	panel.Pin = CreatePinRow(panel, top)
+	panel.X = CreateOffsetRow(panel, panel.Pin, "X Offset", "Distance from the pin. Positive moves right, negative moves left.", function(value)
+		commit("x", value)
+	end, refresh)
+	panel.Y = CreateOffsetRow(panel, panel.X, "Y Offset", "Distance from the pin. Positive moves up, negative moves down.", function(value)
+		commit("y", value)
+	end, refresh)
+	return panel
+end
+
+local function ShowOffset(row, value, editable)
+	row.Label:SetFontObject(editable and "GameFontHighlightMedium" or "GameFontDisableMed2")
+	row.Slider:SetEnabled(editable)
+	row.Box:SetEnabled(editable)
+	row.Box:SetAlpha(editable and 1 or 0.5)
+
+	if not row.Slider.Slider:IsDraggingThumb() then
+		local range = math.max(SLIDER_RANGE, math.ceil(math.abs(value)))
+		row.initInProgress = true
+		row.Slider:Init(value, -range, range, 2 * range, {})
+		row.initInProgress = false
+	end
+	if not row.Box:HasFocus() then
+		row.Box:SetText(editable and string.format(value % 1 == 0 and "%d" or "%.1f", value) or "")
+		row.Box:SetCursorPosition(0)
+	end
+end
+
+-- Shows a position panel with `position`: { pin = label, tooltip, disabled, x, y }.
+function ns:ShowPosition(panel, position)
+	panel:Show()
+	panel:SetWidth(math.max(panel.dialog:GetWidth(), PANEL_MIN_WIDTH))
+	panel.Pin.Value:SetText(position.pin)
+	panel.Pin.Value:SetFontObject(position.disabled and "GameFontDisable" or "GameFontHighlight")
+	panel.Pin.tooltip = position.tooltip
+	ShowOffset(panel.X, position.x, not position.disabled)
+	ShowOffset(panel.Y, position.y, not position.disabled)
+end
+
+-- What a frame is pinned to, in words.
+local REGION_NAMES = {
+	CENTER = "center",
+	TOP = "top edge",
+	BOTTOM = "bottom edge",
+	LEFT = "left edge",
+	RIGHT = "right edge",
+	TOPLEFT = "top-left corner",
+	TOPRIGHT = "top-right corner",
+	BOTTOMLEFT = "bottom-left corner",
+	BOTTOMRIGHT = "bottom-right corner",
+}
+
+function ns:RegionName(point)
+	return REGION_NAMES[point] or point:lower()
+end
+
+-- One snap to the screen or the grid, as Blizzard's EditModeMagnetismManager describes it: the frame's
+-- `point` at `relativePoint` of the screen, or at a grid line `offset` from there.
+function ns:DescribeScreenSnap(info)
+	if (info.offset or 0) ~= 0 then
+		return "Grid line"
+	end
+	if info.point ~= info.relativePoint then
+		return "Screen center line"
+	end
+	return "Screen " .. ns:RegionName(info.relativePoint)
+end
+
+-- What a position snapped to on both axes, from one label for each.
+function ns:JoinSnapLabels(labels)
+	local unique, seen = {}, {}
+	for _, label in ipairs(labels) do
+		if not seen[label] then
+			seen[label] = true
+			unique[#unique + 1] = label
+		end
+	end
+	if #unique == 0 then
+		return "Nothing (placed freely)"
+	end
+	if #unique == 1 and labels[2] == "Grid line" then
+		return "Grid lines"
+	end
+	return table.concat(unique, " and ")
+end
+
 -- Per Edit Mode layout storage. Character layouts are also keyed by character,
 -- since different characters can have character layouts with the same name.
 function ns:GetLayoutKey()

@@ -29,25 +29,6 @@ local EPSILON = 0.05
 
 local panel
 
--- Row: label, slider, value box. The box's border art reaches ~6px outside it.
-local LABEL_WIDTH = 90
-local SLIDER_WIDTH = 180
-local BOX_WIDTH = 48
-local ROW_WIDTH = LABEL_WIDTH + 5 + SLIDER_WIDTH + 10 + BOX_WIDTH + 6
-local PANEL_MIN_WIDTH = ROW_WIDTH + 2 * 24
-
-local function Round1(value)
-	return math.floor(value * 10 + 0.5) / 10
-end
-
-local function FormatNumber(value)
-	value = Round1(value)
-	if value == math.floor(value) then
-		return string.format("%d", value)
-	end
-	return string.format("%.1f", value)
-end
-
 local function SystemKey(frame)
 	return tostring(frame.system) .. ":" .. tostring(frame.systemIndex or 0)
 end
@@ -142,28 +123,12 @@ local function SetOffset(frame, axis, value)
 	end
 	-- No record for the current pin yet (pinned before TinyTweaks saw it): start one.
 	local record = GetRecord(frame) or { x = 0, y = 0, pin = CopyPin(anchorInfo) }
-	record[axis] = Round1(value)
+	record[axis] = value
 	records[SystemKey(frame)] = record
 	ApplyOffset(frame)
 end
 
 -- Pin labels ----------------------------------------------------------------------------
-
-local REGION_NAMES = {
-	CENTER = "center",
-	TOP = "top edge",
-	BOTTOM = "bottom edge",
-	LEFT = "left edge",
-	RIGHT = "right edge",
-	TOPLEFT = "top-left corner",
-	TOPRIGHT = "top-right corner",
-	BOTTOMLEFT = "bottom-left corner",
-	BOTTOMRIGHT = "bottom-right corner",
-}
-
-local function RegionName(point)
-	return REGION_NAMES[point] or point:lower()
-end
 
 local function FrameName(frame)
 	if type(frame) == "string" then
@@ -190,7 +155,7 @@ local function DescribeFrameSnap(point, frame, relativePoint)
 	elseif point:find("RIGHT$") and relativePoint:find("LEFT$") then
 		return "Left of " .. name
 	end
-	return name .. ", " .. RegionName(relativePoint)
+	return name .. ", " .. ns:RegionName(relativePoint)
 end
 
 -- One magnetism result (see EditModeMagnetismManager) as text.
@@ -198,30 +163,7 @@ local function DescribeSnapInfo(info)
 	if info.frame ~= UIParent then
 		return DescribeFrameSnap(info.point, info.frame, info.relativePoint)
 	end
-	if (info.offset or 0) ~= 0 then
-		return "Grid line"
-	end
-	if info.point ~= info.relativePoint then
-		return "Screen center line"
-	end
-	return "Screen " .. RegionName(info.relativePoint)
-end
-
-local function JoinLabels(labels)
-	local unique, seen = {}, {}
-	for _, label in ipairs(labels) do
-		if not seen[label] then
-			seen[label] = true
-			unique[#unique + 1] = label
-		end
-	end
-	if #unique == 0 then
-		return "Nothing (placed freely)"
-	end
-	if #unique == 1 and labels[2] == "Grid line" then
-		return "Grid lines"
-	end
-	return table.concat(unique, " and ")
+	return ns:DescribeScreenSnap(info)
 end
 
 -- Label for a pin made before TinyTweaks saw it snap.
@@ -230,7 +172,7 @@ local function GuessLabel(anchorInfo)
 		return DescribeFrameSnap(anchorInfo.point, anchorInfo.relativeTo, anchorInfo.relativePoint)
 	end
 	if math.abs(anchorInfo.offsetX) < EPSILON and math.abs(anchorInfo.offsetY) < EPSILON then
-		return "Screen " .. RegionName(anchorInfo.relativePoint)
+		return "Screen " .. ns:RegionName(anchorInfo.relativePoint)
 	end
 	return "Saved position"
 end
@@ -264,7 +206,7 @@ local function OnSystemPositionChange(frame)
 	if records then
 		local key = SystemKey(frame)
 		if anchorInfo then
-			records[key] = { x = 0, y = 0, pin = CopyPin(anchorInfo), label = JoinLabels(labels) }
+			records[key] = { x = 0, y = 0, pin = CopyPin(anchorInfo), label = ns:JoinSnapLabels(labels) }
 		else
 			records[key] = nil
 		end
@@ -307,15 +249,6 @@ local function GetBlockedReason(frame)
 	return nil
 end
 
--- Fixed range centered on the pin, so 0 is always the middle of the slider. A typed value outside it
--- widens the range symmetrically.
-local SLIDER_RANGE = 200
-
-local function GetRange(current)
-	local range = math.max(SLIDER_RANGE, math.ceil(math.abs(current)))
-	return -range, range
-end
-
 local function CommitOffset(axis, value)
 	local frame = EditModeSystemSettingsDialog.attachedToSystem
 	if not frame or GetBlockedReason(frame) then
@@ -329,29 +262,6 @@ local function CommitOffset(axis, value)
 	M:UpdatePanel()
 end
 
-local function UpdateOffsetRow(row, frame, editable)
-	row.Label:SetFontObject(editable and "GameFontHighlightMedium" or "GameFontDisableMed2")
-	row.Slider:SetEnabled(editable)
-	row.Box:SetEnabled(editable)
-	row.Box:SetAlpha(editable and 1 or 0.5)
-
-	local value = 0
-	if editable then
-		local record = GetRecord(frame)
-		value = record and record[row.axis] or 0
-	end
-	if not row.Slider.Slider:IsDraggingThumb() then
-		local minValue, maxValue = GetRange(value)
-		row.initInProgress = true
-		row.Slider:Init(value, minValue, maxValue, maxValue - minValue, {})
-		row.initInProgress = false
-	end
-	if not row.Box:HasFocus() then
-		row.Box:SetText(editable and FormatNumber(value) or "")
-		row.Box:SetCursorPosition(0)
-	end
-end
-
 function M:UpdatePanel()
 	if not panel then
 		return
@@ -362,129 +272,16 @@ function M:UpdatePanel()
 		panel:Hide()
 		return
 	end
-	panel:Show()
-	panel:SetWidth(math.max(dialog:GetWidth(), PANEL_MIN_WIDTH))
-
 	local reason, explanation = GetBlockedReason(frame)
-	if reason then
-		panel.Pin.Value:SetText(reason)
-		panel.Pin.Value:SetFontObject("GameFontDisable")
-		panel.Pin.tooltip = explanation
-	else
-		local anchorInfo = GetAnchorInfo(frame)
-		panel.Pin.Value:SetText(GetPinLabel(frame, anchorInfo))
-		panel.Pin.Value:SetFontObject("GameFontHighlight")
-		panel.Pin.tooltip = "Where Edit Mode placed this frame. X and Y Offset move it from here; 0 is exactly the pin."
-			.. "\n\nDrag the frame to pin it somewhere else (the offset resets to 0)."
-	end
-
-	UpdateOffsetRow(panel.X, frame, not reason)
-	UpdateOffsetRow(panel.Y, frame, not reason)
-end
-
-local function CreateRow(previous, labelText, height)
-	local row = CreateFrame("Frame", nil, panel)
-	row:SetSize(ROW_WIDTH, height)
-	row:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
-	row.Label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightMedium")
-	row.Label:SetSize(LABEL_WIDTH, height)
-	row.Label:SetPoint("LEFT")
-	row.Label:SetJustifyH("LEFT")
-	row.Label:SetText(labelText)
-	return row
-end
-
-local function CreatePinRow(previous)
-	local row = CreateRow(previous, "Pinned to", 24)
-	row.Value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	row.Value:SetPoint("LEFT", row.Label, "RIGHT", 5, 0)
-	row.Value:SetPoint("RIGHT")
-	row.Value:SetJustifyH("LEFT")
-	row.Value:SetWordWrap(false)
-	if row.SetMouseMotionEnabled then
-		row:SetMouseMotionEnabled(true)
-	else
-		row:EnableMouse(true)
-	end
-	row:SetScript("OnEnter", function(self)
-		if self.tooltip then
-			ns:ShowTooltip(self, "Pinned to", self.tooltip)
-		end
-	end)
-	row:SetScript("OnLeave", GameTooltip_Hide)
-	return row
-end
-
-local function CreateOffsetRow(previous, labelText, axis, hint)
-	local row = CreateRow(previous, labelText, 32)
-	row.axis = axis
-
-	-- Same layout as Blizzard's EditModeSettingSliderTemplate, with a value box like EditModeFineTune's.
-	local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
-	slider:SetSize(SLIDER_WIDTH, 32)
-	slider:SetPoint("LEFT", row.Label, "RIGHT", 5, 0)
-	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
-		if not row.initInProgress then
-			CommitOffset(axis, value)
-		end
-	end, row)
-	row.Slider = slider
-
-	local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-	box:SetSize(BOX_WIDTH, 20)
-	box:SetPoint("LEFT", slider, "RIGHT", 10, 0)
-	box:SetAutoFocus(false)
-	box:SetJustifyH("CENTER")
-	box:SetMaxLetters(7)
-	box:SetScript("OnEnterPressed", function(self)
-		local value = tonumber((self:GetText():gsub("%s", ""):gsub(",", ".")))
-		if value then
-			CommitOffset(axis, value)
-		end
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEscapePressed", function(self)
-		self:ClearFocus()
-	end)
-	box:SetScript("OnEditFocusLost", function()
-		M:UpdatePanel()
-	end)
-	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, labelText, hint .. "\nDrag the slider, or type any value and press Enter.")
-	end)
-	box:SetScript("OnLeave", GameTooltip_Hide)
-	row.Box = box
-
-	return row
-end
-
-local function CreatePanel(dialog)
-	-- Parented to UIParent and only anchored to the dialog: a child of the dialog would be iterated by
-	-- its ResizeLayoutFrame code, which taints the dialog.
-	panel = CreateFrame("Frame", nil, UIParent)
-	panel:SetFrameStrata(dialog:GetFrameStrata())
-	panel:SetFrameLevel(dialog:GetFrameLevel())
-	panel:SetPoint("TOP", dialog, "BOTTOM", 0, 2)
-	panel:SetWidth(PANEL_MIN_WIDTH)
-	panel:SetHeight(140)
-	panel:EnableMouse(true)
-	panel:Hide()
-
-	local border = CreateFrame("Frame", nil, panel, "DialogBorderTranslucentTemplate")
-	border:SetAllPoints()
-
-	panel.Title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
-	panel.Title:SetPoint("TOP", 0, -15)
-	panel.Title:SetText("Position")
-
-	-- Rows are centered; the panel is as wide as the dialog, or wider when the dialog is narrow.
-	local top = CreateFrame("Frame", nil, panel)
-	top:SetSize(ROW_WIDTH, 1)
-	top:SetPoint("TOP", panel.Title, "BOTTOM", 0, -8)
-
-	panel.Pin = CreatePinRow(top)
-	panel.X = CreateOffsetRow(panel.Pin, "X Offset", "x", "Distance from the pin. Positive moves right, negative moves left.")
-	panel.Y = CreateOffsetRow(panel.X, "Y Offset", "y", "Distance from the pin. Positive moves up, negative moves down.")
+	local record = not reason and GetRecord(frame)
+	ns:ShowPosition(panel, {
+		pin = reason or GetPinLabel(frame, GetAnchorInfo(frame)),
+		tooltip = explanation or "Where Edit Mode placed this frame. X and Y Offset move it from here; 0 is exactly the pin."
+			.. "\n\nDrag the frame to pin it somewhere else (the offset resets to 0).",
+		disabled = reason ~= nil,
+		x = record and record.x or 0,
+		y = record and record.y or 0,
+	})
 end
 
 -- Init -------------------------------------------------------------------------------
@@ -494,7 +291,9 @@ function M:Init()
 		ns:ForEachSystemFrame(HookSystemFrame)
 
 		local dialog = EditModeSystemSettingsDialog
-		CreatePanel(dialog)
+		panel = ns:CreatePositionPanel(dialog, CommitOffset, function()
+			M:UpdatePanel()
+		end)
 		hooksecurefunc(dialog, "UpdateDialog", function()
 			M:UpdatePanel()
 		end)
