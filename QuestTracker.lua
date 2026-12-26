@@ -46,8 +46,7 @@
 	  * Blizzard lays the quests out in its own order, each hanging from the one before. When it then
 	    sizes the section, TinyTweaks hangs the same blocks from each other in the order of the zones, with
 	    a row of its own for each zone's name, and the section grows by those rows. Every gap is Blizzard's.
-	    A zone's row looks like a section's header at the same scale, but quieter: a fainter band and button,
-	    and a light gray name instead of a gold one.
+	    A zone's row looks like a section's header at the same scale, but less tall and with a fainter band.
 	  * A click on a zone's name collapses it or expands it. The blocks of a collapsed zone aren't
 	    hidden but placed far above the screen: Blizzard waits for the animations of finished objectives,
 	    which need a visible line, and a quest's item button and bars hang from its block, so they go along.
@@ -101,9 +100,11 @@ local TURN_IN_LINES = { QuestComplete = true, Waypoint = true }
 local LINE_SPACING = 4 -- above each line (Blizzard_ObjectiveTrackerModule.lua, lineSpacing)
 local COUNT_RIGHT = 20 -- from the header's right edge, clear of its collapse button
 local NO_HEIGHT = 0.001 -- 0 would let the text decide its height
-local ZONE_HEIGHT = 26 -- a zone's row at scale 1, as a section's header (ObjectiveTrackerModuleHeaderTemplate)
-local ZONE_ART_ALPHA = 0.5 -- of a zone's band and button, fainter than a section header's
-local ZONE_TEXT = 0.85 -- the gray of a zone's name; white under the mouse
+local SECTION_HEIGHT = 26 -- a section's header at scale 1 (ObjectiveTrackerModuleHeaderTemplate)
+local ZONE_HEIGHT = 20 -- a zone's row at scale 1
+local ZONE_RAISE = 2 -- how far above its middle a zone's name and button sit, clear of the band's line
+local BAND = "UI-QuestTracker-Secondary-Objective-Header" -- the art behind a section's header
+local ZONE_BAND_ALPHA = 0.5 -- of the band behind a zone's name, fainter than a section header's
 local OFF_SCREEN = 10000 -- above the tracker, for the quests of a collapsed zone
 
 local tracker
@@ -481,6 +482,27 @@ local function FitBlocks(section)
 	end
 end
 
+-- Blizzard's band behind a header, for a row that is less tall. The art is a shadow that fades out upward from a
+-- line, so what the row lacks is cut off its top; squeezing it showed. Its line stays as far below the row's
+-- bottom as it is below a header's.
+local function AddBand(row)
+	local band = row:CreateTexture(nil, "BACKGROUND")
+	band:SetAlpha(ZONE_BAND_ALPHA)
+	local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(BAND)
+	if not info then
+		band:SetAtlas(BAND, true)
+		band:SetPoint("CENTER")
+		return band
+	end
+	local lacking = SECTION_HEIGHT - ZONE_HEIGHT
+	local top, bottom = info.topTexCoord, info.bottomTexCoord
+	band:SetTexture(info.file or info.filename)
+	band:SetTexCoord(info.leftTexCoord, info.rightTexCoord, top + (bottom - top) * lacking / info.height, bottom)
+	band:SetSize(info.width, info.height - lacking)
+	band:SetPoint("BOTTOM", row, "BOTTOM", 0, (SECTION_HEIGHT - info.height) / 2)
+	return band
+end
+
 -- The row for the zone at this place in the list: Blizzard's art and font for a section's header, as wide as the
 -- section's own header, with its button at the same end. A click collapses the zone or expands it.
 local ToggleZone
@@ -491,25 +513,19 @@ local function ZoneRow(section, i)
 		row:SetHeight(ZONE_HEIGHT)
 		row:SetPoint("LEFT", section.Header, "LEFT", 0, 0)
 		row:SetPoint("RIGHT", section.Header, "RIGHT", 0, 0)
-		row.Background = row:CreateTexture(nil, "BACKGROUND")
-		row.Background:SetAtlas("UI-QuestTracker-Secondary-Objective-Header", true)
-		row.Background:SetPoint("CENTER")
-		row.Background:SetAlpha(ZONE_ART_ALPHA)
+		row.Background = AddBand(row)
 		row.Icon = row:CreateTexture(nil, "ARTWORK")
-		row.Icon:SetPoint("CENTER", row, "RIGHT", -7, 0) -- the middle of Blizzard's 16 wide button
-		row.Icon:SetAlpha(ZONE_ART_ALPHA)
+		row.Icon:SetPoint("CENTER", row, "RIGHT", -7, ZONE_RAISE) -- the middle of Blizzard's 16 wide button
 		row.Text = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
-		row.Text:SetPoint("LEFT", row, "LEFT", 7, 0)
-		row.Text:SetPoint("RIGHT", row, "RIGHT", -COUNT_RIGHT, 0)
+		row.Text:SetPoint("LEFT", row, "LEFT", 7, ZONE_RAISE)
+		row.Text:SetPoint("RIGHT", row, "RIGHT", -COUNT_RIGHT, ZONE_RAISE)
 		row.Text:SetWordWrap(false)
-		row.Text:SetTextColor(ZONE_TEXT, ZONE_TEXT, ZONE_TEXT)
+		local r, g, b = row.Text:GetTextColor() -- the font's, as Blizzard's headers have
 		row:SetScript("OnEnter", function()
 			row.Text:SetTextColor(1, 1, 1)
-			row.Icon:SetAlpha(1)
 		end)
 		row:SetScript("OnLeave", function()
-			row.Text:SetTextColor(ZONE_TEXT, ZONE_TEXT, ZONE_TEXT)
-			row.Icon:SetAlpha(ZONE_ART_ALPHA)
+			row.Text:SetTextColor(r, g, b)
 		end)
 		row:SetScript("OnClick", function()
 			ToggleZone(row.zone)

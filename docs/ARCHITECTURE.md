@@ -682,8 +682,9 @@ made; change an entry only by superseding it.
   two more `SetText` calls), so the hook first takes back the height it gave, or it would measure its own room as
   text and leave a hole that size. A text set after the layout changes nothing, since Blizzard has counted it.
   A zone's row uses the art, font, button side and scale of a section's header: plain text on the game world was
-  hard to read, and a button on the left didn't match the others. Its band and button are fainter and its name
-  light gray, not gold, so that it reads as a level below the sections.
+  hard to read, and a button on the left didn't match the others. It is only less tall and its band fainter, so
+  that it reads as a level below the sections. The band is cut off at the top, where its shadow fades
+  out, and never scaled: squeezing it showed in game, also with slice margins to keep its line.
   The quests of a collapsed zone are placed far above the screen instead of being hidden. Blizzard's
   finished objectives wait for an animation's `OnFinished`, which can't be relied on for a hidden line, and
   a quest's item button and bars are children of the section that only hang from the block. Their texts are

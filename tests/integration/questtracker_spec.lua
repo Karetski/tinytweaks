@@ -771,9 +771,12 @@ local function toggleZones(world)
 end
 
 -- A world with these quests that a player left with this saved data (default: only grouping is on).
-local function zonedWorld(quests, saved)
+local function zonedWorld(quests, saved, atlases)
 	local world = wow.new({ saved = saved
 		or wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, zones = true } }) })
+	for atlas, info in pairs(atlases or {}) do
+		world.atlases[atlas] = info
+	end
 	world:loadAddon()
 	world:enterWorld(quests)
 	return world
@@ -912,23 +915,31 @@ end)
 -- The look of a header: what a player compares between a zone's name and the "Quests" header above it.
 test("given_grouping_on_when_compact_or_not_then_a_zones_name_looks_like_a_quieter_quests_header_with_its_button_on_the_same_side", function()
 	-- Given
-	local world = zonedWorld(ZONED)
+	local world = zonedWorld(ZONED, nil, { ["UI-QuestTracker-Secondary-Objective-Header"] = { file = 42, width = 280,
+		height = 30, leftTexCoord = 0.1, rightTexCoord = 0.9, topTexCoord = 0.2, bottomTexCoord = 0.5 } })
 	local module = world.G.QuestObjectiveTracker
 	for _, compact in ipairs({ false, true }) do
 		-- When
 		setCompact(world, compact)
 		-- Then
 		local header = world:zoneHeader(module, "Westfall")
-		A.eq(questHeight(world, "Westfall"), questHeight(world, "Quests"), "as tall")
+		A.near(questHeight(world, "Westfall"), questHeight(world, "Quests") * 20 / 26, 0.01, "less tall")
 		A.eq(header:GetScale(), module.Header:GetScale(), "as large a text")
 		A.eq(header.Text:GetFontObject(), "ObjectiveTrackerHeaderFont")
-		A.eq(header.Background:GetAtlas(), "UI-QuestTracker-Secondary-Objective-Header")
+		-- The band is Blizzard's at its own size, less 6 of its 30 at the top: cut off, not squeezed.
+		A.eq(header.Background:GetTexture(), 42)
+		A.eq({ header.Background:GetSize() }, { 280, 24 })
+		local left, right, top, bottom = unpack(world:state(header.Background).texCoord)
+		A.eq({ left, right, bottom }, { 0.1, 0.9, 0.5 })
+		A.near(top, 0.26, 0.0001, "what the row lacks of a header's 26 is cut")
 		A.truthy(header.Background:GetAlpha() < module.Header:GetAlpha(), "a fainter band")
-		local _, _, blue = header.Text:GetTextColor()
-		A.truthy(blue > 0.5, "white, not the gold of the sections' headers")
+		A.isNil(world:state(header.Text).textColor, "the font's own color, as the sections' headers have")
 		A.eq(header.Icon:GetAtlas(), "ui-questtrackerbutton-secondary-collapse")
-		local _, relativeTo, relativePoint = header.Icon:GetPoint(1)
+		A.eq(header.Icon:GetAlpha(), 1, "the button is as strong as the sections'")
+		local _, relativeTo, relativePoint, _, iconY = header.Icon:GetPoint(1)
 		A.truthy(relativeTo == header and relativePoint == "RIGHT", "the button is at the right end")
+		local _, _, _, _, textY = header.Text:GetPoint(1)
+		A.truthy(textY > 0 and textY == iconY, "the name and the button are clear of the line below, level with each other")
 	end
 	-- When / Then
 	clickZone(world, "Westfall")
@@ -1118,7 +1129,7 @@ end)
 
 test("given_a_crowded_tracker_when_a_zone_is_collapsed_then_the_game_lists_a_quest_it_left_out", function()
 	-- Given: room for every row but those of the collapsed quests
-	local height = 270
+	local height = 258
 	local world = zonedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES })
 	world.ws[world.tracker].height = height
 	layOutAgain(world)
@@ -1148,7 +1159,7 @@ test("given_grouping_on_when_compact_and_completed_quests_are_turned_on_and_off_
 		-- When / Then: headers
 		setCompact(world, true)
 		assertRows(world, rows)
-		A.near(world:trackerBottom(), bottom - 0.3 * (32 + 25 + 2 * 26), 0.5, "shorter by what the headers gave up")
+		A.near(world:trackerBottom(), bottom - 0.3 * (32 + 25 + 2 * 20), 0.5, "shorter by what the headers gave up")
 		-- When / Then: completed quests
 		world:click(completedCheckbox(world))
 		assertRows(world, rows)
