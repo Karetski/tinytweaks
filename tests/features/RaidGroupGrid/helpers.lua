@@ -2,10 +2,10 @@ local wow = require("emulator.wow")
 
 local H = { FULL = { 5, 5, 5, 5, 5, 5, 5, 5 } } -- FULL: members of each group in a full raid
 
--- A client with a full raid, with the grid on or off.
+-- A client with a full raid, with the grid on or off, and the addon's namespace.
 function H.raidWorld(gridEnabled)
 	local world = wow.new()
-	world:loadAddon()
+	local ns = world:loadAddon()
 	world:setRaidRoster(H.FULL)
 	world:selectSystem(world.container)
 	if gridEnabled then
@@ -13,7 +13,7 @@ function H.raidWorld(gridEnabled)
 	end
 	world:closeDialog()
 	world:nextFrame()
-	return world
+	return world, ns
 end
 
 return H

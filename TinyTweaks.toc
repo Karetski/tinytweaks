@@ -24,6 +24,9 @@ src\settings\Debug.lua
 src\features\EditModeFineTune\EditModeFineTune.lua
 src\features\EditModePosition\EditModePosition.lua
 src\features\RaidGroupGrid\RaidGroupGrid.lua
+src\features\RaidGroupGrid\Grid.lua
+src\features\RaidGroupGrid\Flow.lua
+src\features\RaidGroupGrid\Panel.lua
 src\features\ThreatMeter\ThreatMeter.lua
 src\features\PetFrame\PetFrame.lua
 src\features\QuestTracker\QuestTracker.lua
