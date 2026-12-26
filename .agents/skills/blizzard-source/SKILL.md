@@ -35,7 +35,7 @@ Search in this order and say which one you used:
    Check the build in the branch's latest commit message against the client's; when they
    differ, say so. Never use the `live` (retail) branch for this client without labeling
    it as retail.
-3. **The project's own record**: the emulator in `tests/support/wow.lua` (its header
+3. **The project's own record**: the emulator in `tests/emulator/` (each file's header
    lists assumptions about Blizzard behavior) and
    `.agents/skills/taint-safety/references/hazards.md`. These are models and history,
    not source.

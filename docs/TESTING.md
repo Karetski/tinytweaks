@@ -5,14 +5,17 @@ the one before it can't. A change is done when every layer that applies to it ha
 
 | Tier | Command | What it proves | Where |
 |---|---|---|---|
-| Static | `make lint`, `make static` | Lua 5.1 syntax, no stray globals (luacheck), TOC and `AGENTS.md` map parity, taint-contract lint, skill frontmatter | `.luacheckrc`, `tools/check.py` |
-| Unit | `make test-unit` | `Core` and pure functions behave | `tests/unit/*_spec.lua` |
-| Integration | `make test-integration` | Whole features, driven like a player through the simulated client, with the taint contract enforced | `tests/integration/*_spec.lua` |
-| Invariants | `make test-invariants` | Performance properties: skipped work, allocation ceilings | `tests/invariants/*_spec.lua` |
-| Bench | `make bench` | Time and KB per op on warm paths, compared across commits (never fails the build) | `tests/bench/*.lua` |
+| Static | `make lint`, `make static` | Lua 5.1 syntax, no stray globals and no oversized functions (luacheck); addon layout and TOC, taint-contract lint, test layout, agent setup | `.luacheckrc`, `tools/check.py` |
+| Specs | `make test` | Whole features, driven like a player through the simulated client, with the taint contract enforced; `Core` | `*_spec.lua` |
+| Budgets | `make test-budgets` (part of `make test`) | Performance properties: skipped work, allocation ceilings | `*_budget_spec.lua` |
+| Bench | `make bench` | Time and KB per op on warm paths, compared across commits (never fails the build) | `*_bench.lua` |
 | In game | `/ingame-verify` | Agreement with the real client: look, taint.log, SavedVariables | the user's client |
 
-`make check` runs static + unit + integration + invariants, and CI runs the same
+`tests/` is laid out like `src/`. A feature's files are in `tests/features/<Name>/`: `<Name>_spec.lua`,
+`<Name>_budget_spec.lua`, `<Name>_bench.lua`, and `helpers.lua` for what they share, such as reading what the
+feature shows. No feature's tests use another's helpers; `tools/check.py` checks both.
+
+`make check` runs static, specs and budgets, and CI runs the same
 (`.github/workflows/ci.yml`, on Lua 5.1 and LuaJIT). `make hooks` makes git run it
 on the staged files before every commit. After an edit,
 `scripts/check-file.sh <path>` runs the checks that apply to that file. Any editor or coding
@@ -20,9 +23,9 @@ agent can call it from an edit hook; Claude Code does, through `scripts/claude-p
 
 ## The simulated client
 
-`tests/support/wow.lua` is a model of the parts of the client the addon touches:
-widgets, events, timers, combat, SavedVariables, Edit Mode and the raid container. Each
-test gets a fresh world:
+`tests/emulator/` is a model of the parts of the client the addon touches, one file per area:
+widgets, events, loading, Edit Mode, raid frames, the objective tracker and so on. `wow.lua` loads
+them all and explains how it works. Each test gets a fresh world:
 
 ```lua
 local world = wow.new()            -- optionally with existing saved data, to test migrations
@@ -44,8 +47,8 @@ addon:
 - parents a frame to the Edit Mode settings dialog or `MinimapCluster`;
 - moves, scales, resizes, shows or hides a protected frame in combat.
 
-**It is a model, not the game.** Every assumption about Blizzard behavior is listed in
-its header. When the game disagrees, fix the emulator first (with source from
+**It is a model, not the game.** Every assumption about Blizzard behavior is listed at
+the top of its area's file. When the game disagrees, fix the emulator first (with source from
 `/blizzard-source`), then the addon (P11). New Blizzard surface the addon starts
 touching is modeled in the same change, with state-changing methods added to the guard
 lists.
@@ -56,25 +59,25 @@ lists.
   sectioned with `-- Given`, `-- When`, `-- Then`. See the `behavioral-testing` skill.
 - Drive behavior through what a player does and sees: positions, scales, panel text,
   saved data. Reach into internals only when that is strictly the stronger test.
-- One spec file per feature. Every behavior change carries a scenario that fails without
+- Every behavior change carries a scenario that fails without
   it. Every storage change carries a migration test that starts from the old saved data.
 - Known gaps are `skip(name, reason)`, never deleted tests.
 - A fix's regression test must fail without the fix. To prove it, load the pre-fix revision of
   the file in place of the working copy:
   `world:loadAddon({ replace = { ["src/features/ItemGlow/ItemGlow.lua"] = "<path to the old copy>" } })`
   (for example from `git show HEAD:src/features/ItemGlow/ItemGlow.lua`), run the test, and confirm that it fails.
-- Invariant ceilings are measured, with their headroom explained in the test. A failing
-  invariant means the change is wrong; raise a ceiling only with a measurement.
+- Budgets are measured, with their headroom explained in the test. A failing
+  budget means the change is wrong; raise it only with a measurement.
 - Bench numbers include the emulator's overhead and run on LuaJIT, so trust trends and
   allocation, not absolute client time (see [PERFORMANCE.md](PERFORMANCE.md)).
 
 ## Running
 
 ```sh
-luajit tests/run.lua                    # unit + integration + invariants
-luajit tests/run.lua integration -f grid
-luajit tests/run.lua tests/integration/position_spec.lua
-luajit tests/run.lua bench
+luajit tests/run.lua                               # every spec and budget
+luajit tests/run.lua tests/features/LootInfo       # one folder, or one file
+luajit tests/run.lua -f grid                       # tests whose name contains "grid"
+luajit tests/run.lua bench tests/features/LootInfo # benchmarks, of one folder or of all
 ```
 
 ## In game
@@ -94,7 +97,7 @@ That step is click-and-look for the person playing; recording is automatic:
   offset against the frames' state when the last session ended, shows the raid grid as placed
   on screen, and replays each session's trail.
 - The report's checks live in `tools/ingame_report.lua` and are unit-tested in
-  `tests/unit/ingame_report_spec.lua`. The recorder itself only runs in the client; the taint
+  `tests/tools/ingame_report_spec.lua`. The recorder itself only runs in the client; the taint
   lint and luacheck cover it.
 
 Taint logging costs a little. When not developing, uncheck **Record debug sessions** on the

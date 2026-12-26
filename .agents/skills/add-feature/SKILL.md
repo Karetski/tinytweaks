@@ -38,14 +38,14 @@ taint-relevant.
 
 ## 3. Model → verify: the emulator reproduces Blizzard's behavior
 
-Extend `tests/support/wow.lua` with the Blizzard objects and methods the feature touches,
-following the source from phase 2. List each new assumption in the emulator's header and
+Extend the area's file in `tests/emulator/`, or add one, with the Blizzard objects and methods the feature touches,
+following the source from phase 2. List each new assumption at the top of that file and
 add the methods that change Blizzard state to the guard lists, so an accidental call
 from the addon fails the tests. See `docs/TESTING.md` for the emulator's conventions.
 
 ## 4. Tests first → verify: they fail for the right reason
 
-Write the integration scenarios in `tests/integration/<feature>_spec.lua`
+Write the scenarios in `tests/features/<Name>/<Name>_spec.lua`
 (`given_<setup>_when_<action>_then_<outcome>`), covering at least:
 
 - the default state does nothing (Blizzard's layout untouched);
@@ -56,7 +56,7 @@ Write the integration scenarios in `tests/integration/<feature>_spec.lua`
 - the panel's disabled and explanatory states;
 - a migration from each old saved format.
 
-Pure compute functions get unit tests in `tests/unit/`. Run `make test`; the new tests
+What a hook may cost goes in `<Name>_budget_spec.lua` beside it. Run `make test`; the new tests
 must fail because the feature is missing, not because of a harness error.
 
 ## 5. Implement → verify: `make check` is green

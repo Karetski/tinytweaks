@@ -8,8 +8,8 @@ Edit Mode slider, during raid roster churn, or in combat.
 
 This document defines the budget model, the principles that keep the addon inside it,
 and how cost is measured. It extends principle P6 (*pay only for what you use*) in
-[ARCHITECTURE.md](ARCHITECTURE.md); [TESTING.md](TESTING.md) describes the bench and
-invariant tiers that pin it. The `perf-audit` skill applies this document to a change.
+[ARCHITECTURE.md](ARCHITECTURE.md); [TESTING.md](TESTING.md) describes the
+benchmarks and budgets that pin it. The `perf-audit` skill applies this document to a change.
 
 ## Frequency tiers
 
@@ -66,9 +66,9 @@ not client numbers.
 
 ## Measuring
 
-### Offline: `make bench` and the invariant tier
+### Offline: `make bench` and the budgets
 
-`make bench` runs the benches in `tests/bench/` under LuaJIT against the emulator and
+`make bench` runs every `*_bench.lua` in `tests/` under LuaJIT against the emulator and
 reports, per operation, time and kilobytes allocated (garbage collection stopped,
 `collectgarbage("count")` deltas). The emulator's widgets are cheaper than the client's
 and LuaJIT is faster than the client's Lua, so:
@@ -76,9 +76,9 @@ and LuaJIT is faster than the client's Lua, so:
 - **allocation per op** is reliable and comparable across commits;
 - **time per op** is for comparing commits on the same machine, not for client budgets.
 
-Properties worth keeping are pinned as tests in `tests/invariants/` (for example: a
+Properties worth keeping are pinned as tests in the `*_budget_spec.lua` files (for example: a
 refresh with unchanged group sizes is skipped; a reflow allocates under a fixed ceiling).
-An invariant failing means the change is wrong, not the invariant; raise a ceiling only
+A budget failing means the change is wrong, not the budget; raise a ceiling only
 with a measurement and a reason in the test.
 
 ### In game
@@ -124,4 +124,4 @@ measurement shows it matters.
 - `EditModeFineTune` post-hooks `ApplySystemAnchor` (which runs per frame on each layout update,
   reset or revert, not per slider step). Each call looks up the frame's typed values by the layout's
   and the frame's key. `Core` keeps both, so a lookup builds no string, and a frame without typed values
-  or an offset costs nothing more (pinned in `tests/invariants/budget_spec.lua`).
+  or an offset costs nothing more (pinned in their budgets).

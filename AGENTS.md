@@ -31,7 +31,8 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |
 | `docs/TESTING.md` | Test tiers, the client emulator, conventions |
 | `docs/PERFORMANCE.md` | Frequency tiers, budgets, measuring |
-| `tests/` | Runner, emulator (`support/wow.lua`), unit, integration, invariants, bench |
+| `tests/features/<Name>/` | A feature's specs, performance budgets, benchmarks and test helpers; `tests/core/` and `tests/settings/` likewise |
+| `tests/emulator/` | The simulated client, one file per area of Blizzard's UI |
 | `dev/!TinyTweaksDev/` | Dev-only recorder addon for in-game sessions (errors, blocked actions, frame snapshots); never shipped |
 | `tools/`, `scripts/` | What `make` runs, and what git and editor hooks run |
 
@@ -40,6 +41,8 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | Change | Goes in |
 |---|---|
 | Anything only one feature needs | that feature's folder, even if another feature might want it one day |
+| A feature's tests and test helpers | `tests/features/<Name>/` |
+| How Blizzard's UI behaves in tests | the area's file in `tests/emulator/` |
 | Code that several features need | `src/core/`, in a commit of its own |
 | A new addon file | under `src/`, and in `TinyTweaks.toc` |
 | A new Blizzard global | `.luacheckrc` |
@@ -51,8 +54,9 @@ features anywhere, is a sign that something is in the wrong place: say so before
 ## Commands
 
 ```sh
-make check              # the full gate: lint, tools/check.py, unit + integration + invariants
-make test               # tests only;  make test-unit / make test-integration
+make check              # the full gate: lint, tools/check.py, every spec
+make test               # specs only;  make test-budgets for the performance budgets
+luajit tests/run.lua tests/features/<Name>   # one feature's specs
 luajit tests/run.lua -f <name>   # run tests whose name contains <name>
 make bench              # timings and KB allocated per op for warm paths
 make hooks              # run make check before every commit (once per clone)

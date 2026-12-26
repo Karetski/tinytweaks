@@ -35,9 +35,9 @@ Run each pass. Report only findings that hold up after you re-read the code.
 4. **Performance.** For each new or changed hook or event handler: its tier, early-out
    when the feature is off, allocations per call, coalescing. Escalate to `perf-audit`
    when a path is T2 or hotter and non-trivial.
-5. **Tests.** Does every behavior change come with an integration scenario? Did the
+5. **Tests.** Does every behavior change come with a scenario? Did the
    emulator gain the Blizzard methods the code now touches, with state-changing ones on
-   the guard lists and assumptions in its header? Would the tests fail if the change were
+   the guard lists and assumptions at the top of the area's file? Would the tests fail if the change were
    reverted? Is there a migration test for any storage change?
 6. **Storage and docs.** Schema in `docs/ARCHITECTURE.md` matches the code; README feature
    text matches behavior; CHANGELOG entry present for user-visible changes; module doc

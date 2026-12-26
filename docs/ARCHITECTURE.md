@@ -65,7 +65,7 @@ convenient ones, and the unsafe ones are refused mechanically:
 - Protected frames are never touched in combat; work is deferred to
   `PLAYER_REGEN_ENABLED`.
 
-The emulator in `tests/support/` raises on any write to a Blizzard-owned table and any
+The emulator in `tests/emulator/` raises on any write to a Blizzard-owned table and any
 call to a guarded Blizzard method, and `tools/check.py` lints for the same patterns. A
 rule the build cannot enforce is a wish; when a new hazard is discovered, it becomes a
 check, not a comment.
@@ -193,7 +193,7 @@ diagnose second. See the `commit-discipline` skill in agentkit for commit shape.
 LLVM IR from disk" (Lattner, AOSA), run by `lit` and `FileCheck`. A fast in-tree harness
 is what makes a compiler safe to change.*
 
-We cannot run the game in CI, so the emulator in `tests/support/` is how changes are
+We cannot run the game in CI, so the emulator in `tests/emulator/` is how changes are
 verified between in-game sessions. It is maintained with the same care as the addon:
 every Blizzard behavior it models is written down as an assumption, and when in-game
 behavior disagrees with it, the emulator is fixed first, then the addon. A passing suite
@@ -217,7 +217,7 @@ TinyTweaks.toc          load order: core, features, settings
 src/core/               the library
 src/features/<Name>/    one feature each: <Name>.lua, plus its data
 src/settings/           the settings window and its controls, the minimap button, the page under Options → AddOns
-tests/                  runner, emulator (support/), unit, integration, invariants, bench
+tests/                  runner, emulator/ (one file per area of Blizzard's UI), and specs laid out like src/
 tools/check.py          layout, TOC parity, taint-contract lint, agent setup
 docs/                   this rubric, testing, performance
 ```
@@ -340,12 +340,12 @@ the settings controls that `Options.lua` provides (P3, D20).
 ## Conformance backlog
 
 Where the proof-of-concept code departs from the principles above, ranked by value. Each
-item is its own commit, done when the area is next touched, with the integration suite
+item is its own commit, done when the area is next touched, with the specs
 green before and after (the suite characterizes current behavior, so these are safe
 refactors).
 
 1. **Pure logic lives in module locals** (`GetCells`, `GetGridSize`, `JoinLabels`,
-   `DescribeSnapInfo`, value parsing and clamping). The integration suite covers it
+   `DescribeSnapInfo`, value parsing and clamping). The specs cover it
    through behavior, which is the stronger test while the logic stays this small. Expose
    a module's compute layer for unit tests (P4) when its cases outgrow what scenarios
    cover cheaply, for example a new layout algorithm with many edge cases.
@@ -407,7 +407,7 @@ made; change an entry only by superseding it.
   LibStub, LibDataBroker and LibDBIcon for one button. Dragging the button uses an `OnUpdate`
   (T3): following the cursor needs a per-frame read, so it isn't throttled. It is set on drag
   start and cleared on drop or hide, and moves the button only when the cursor's angle changes;
-  `tests/invariants/budget_spec.lua` pins both.
+  the minimap button's budgets pin both.
 - **D10. Modules add their own sections to the settings page.** *(Superseded by D15.)* A module whose settings belong
   on the page (D9) registers a builder with `ns:AddPageSection`; Options builds the page once in
   its `Init`, which runs last, and stacks the sections between its minimap checkbox and Debug.
@@ -485,7 +485,7 @@ made; change an entry only by superseding it.
   accepted because any marker that follows a point in the world updates every frame, and
   Blizzard's `OnUpdate` runs anyway: the hook is added only once the setting is on, returns
   after two table reads while off, and allocates nothing while on (pinned in
-  `tests/invariants/budget_spec.lua`). It isn't throttled (P1): Blizzard lerps the alpha toward
+  its budgets). It isn't throttled (P1): Blizzard lerps the alpha toward
   0 every frame, so a skipped frame would make the marker flicker. An own marker frame was the
   alternative: free of Blizzard's frame, but a second per-frame update on top of Blizzard's, and
   only a lookalike. *Why:* the native marker for one repeated widget call.
@@ -614,7 +614,7 @@ made; change an entry only by superseding it.
   window's controls through `ns:CreateControls`, which Options defines and modules call only after every file
   has loaded, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
   event of its own and the text counts seconds, so an `OnUpdate` (T3) runs from the click on the flight map
-  to the landing, throttled to 0.2 s; `tests/invariants/budget_spec.lua` pins that. A `/reload` ends the
+  to the landing, throttled to 0.2 s; its budgets pin that. A `/reload` ends the
   addon's state but not the flight, so the flight is stored at `PLAYER_LOGOUT` and taken up again if the next
   `PLAYER_ENTERING_WORLD` is a reload's. `GetTime` goes on across a reload; after a logout nobody knows how
   much of the flight is left, so it is dropped. *Why:* it gives a

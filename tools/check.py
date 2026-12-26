@@ -2,7 +2,7 @@
 """Mechanical repository checks. Stdlib only. Run from anywhere:
 
     python3 tools/check.py                 all checks
-    python3 tools/check.py --only taint    one check: agents | toc | taint | skills
+    python3 tools/check.py --only taint    one check: agents | toc | tests | taint | skills
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
@@ -13,6 +13,9 @@ agents  Agent files are written once, for every coding agent, and Claude Code re
 toc     The TOC is the addon's manifest: every listed file exists, every *.lua under src/ is
         listed (a file missing from the TOC silently never loads), and the
         Interface and Version fields are present. Addon code lives in src/, none of it at the root.
+
+tests   Each feature in src/features/ has a spec in tests/features/<Name>/, no folder there is left
+        without its feature, and a feature's tests use no other feature's helpers.
 
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
         it at runtime). Over the addon's sources, outside comments:
@@ -143,6 +146,25 @@ def check_toc():
                 error(path, "addon file is not listed in TinyTweaks.toc (it would never load)")
     if len(listed) != len(files):
         error("TinyTweaks.toc", "lists a file twice")
+
+
+# Tests -----------------------------------------------------------------------------------------
+
+def check_tests():
+    sources = os.path.join(ROOT, "src", "features")
+    tests = os.path.join(ROOT, "tests", "features")
+    features = set(visible(sources))
+    for name in sorted(features):
+        if not os.path.isfile(os.path.join(tests, name, f"{name}_spec.lua")):
+            error(f"tests/features/{name}/{name}_spec.lua", "missing: every feature has a spec")
+    for name in sorted(set(visible(tests)) - features):
+        error(f"tests/features/{name}", f"there is no src/features/{name}")
+    for name in sorted(visible(tests)):
+        for file in sorted(visible(os.path.join(tests, name))):
+            with open(os.path.join(tests, name, file), encoding="utf-8") as f:
+                for other in re.findall(r"""require\(["']features[./](\w+)""", f.read()):
+                    if other != name:
+                        error(f"tests/features/{name}/{file}", f"uses the test helpers of another feature, {other}")
 
 
 # Taint contract ------------------------------------------------------------------------------
@@ -371,7 +393,7 @@ def check_skills():
 
 # Main --------------------------------------------------------------------------------------------
 
-CHECKS = {"agents": check_agents, "toc": check_toc, "taint": check_taint, "skills": check_skills}
+CHECKS = {"agents": check_agents, "toc": check_toc, "tests": check_tests, "taint": check_taint, "skills": check_skills}
 
 
 def main():

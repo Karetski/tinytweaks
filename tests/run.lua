@@ -1,21 +1,21 @@
 --[[
 	Zero-dependency test runner (Lua 5.1 / LuaJIT). Run from the repository root:
 
-	  luajit tests/run.lua                      unit + integration + invariants
-	  luajit tests/run.lua unit                 one tier (unit | integration | invariants | bench)
-	  luajit tests/run.lua tests/unit/core_spec.lua
+	  luajit tests/run.lua                      every spec
+	  luajit tests/run.lua tests/features/LootInfo   the specs in a folder, or one file
+	  luajit tests/run.lua budgets              only the budgets (*_budget_spec.lua)
+	  luajit tests/run.lua bench                the benchmarks, of every folder or of those that follow
 	  luajit tests/run.lua -f layout_switch     only tests whose name contains the text
 	  luajit tests/run.lua -q                   print only failures and the summary
 	  luajit tests/run.lua --syntax a.lua b.lua compile-check files and exit
 
-	Spec files (tests/<tier>/*_spec.lua) call the globals the runner provides:
+	A file's name says what it holds; where it is says what it is about:
 
-	  test("given_<setup>_when_<action>_then_<outcome>", function() ... end)
-	  skip("name", "reason")                    recorded and reported, never run
-
-	Bench files (tests/bench/*_bench.lua) call:
-
-	  bench("name", function() <setup>; return function() <one op> end end)
+	  <Name>_spec.lua, <Name>_budget_spec.lua   call the globals the runner provides:
+	    test("given_<setup>_when_<action>_then_<outcome>", function() ... end)
+	    skip("name", "reason")                  recorded and reported, never run
+	  <Name>_bench.lua
+	    bench("name", function() <setup>; return function() <one op> end end)
 
 	After every test the runner calls wow.finish() (when the emulator was loaded), which fails the
 	test if a simulated world recorded a Lua error, a taint violation or a blocked action that the
@@ -24,12 +24,11 @@
 
 package.path = "tests/?.lua;" .. package.path
 
-local TIERS = { "unit", "integration", "invariants" }
-local ALL_TIERS = { unit = true, integration = true, invariants = true, bench = true }
+local SUFFIXES = { specs = "_spec.lua", budgets = "_budget_spec.lua", bench = "_bench.lua" }
 
 local args = { ... }
 local filter, quiet, syntaxOnly = nil, false, false
-local targets = {}
+local kind, targets = "specs", {}
 local i = 1
 while i <= #args do
 	local a = args[i]
@@ -40,6 +39,8 @@ while i <= #args do
 		quiet = true
 	elseif a == "--syntax" then
 		syntaxOnly = true
+	elseif SUFFIXES[a] then
+		kind = a
 	else
 		targets[#targets + 1] = a
 	end
@@ -58,10 +59,9 @@ if syntaxOnly then
 	os.exit(failed and 1 or 0)
 end
 
-local function listFiles(tier)
-	local suffix = tier == "bench" and "_bench.lua" or "_spec.lua"
+local function listFiles(path)
 	local files = {}
-	local p = io.popen('ls "tests/' .. tier .. '/"*' .. suffix .. " 2>/dev/null")
+	local p = io.popen('find "' .. path .. '" -name "*' .. SUFFIXES[kind] .. '" | LC_ALL=C sort')
 	for line in p:lines() do
 		files[#files + 1] = line
 	end
@@ -69,27 +69,15 @@ local function listFiles(tier)
 	return files
 end
 
-local files, benchMode = {}, false
-if #targets == 0 then
-	for _, tier in ipairs(TIERS) do
-		for _, f in ipairs(listFiles(tier)) do
-			files[#files + 1] = f
-		end
+local files = {}
+for _, target in ipairs(#targets > 0 and targets or { "tests" }) do
+	local found = listFiles(target)
+	if #found == 0 then
+		io.stderr:write("no *", SUFFIXES[kind], " in ", target, "\n")
+		os.exit(1)
 	end
-else
-	for _, t in ipairs(targets) do
-		if ALL_TIERS[t] then
-			for _, f in ipairs(listFiles(t)) do
-				files[#files + 1] = f
-			end
-		else
-			files[#files + 1] = t
-		end
-	end
-end
-for _, f in ipairs(files) do
-	if f:find("_bench%.lua$") then
-		benchMode = true
+	for _, f in ipairs(found) do
+		files[#files + 1] = f
 	end
 end
 
@@ -134,7 +122,7 @@ local passed, failed, skipped = 0, 0, 0
 local failures = {}
 
 local function finishWorlds()
-	local wow = package.loaded["support.wow"]
+	local wow = package.loaded["emulator.wow"]
 	if wow then
 		wow.finish()
 	end
@@ -201,7 +189,7 @@ for _, f in ipairs(files) do
 	runFile(f)
 end
 
-if benchMode then
+if kind == "bench" then
 	os.exit(failed > 0 and 1 or 0)
 end
 

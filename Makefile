@@ -11,14 +11,12 @@ VERSION := $(shell sed -n 's/^\#\# Version: *//p' $(TOC) | tr -d '\r')
 FILES   := $(shell grep -v '^\#' $(TOC) | grep -v '^[[:space:]]*$$' | tr -d '\r' | tr '\\' '/')
 EXTRAS  := LICENSE README.md $(wildcard CHANGELOG.md)
 
-.PHONY: check test test-unit test-integration test-invariants lint lint-optional static bench dist hooks link ingame-report ingame-wait clean help
+.PHONY: check test test-budgets lint lint-optional static bench dist hooks link ingame-report ingame-wait clean help
 
 help:
 	@echo "make check             full local gate: lint (if installed), static checks, tests"
-	@echo "make test              unit + integration + invariant tests"
-	@echo "make test-unit         unit tests"
-	@echo "make test-integration  integration tests (simulated client)"
-	@echo "make test-invariants   performance/behavior invariants"
+	@echo "make test              every spec"
+	@echo "make test-budgets      only the performance budgets"
 	@echo "make lint              luacheck (required)"
 	@echo "make static            TOC, taint-contract and agent setup checks"
 	@echo "make bench             micro benchmarks"
@@ -31,16 +29,10 @@ help:
 check: lint-optional static test
 
 test:
-	$(LUA) tests/run.lua -q unit integration invariants
+	$(LUA) tests/run.lua -q
 
-test-unit:
-	$(LUA) tests/run.lua unit
-
-test-integration:
-	$(LUA) tests/run.lua integration
-
-test-invariants:
-	$(LUA) tests/run.lua invariants
+test-budgets:
+	$(LUA) tests/run.lua budgets
 
 lint:
 	$(LUACHECK) .

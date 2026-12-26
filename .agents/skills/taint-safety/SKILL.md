@@ -4,7 +4,7 @@ description: The taint contract for TinyTweaks, which runs inside Blizzard's sec
 paths:
   - "src/**/*.lua"
   - "dev/**/*.lua"
-  - "tests/support/**"
+  - "tests/emulator/**"
 ---
 
 # taint safety
@@ -36,9 +36,9 @@ line wrote, or run because this line called it?* If yes, it is forbidden.
 
 ## How it is enforced
 
-- **Emulator** (`tests/support/wow.lua`): Blizzard-owned frames are guarded. An addon
+- **Emulator** (`tests/emulator/`): Blizzard-owned frames are guarded. An addon
   write to one raises `taint: addon wrote <field>`, a call to a guarded Blizzard method
-  from addon code raises `taint: addon called <method>`. Every integration test therefore
+  from addon code raises `taint: addon called <method>`. Every spec therefore
   checks the contract. When a new Blizzard method or table enters the addon's reach, add
   it to the emulator's guard lists in the same change.
 - **Lint** (`python3 tools/check.py --only taint`): flags the same patterns statically.

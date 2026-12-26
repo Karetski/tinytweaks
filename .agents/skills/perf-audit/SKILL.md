@@ -43,7 +43,7 @@ churn or in combat.
    - **Combat:** any work for protected frames in combat (it must be deferred, and the
      pending set must be keyed so it stays bounded).
    - **T3 anything.** `OnUpdate`, `COMBAT_LOG_EVENT_UNFILTERED`, `UNIT_AURA` and similar
-     need an explicit design reason, a throttle and an invariant test. Prefer
+     need an explicit design reason, a throttle and a budget test. Prefer
      `RegisterUnitEvent` to global unit events.
 
 3. **Estimate cost.** For each unit: "per call: O(…) over N = <groups/members/frames>,
@@ -63,7 +63,7 @@ Per unit:
   frequency: …
   cost: …
   finding: …            (omit when green)
-  pin: <bench or invariant test that would catch a regression>
+  pin: <bench or budget test that would catch a regression>
 ```
 
 - 🟢 within budget, early-outs when off, coalesced, no allocation on T2/T3.
@@ -73,5 +73,5 @@ Per unit:
   protected frames in combat. Must be fixed before merge.
 
 Take the most severe tier when a unit trips several. End with the list of 🔴 items and the
-benches or invariants to add. Never recommend speculative micro-optimizations (caching
+benches or budgets to add. Never recommend speculative micro-optimizations (caching
 globals in locals, etc.) on paths below T3 or without a measurement. Do not edit files.

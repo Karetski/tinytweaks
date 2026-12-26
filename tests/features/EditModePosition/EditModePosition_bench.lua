@@ -1,0 +1,17 @@
+local wow = require("emulator.wow")
+
+bench("ApplySystemAnchor on one frame with an offset", function()
+	local world = wow.new()
+	world:loadAddon()
+	local frame = world:addSystemFrame(wow.frames.target())
+	world:selectSystem(frame)
+	local p = world:findPanel("Position")
+	local slider = world:findAnchoredTo(p, world:findText(p, "Y Offset"), "Frame")
+	world:typeInto(world:findAnchoredTo(p, slider, "EditBox"), "-220")
+	world:closeDialog()
+	return function()
+		world:blizzard(function()
+			frame:ApplySystemAnchor()
+		end)
+	end
+end)

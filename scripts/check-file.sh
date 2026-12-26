@@ -4,7 +4,7 @@
 #   scripts/check-file.sh <path>
 #
 #   *.lua                                       syntax check, luacheck on the file (if installed), then the
-#                                               fast test tiers (unit + integration + invariants)
+#                                               specs
 #   *.toc, AGENTS.md, CLAUDE.md, .agents/*      tools/check.py
 #
 # Exits 0 silently when everything passes or the file isn't relevant, and 1 with a short summary on stderr
@@ -47,7 +47,7 @@ case "$file" in
 $out"
 		fi
 		if [ "$failed" -eq 0 ] && [ -n "$lua" ]; then
-			out=$("$lua" tests/run.lua -q unit integration invariants 2>&1) || note "tests failed:
+			out=$("$lua" tests/run.lua -q 2>&1) || note "tests failed:
 $(printf '%s\n' "$out" | grep -v '^[[:space:]]*\[C\]' | grep -v 'tests/run.lua:' | head -40)"
 		fi
 		;;

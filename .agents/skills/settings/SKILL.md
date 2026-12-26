@@ -38,7 +38,7 @@ section is hidden.
   threat meter?"), not on the tab of the code it touches.
 - A new tab is a gestalt change: propose it to the user first. Add one only when a theme
   would hold two or more sections, or a section fits no tab. Then add it to `TABS`, the
-  README's settings list, and `tabNames` expectations in `tests/integration/options_spec.lua`.
+  README's settings list, and `tabNames` expectations in `tests/settings/settings_spec.lua`.
 - A tab's content must fit the window without scrolling. When it no longer does, split the
   tab (ask first) rather than shrinking rows.
 
@@ -132,7 +132,7 @@ Disabled states (P12, "disabled controls say why"):
   control without a reason.
 
 Adding a fifth control kind, or changing how one looks, is a gestalt change: ask the user,
-then change `Options.lua` (Controls), the emulator, `options_spec.lua`, this table, and D15.
+then change `Options.lua` (Controls), the emulator, `settings_spec.lua`, this table, and D15.
 
 ## 5. Behavior contract for get, set and run
 
@@ -170,7 +170,7 @@ then change `Options.lua` (Controls), the emulator, `options_spec.lua`, this tab
 
 ## 8. Tests
 
-Settings tests live in the feature's spec (`tests/integration/<feature>_spec.lua`) and
+Settings tests live in the feature's spec (`tests/features/<Name>/<Name>_spec.lua`) and
 drive the window like a player, through the emulator's helpers:
 
 ```lua
@@ -185,7 +185,7 @@ world:closeTinyTweaks()
 
 Features are on by default, so a test about turning one on starts from
 `wow.new({ saved = wow.featuresOff() })`; add a new feature to that fixture in
-`tests/support/wow.lua`.
+`tests/emulator/tinytweaks.lua`.
 
 Cover, for each new or changed setting:
 
@@ -198,7 +198,7 @@ Cover, for each new or changed setting:
 - a client without the capability: no section, and no error.
 
 Window-level behavior (tabs, Escape, dragging, the minimap button) is covered in
-`tests/integration/options_spec.lua`; don't repeat it per feature.
+`tests/settings/settings_spec.lua`; don't repeat it per feature.
 
 ## 9. Changing or removing a setting
 
