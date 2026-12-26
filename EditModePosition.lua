@@ -88,19 +88,9 @@ end
 -- Applying -------------------------------------------------------------------------------
 
 -- Puts the frame at its pin plus the offset. Blizzard's anchor (the pin) must already be applied.
-local function ApplyOffset(frame)
-	local anchorInfo = GetAnchorInfo(frame)
-	if not anchorInfo or frame:GetNumPoints() ~= 1 then
+local function MoveToOffset(frame, anchorInfo, dx, dy)
+	if frame:GetNumPoints() ~= 1 then
 		return
-	end
-	if InCombatLockdown() and frame:IsProtected() then
-		ns:RunAfterCombat(ApplyOffset, frame)
-		return
-	end
-	local record = GetRecord(frame)
-	local dx, dy = 0, 0
-	if record then
-		dx, dy = record.x or 0, record.y or 0
 	end
 	local point, relativeTo, relativePoint = frame:GetPoint(1)
 	if point ~= anchorInfo.point or relativePoint ~= anchorInfo.relativePoint then
@@ -110,6 +100,20 @@ local function ApplyOffset(frame)
 	local scale = frame:GetScale()
 	local setPoint = frame.SetPointBase or frame.SetPoint
 	setPoint(frame, point, relativeTo, relativePoint, (anchorInfo.offsetX + dx) / scale, (anchorInfo.offsetY + dy) / scale)
+end
+
+-- After Blizzard anchored the frame. Without an offset it is where it belongs: Blizzard doesn't always
+-- anchor it at its stored pin (a cast bar locked to the player frame makes room for what shows there).
+local function ApplyOffset(frame)
+	local record = GetRecord(frame)
+	if not record or (record.x == 0 and record.y == 0) then
+		return
+	end
+	if InCombatLockdown() and frame:IsProtected() then
+		ns:RunAfterCombat(ApplyOffset, frame)
+		return
+	end
+	MoveToOffset(frame, GetAnchorInfo(frame), record.x or 0, record.y or 0)
 end
 
 local function SetOffset(frame, axis, value)
@@ -125,7 +129,7 @@ local function SetOffset(frame, axis, value)
 	local record = GetRecord(frame) or { x = 0, y = 0, pin = CopyPin(anchorInfo) }
 	record[axis] = value
 	records[SystemKey(frame)] = record
-	ApplyOffset(frame)
+	MoveToOffset(frame, anchorInfo, record.x, record.y)
 end
 
 -- Pin labels ----------------------------------------------------------------------------
@@ -228,10 +232,7 @@ local function HookSystemFrame(frame)
 	if type(frame.OnSystemPositionChange) == "function" then
 		hooksecurefunc(frame, "OnSystemPositionChange", OnSystemPositionChange)
 	end
-	-- The frame may already be positioned (addon loaded after Edit Mode set it up).
-	if frame.systemInfo then
-		ApplyOffset(frame)
-	end
+	ApplyOffset(frame) -- it may already be positioned (addon loaded after Edit Mode set it up)
 end
 
 -- Panel -------------------------------------------------------------------------------------

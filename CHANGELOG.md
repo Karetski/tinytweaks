@@ -57,6 +57,7 @@ player can notice; development tooling and refactors don't belong here.
   their default position, and the Party frame gets none while the game forces its scale.
 - A typed size no longer leaves the Focus frame, Boss frames or cast bar at the wrong size after you turn off
   their larger size or lock the cast bar to the Player Frame.
+- A cast bar locked to the Player Frame no longer ends up over what shows below that frame.
 - Raid group grid: with *Down*, Columns now steps through every count from 1 to 8 instead of
   jumping from 4 to 8. With 5 to 7 columns, the first columns hold one group more than the rest.
 - Raid group grid: the note at the bottom of the Group Layout panel no longer overlaps its border.

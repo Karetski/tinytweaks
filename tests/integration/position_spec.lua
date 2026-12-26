@@ -292,6 +292,23 @@ test("given_an_offset_when_blizzard_re_anchors_a_protected_frame_in_combat_then_
 	A.eq({ offset(frame) }, { 0, -220 })
 end)
 
+-- Blizzard works out where a locked cast bar hangs each time, so its saved anchor can be out of date.
+test("given_a_locked_cast_bar_without_an_offset_when_blizzard_re_anchors_it_then_it_stays_where_blizzard_put_it", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:addSystemFrame(wow.frames.player())
+	local castBar = world:addSystemFrame(wow.frames.castBar(false))
+	world:selectSystem(castBar)
+	world:setDialogCheckbox("LockToPlayerFrame", true)
+	-- When: the managed container below the player frame shows (totems, a pet)
+	world.playerContainerHeight = 30
+	world:applyLayoutData({})
+	-- Then
+	local _, _, _, _, y = castBar:GetPoint(1)
+	A.near(y, 12 - 30)
+end)
+
 test("given_an_offset_when_the_frame_is_nudged_with_the_arrow_keys_then_it_is_pinned_freely_and_the_offset_resets", function()
 	-- Given
 	local world, frame = setup()

@@ -132,6 +132,20 @@ test("given_a_grid_when_blizzard_re_flows_then_tinytweaks_allocates_under_8_kb",
 	A.truthy(withGrid - baseline < 8, string.format("grid reflow allocated %.2f KB over Blizzard's", withGrid - baseline))
 end)
 
+test("given_a_frame_without_an_offset_when_blizzard_re_anchors_it_then_tinytweaks_doesnt_move_it", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local frame = world:addSystemFrame(wow.frames.target())
+	local before = world:calls(frame, "SetPoint")
+	-- When
+	world:blizzard(function()
+		frame:ApplySystemAnchor()
+	end)
+	-- Then: Blizzard's one call
+	A.eq(world:calls(frame, "SetPoint") - before, 1)
+end)
+
 test("given_a_typed_size_when_blizzard_re_anchors_the_frame_then_it_is_scaled_only_if_blizzard_changed_it_and_never_once_it_is_gone", function()
 	-- Given
 	local world = wow.new()
