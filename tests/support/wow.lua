@@ -446,6 +446,20 @@ local PROTECTED_OPS = {
 	SetWidth = true, SetHeight = true, Show = true, Hide = true, SetShown = true,
 }
 
+-- The client's xpcall passes arguments on to the function, as LuaJIT's does; plain Lua 5.1's doesn't.
+-- The function reads its arguments before it runs, so calls may nest. Allocates nothing.
+local xpcallWithArguments = xpcall
+if not select(2, xpcall(function(a) return a end, print, true)) then
+	local fn, a1, a2, a3, a4, a5, a6, a7, a8
+	local function call()
+		return fn(a1, a2, a3, a4, a5, a6, a7, a8)
+	end
+	xpcallWithArguments = function(f, handler, ...)
+		fn, a1, a2, a3, a4, a5, a6, a7, a8 = f, ...
+		return xpcall(call, handler)
+	end
+end
+
 -- World ---------------------------------------------------------------------------------------
 
 local World = {}
@@ -1545,6 +1559,7 @@ function World:buildGlobals()
 		end
 		world.printed[#world.printed + 1] = table.concat(parts, " ")
 	end)
+	set("xpcall", xpcallWithArguments)
 	set("Enum", self.Enum)
 	set("NUM_RAID_GROUPS", 8)
 	set("HUD_EDIT_MODE_RESET_POSITION", "Reset To Default Position")
@@ -2841,7 +2856,8 @@ end
 -- Loads TinyTweaks like the client: files in TOC order with (addonName, ns), then SavedVariables,
 -- then ADDON_LOADED. opts.blizzardFirst = false loads it before the Blizzard addons.
 -- opts.replace = { ["File.lua"] = "/path/to/other.lua" } loads another copy of a TOC file, e.g. an
--- older revision, to prove that a regression test fails without a fix.
+-- older revision, to prove that a regression test fails without a fix; a function(addonName, ns)
+-- replaces the file's code.
 function World:loadAddon(opts)
 	opts = opts or {}
 	if opts.blizzardFirst ~= false then
@@ -2851,7 +2867,10 @@ function World:loadAddon(opts)
 	end
 	local ns = {}
 	for _, file in ipairs(wow.tocFiles()) do
-		local chunk, err = loadfile(opts.replace and opts.replace[file] or file)
+		local chunk, err = opts.replace and opts.replace[file] or file, nil
+		if type(chunk) == "string" then
+			chunk, err = loadfile(chunk)
+		end
 		if not chunk then
 			error("emulator: " .. tostring(err))
 		end

@@ -2,6 +2,16 @@ local ADDON_NAME, ns = ...
 
 ns.modules = {}
 
+local function ReportError(err)
+	geterrorhandler()(err)
+end
+
+-- Runs fn(...). An error in it is reported, with its own stack, but stops nothing else: not the module or
+-- handler that runs next, nor Blizzard's code around a hook.
+function ns.Try(fn, ...)
+	xpcall(fn, ReportError, ...)
+end
+
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
 
@@ -15,7 +25,7 @@ end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
 	for _, fn in ipairs(handlers[event]) do
-		fn(event, ...)
+		ns.Try(fn, event, ...)
 	end
 end)
 
@@ -68,7 +78,7 @@ ns:On("PLAYER_REGEN_ENABLED", function()
 	local queue = afterCombat
 	afterCombat, afterCombatQueued = {}, {}
 	for _, item in ipairs(queue) do
-		item[1](item[2])
+		ns.Try(item[1], item[2])
 	end
 end)
 
@@ -359,6 +369,6 @@ ns:On("ADDON_LOADED", function(_, name)
 	ns.db = TinyTweaksDB
 
 	for _, module in ipairs(ns.modules) do
-		module:Init()
+		ns.Try(module.Init, module)
 	end
 end)

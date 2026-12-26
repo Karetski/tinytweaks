@@ -188,3 +188,57 @@ test("given_registered_system_frames_when_iterating_them_then_existing_and_later
 	A.eq(seen[first], 1, "an already registered frame is visited once")
 	A.eq(seen[later], 1, "a frame registered later is visited once")
 end)
+
+test("given_a_module_that_fails_to_start_when_the_addon_loads_then_the_error_is_reported_and_the_others_start", function()
+	-- Given
+	local world = wow.new()
+	local function brokenModule(_, ns)
+		table.insert(ns.modules, {
+			Init = function()
+				error("broken module")
+			end,
+		})
+	end
+	-- When
+	world:loadAddon({ replace = { ["EditModeFineTune.lua"] = brokenModule } })
+	-- Then
+	local errors = world:takeErrors()
+	A.eq(#errors, 1)
+	A.truthy(errors[1]:find("broken module", 1, true), errors[1])
+	A.truthy(world:settingCheckbox("General", "Show minimap button"), "the last module started")
+end)
+
+test("given_a_handler_that_fails_when_its_event_fires_then_the_error_is_reported_and_the_next_handler_runs", function()
+	-- Given
+	local world, ns = loaded()
+	local ran = 0
+	ns:On("PLAYER_ENTERING_WORLD", function()
+		error("broken handler")
+	end)
+	ns:On("PLAYER_ENTERING_WORLD", function()
+		ran = ran + 1
+	end)
+	-- When
+	world:fire("PLAYER_ENTERING_WORLD")
+	-- Then
+	A.eq(ran, 1)
+	A.eq(#world:takeErrors(), 1)
+end)
+
+test("given_queued_work_that_fails_when_combat_ends_then_the_error_is_reported_and_the_rest_runs", function()
+	-- Given
+	local world, ns = loaded()
+	local ran = {}
+	world:setCombat(true)
+	ns:RunAfterCombat(function()
+		error("broken work")
+	end, "x")
+	ns:RunAfterCombat(function(arg)
+		ran[#ran + 1] = arg
+	end, "y")
+	-- When
+	world:setCombat(false)
+	-- Then
+	A.eq(ran, { "y" })
+	A.eq(#world:takeErrors(), 1)
+end)
