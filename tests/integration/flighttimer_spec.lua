@@ -16,7 +16,7 @@ local MAP = {
 
 local function bundled(source, destination)
 	local ns = {}
-	assert(loadfile("FlightTimes.lua"))("TinyTweaks", ns)
+	assert(loadfile("src/features/FlightTimer/FlightTimes.lua"))("TinyTweaks", ns)
 	return ns.flightTimes.Horde[source][destination]
 end
 local TO_CROSSROADS = bundled(23, 25)

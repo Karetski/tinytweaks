@@ -200,7 +200,7 @@ test("given_a_module_that_fails_to_start_when_the_addon_loads_then_the_error_is_
 		})
 	end
 	-- When
-	world:loadAddon({ replace = { ["EditModeFineTune.lua"] = brokenModule } })
+	world:loadAddon({ replace = { ["src/features/EditModeFineTune/EditModeFineTune.lua"] = brokenModule } })
 	-- Then
 	local errors = world:takeErrors()
 	A.eq(#errors, 1)
@@ -261,7 +261,7 @@ end)
 local function withSettings(saved)
 	local world = wow.new({ saved = saved and { TinyTweaksDB = saved } })
 	local get, set
-	world:loadAddon({ replace = { ["ItemGlow.lua"] = function(_, ns)
+	world:loadAddon({ replace = { ["src/features/ItemGlow/ItemGlow.lua"] = function(_, ns)
 		get, set = ns.AccountSettings("sample", { on = true, extra = false, size = 5 })
 	end } })
 	return world, get, set

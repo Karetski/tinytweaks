@@ -75,10 +75,10 @@ check, not a comment.
 *Inspiration: LLVM "was designed as a set of reusable libraries with well-defined
 interfaces" (Lattner, AOSA). Tools are assembled from the libraries they need.*
 
-`Core.lua` is a small library (events, error isolation, Blizzard-addon load gating, account-wide and per-layout storage,
+`src/core/` is a small library (events, error isolation, Blizzard-addon load gating, account-wide and per-layout storage,
 work deferred until combat ends, visiting every Edit Mode system frame, the Position panel and
-its pin labels, output). Each feature is one module file that depends only on `Core`. Modules never
-reference each other: the only shared state is the `ns` namespace that `Core` defines.
+its pin labels, output). Each feature is one folder in `src/features/` that depends only on `Core`. Features
+never reference each other: the only shared state is the `ns` namespace that `Core` defines.
 This keeps every feature independently removable and testable, and is why disabling
 a feature can never break another. One exception: `Options.lua` also provides the settings controls
 (`ns:CreateControls`, `ns:RefreshControls`) to a feature that needs them in its Edit Mode panel (D20).
@@ -213,25 +213,17 @@ never rejected silently.
 ## Code shape
 
 ```
-TinyTweaks.toc          load order: Core first, then one file per feature
-Core.lua                the library: ns, events, WhenLoaded, Try, AccountSettings, layout storage, IsSecret, ParseNumber, RunAfterCombat, ForEachSystemFrame, SystemKey, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
-EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
-EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
-RaidGroupGrid.lua       feature: raid groups arranged in a grid
-ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
-PetFrame.lua            feature: the pet's buffs, debuffs and a cast bar under Blizzard's pet frame
-QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, quests grouped by zone, and a quest log count
-WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown; removes a reached pin
-Waypoints.lua           feature: /way and a stand-in for the TomTom global, both setting the player's map pin
-FlightTimes.lua         data: how long flights take, from InFlight (MIT)
-FlightTimer.lua         feature: a bar during flight paths with the time left, moved in Edit Mode
-ItemGlow.lua            feature: a quality-colored glow inside the border of item icons
-LootInfo.lua            feature: item details in the loot window, on item icons and in item tooltips
-Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
+TinyTweaks.toc          load order: core, features, settings
+src/core/               the library
+src/features/<Name>/    one feature each: <Name>.lua, plus its data
+src/settings/           the settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
-tools/check.py          TOC parity, taint-contract lint, skill validation
+tools/check.py          layout, TOC parity, taint-contract lint, agent setup
 docs/                   this rubric, testing, performance
 ```
+
+The TOC is the only list of files, and each file's opening comment the only description of it: a list
+anywhere else has to be edited with every feature and drifts.
 
 ### Module anatomy
 
@@ -338,21 +330,11 @@ Keys a module owns are listed under it; a module never reads another module's ke
 ```
 Blizzard UI (read-only, post-hooked)
         ↑ reads / hooks
-Core.lua  ←  EditModeFineTune.lua
-          ←  EditModePosition.lua
-          ←  RaidGroupGrid.lua
-          ←  ThreatMeter.lua
-          ←  PetFrame.lua
-          ←  QuestTracker.lua
-          ←  WaypointMarker.lua
-          ←  Waypoints.lua
-          ←  FlightTimer.lua  (and its data, FlightTimes.lua)
-          ←  ItemGlow.lua
-          ←  LootInfo.lua
-          ←  Options.lua
+src/core/  ←  src/settings/
+           ←  src/features/<Name>/
 ```
 
-Arrows point at what a file depends on. Nothing depends on a feature module. `FlightTimer.lua` also uses
+Arrows point at what a folder depends on. Nothing depends on a feature. `FlightTimer` also uses
 the settings controls that `Options.lua` provides (P3, D20).
 
 ## Conformance backlog
@@ -691,6 +673,11 @@ made; change an entry only by superseding it.
   cut so that other quests get the room; the gaps (10 a quest, 4 a line) stay counted. Collapsed zones are
   account-wide like every setting in the window, by name. Known limit: a gamepad follows Blizzard's own list of
   quests, so it can select a quest of a collapsed zone, out of sight.
+- **D24. Code is laid out by feature, and layers under it.** Each feature has a folder of its own in
+  `src/features/`; what several need is in `src/core/`. `tools/check.py` keeps addon code in `src/` and every file
+  there in the TOC, and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
+  still above the cap. *Why:* with every file at the root, nothing showed what was shared and what belonged to one
+  feature, and lists of files in the docs had to be edited with every feature.
 
 ## Sources
 

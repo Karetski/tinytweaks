@@ -43,7 +43,9 @@ Run each pass. Report only findings that hold up after you re-read the code.
    text matches behavior; CHANGELOG entry present for user-visible changes; module doc
    block and taint notes updated.
 7. **Shape.** Module anatomy order; dependency direction (modules depend only on Core);
-   duplicated helpers (third copy → Core); commits that mix refactor and behavior.
+   duplicated helpers (third copy → Core); commits that mix refactor and behavior;
+   what a script can't see: a module taking on a second job, a fact written down twice, a change to
+   one feature that edits an unrelated one.
 
 ## Output
 

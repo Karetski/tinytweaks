@@ -61,10 +61,10 @@ must fail because the feature is missing, not because of a harness error.
 
 ## 5. Implement → verify: `make check` is green
 
-- One module file, standard anatomy (`docs/ARCHITECTURE.md`, *Module anatomy*): doc block
+- One folder, `src/features/<Name>/`, with a module in the standard anatomy (`docs/ARCHITECTURE.md`, *Module anatomy*): doc block
   with model and **Taint notes**, storage accessors, pure compute, apply, hooks, panel,
   `Init`.
-- Add the file to `TinyTweaks.toc` after `Core.lua`.
+- Add its files to `TinyTweaks.toc`, with the other features.
 - Depend only on `Core` (P3). A helper that would be the third copy moves to `Core` in a
   separate commit first.
 - Follow `.agents/skills/taint-safety/SKILL.md` line by line.

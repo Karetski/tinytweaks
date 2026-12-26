@@ -10,10 +10,9 @@ agents  Agent files are written once, for every coding agent, and Claude Code re
         symlinks: CLAUDE.md to AGENTS.md, and .claude/skills/<name> to .agents/skills/<name> for every
         skill, with nothing else in .claude/skills.
 
-toc     The TOC is the addon's manifest: every listed file exists, every addon *.lua at the
-        repository root is listed (a file missing from the TOC silently never loads), and the
-        Interface and Version fields are present. Every file it lists is named in AGENTS.md, so the
-        map agents read can't drift from the addon.
+toc     The TOC is the addon's manifest: every listed file exists, every *.lua under src/ is
+        listed (a file missing from the TOC silently never loads), and the
+        Interface and Version fields are present. Addon code lives in src/, none of it at the root.
 
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
         it at runtime). Over the addon's sources, outside comments:
@@ -131,13 +130,17 @@ def check_toc():
         if not os.path.isfile(os.path.join(ROOT, f)):
             error("TinyTweaks.toc", f"lists {f}, which doesn't exist")
     listed = set(files)
-    index = read_instructions()
     for name in files:
-        if f"`{name}`" not in index:
-            error("AGENTS.md", f"the map doesn't name {name}")
-    for name in sorted(os.listdir(ROOT)):
-        if name.endswith(".lua") and not name.startswith(".") and name not in listed:
-            error(name, "addon file is not listed in TinyTweaks.toc (it would never load)")
+        if not name.startswith("src/"):
+            error("TinyTweaks.toc", f"lists {name}: addon code lives in src/")
+    for name in visible(ROOT):
+        if name.endswith(".lua"):
+            error(name, "addon code lives in src/, not at the root")
+    for directory, _, names in os.walk(os.path.join(ROOT, "src")):
+        for name in sorted(names):
+            path = rel(os.path.join(directory, name)).replace(os.sep, "/")
+            if name.endswith(".lua") and path not in listed:
+                error(path, "addon file is not listed in TinyTweaks.toc (it would never load)")
     if len(listed) != len(files):
         error("TinyTweaks.toc", "lists a file twice")
 

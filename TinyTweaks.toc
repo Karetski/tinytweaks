@@ -4,17 +4,17 @@
 ## Version: 0.1.0
 ## SavedVariables: TinyTweaksDB
 
-Core.lua
-EditModeFineTune.lua
-EditModePosition.lua
-RaidGroupGrid.lua
-ThreatMeter.lua
-PetFrame.lua
-QuestTracker.lua
-WaypointMarker.lua
-Waypoints.lua
-FlightTimes.lua
-FlightTimer.lua
-ItemGlow.lua
-LootInfo.lua
-Options.lua
+src\core\Core.lua
+src\features\EditModeFineTune\EditModeFineTune.lua
+src\features\EditModePosition\EditModePosition.lua
+src\features\RaidGroupGrid\RaidGroupGrid.lua
+src\features\ThreatMeter\ThreatMeter.lua
+src\features\PetFrame\PetFrame.lua
+src\features\QuestTracker\QuestTracker.lua
+src\features\WaypointMarker\WaypointMarker.lua
+src\features\Waypoints\Waypoints.lua
+src\features\FlightTimer\FlightTimes.lua
+src\features\FlightTimer\FlightTimer.lua
+src\features\ItemGlow\ItemGlow.lua
+src\features\LootInfo\LootInfo.lua
+src\settings\Options.lua

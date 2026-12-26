@@ -24,25 +24,29 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 
 | Path | What |
 |---|---|
-| `TinyTweaks.toc` | Load order and metadata. Every addon `.lua` file is listed here. |
-| `Core.lua` | Shared library: `ns`, events (`ns:On`), error isolation (`ns.Try`), `ns:WhenLoaded`, account-wide settings (`ns.AccountSettings`), per-layout storage (`ns:GetLayoutDB`), the Position panel (`ns:CreatePositionPanel`) |
-| `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
-| `ThreatMeter.lua` | Who has the most threat on the player's target, next to the Target frame |
-| `QuestTracker.lua` | A compact objective tracker, its quests grouped by zone, and the quest count |
-| `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown; a reached pin is removed |
-| `Waypoints.lua` | `/way` and a stand-in for the `TomTom` global, both setting the player's map pin |
-| `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
-| `FlightTimer.lua`, `FlightTimes.lua` | A countdown bar during flight paths, moved in Edit Mode; the flight times it starts with (data from InFlight, MIT) |
-| `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |
-| `Options.lua` | The settings window and its controls, minimap button, the page under Options → AddOns, debug recording toggle |
+| `TinyTweaks.toc` | Load order and metadata. The list of the addon's files. |
+| `src/core/` | The shared library every other folder may use: events, error isolation, storage |
+| `src/settings/` | The settings window, the minimap button, the page under Options → AddOns |
+| `src/features/<Name>/` | One feature each. The comment at the top of `<Name>.lua` says what it does. |
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |
 | `docs/TESTING.md` | Test tiers, the client emulator, conventions |
 | `docs/PERFORMANCE.md` | Frequency tiers, budgets, measuring |
 | `tests/` | Runner, emulator (`support/wow.lua`), unit, integration, invariants, bench |
 | `dev/!TinyTweaksDev/` | Dev-only recorder addon for in-game sessions (errors, blocked actions, frame snapshots); never shipped |
-| `tools/ingame.sh`, `tools/ingame_report.lua` | Wait for the end of an in-game test run and report on it |
-| `tools/check.py` | TOC parity (this map included), taint-contract lint, skill validation |
-| `CHANGELOG.md` | Player-facing changes; add to *Unreleased* with every user-visible change |
+| `tools/`, `scripts/` | What `make` runs, and what git and editor hooks run |
+
+### Where things go
+
+| Change | Goes in |
+|---|---|
+| Anything only one feature needs | that feature's folder, even if another feature might want it one day |
+| Code that several features need | `src/core/`, in a commit of its own |
+| A new addon file | under `src/`, and in `TinyTweaks.toc` |
+| A new Blizzard global | `.luacheckrc` |
+| A change the player notices | `README.md`, and *Unreleased* in `CHANGELOG.md` |
+
+A feature never uses another feature. A change to one feature that has to touch another one, or a list of
+features anywhere, is a sign that something is in the wrong place: say so before going on.
 
 ## Commands
 

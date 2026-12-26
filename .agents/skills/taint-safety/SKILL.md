@@ -2,7 +2,8 @@
 name: taint-safety
 description: The taint contract for TinyTweaks, which runs inside Blizzard's secure UI. Covers which Blizzard interactions are safe (post-hooks, reading state, re-doing a widget call) and which taint (writing Blizzard tables or frame fields, calling Blizzard Edit Mode functions, parenting into Blizzard layout frames, touching protected frames in combat). Use when writing or reviewing any code that hooks, reads, moves, scales or parents relative to a Blizzard frame, when adding a Blizzard method to the emulator's guard lists, or when diagnosing "action blocked", "execution tainted by TinyTweaks" or secret-value errors.
 paths:
-  - "*.lua"
+  - "src/**/*.lua"
+  - "dev/**/*.lua"
   - "tests/support/**"
 ---
 

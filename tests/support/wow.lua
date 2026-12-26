@@ -3038,7 +3038,7 @@ end
 
 -- Loads TinyTweaks like the client: files in TOC order with (addonName, ns), then SavedVariables,
 -- then ADDON_LOADED. opts.blizzardFirst = false loads it before the Blizzard addons.
--- opts.replace = { ["File.lua"] = "/path/to/other.lua" } loads another copy of a TOC file, e.g. an
+-- opts.replace = { ["src/.../File.lua"] = "/path/to/other.lua" } loads another copy of a TOC file, e.g. an
 -- older revision, to prove that a regression test fails without a fix; a function(addonName, ns)
 -- replaces the file's code.
 function World:loadAddon(opts)

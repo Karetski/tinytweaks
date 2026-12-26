@@ -129,7 +129,7 @@ To change it, open Edit Mode: the bar shows there with a sample, at the top of t
 
 It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweaks** at the bottom of the Edit Mode window. The times it learned are kept.
 
-The times it starts with come from [InFlight](https://github.com/LudiusMaximus/InFlight) (MIT License; the notice is in `FlightTimes.lua`).
+The times it starts with come from [InFlight](https://github.com/LudiusMaximus/InFlight) (MIT License; the notice is in `src/features/FlightTimer/FlightTimes.lua`).
 
 ### Quality glow
 Adds a bright glow in the item's quality color to its icon, just inside the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
