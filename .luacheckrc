@@ -166,3 +166,19 @@ files["dev/"] = {
 		"UnitThreatPercentageOfLead",
 	},
 }
+
+-- A function's branches. A file with one above the cap has a ceiling of its own, at its worst function:
+-- lower it as that function is split, and never raise it.
+max_cyclomatic_complexity = 15
+local function ceiling(path, limit)
+	files[path] = files[path] or {}
+	files[path].max_cyclomatic_complexity = limit
+end
+ceiling("src/features/LootInfo/LootInfo.lua", 22)
+ceiling("src/features/RaidGroupGrid/RaidGroupGrid.lua", 50)
+ceiling("src/features/ThreatMeter/ThreatMeter.lua", 20)
+ceiling("src/features/WaypointMarker/WaypointMarker.lua", 17)
+ceiling("dev/!TinyTweaksDev/Recorder.lua", 17)
+ceiling("tests/run.lua", 25)
+ceiling("tests/support/wow.lua", 23)
+ceiling("tools/ingame_report.lua", 40)
