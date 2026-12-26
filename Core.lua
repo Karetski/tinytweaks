@@ -340,6 +340,18 @@ function ns:JoinSnapLabels(labels)
 	return table.concat(unique, " and ")
 end
 
+-- An Edit Mode system frame's key in per-layout storage. Blizzard sets both fields once, as the frame loads.
+local systemKeys = setmetatable({}, { __mode = "k" })
+
+function ns.SystemKey(frame)
+	local key = systemKeys[frame]
+	if not key then
+		key = tostring(frame.system) .. ":" .. tostring(frame.systemIndex or 0)
+		systemKeys[frame] = key
+	end
+	return key
+end
+
 -- Per Edit Mode layout storage. Character layouts are also keyed by character,
 -- since different characters can have character layouts with the same name.
 local function LayoutKey(info)
@@ -350,9 +362,23 @@ local function LayoutKey(info)
 	return key
 end
 
+-- The active layout's key, built again only when another layout is active or this one is renamed: hooks ask
+-- for it whenever Blizzard anchors a frame. The realm's name can still be missing while the UI loads.
+local activeType, activeName, activeKey
+
 function ns:GetLayoutKey()
 	local info = EditModeManagerFrame and EditModeManagerFrame:GetActiveLayoutInfo()
-	return info and LayoutKey(info) or nil
+	if not info then
+		return nil
+	end
+	if not activeKey or info.layoutType ~= activeType or info.layoutName ~= activeName then
+		local key = LayoutKey(info)
+		if not GetNormalizedRealmName() then
+			return key
+		end
+		activeType, activeName, activeKey = info.layoutType, info.layoutName, key
+	end
+	return activeKey
 end
 
 function ns:GetLayoutDB(create)

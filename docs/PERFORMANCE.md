@@ -118,10 +118,10 @@ measurement shows it matters.
 
 - `RaidGroupGrid` builds group-size strings (`w .. "x" .. h`) to detect size changes, and
   builds a cell table plus closures per reflow.
-- Several hooks call `UpdatePanel` for one user action (backlog item 3 in ARCHITECTURE.md).
+- Several hooks call `UpdatePanel` for one user action (backlog item 2 in ARCHITECTURE.md).
 - `EditModeFineTune` `RestoreApplied` iterates every frame it has ever applied on each
   `UpdateSystems`; bounded by the number of supported frames, so acceptable.
 - `EditModeFineTune` post-hooks `ApplySystemAnchor` (which runs per frame on each layout update,
-  reset or revert, not per slider step). Each call looks up the frame's typed values, which builds
-  the layout and system key strings, about 0.6 KB per call in the bench. Caching the layout key in
-  `Core` would remove most of it, if measurement ever shows that it matters.
+  reset or revert, not per slider step). Each call looks up the frame's typed values by the layout's
+  and the frame's key. `Core` keeps both, so a lookup builds no string, and a frame without typed values
+  or an offset costs nothing more (pinned in `tests/invariants/budget_spec.lua`).

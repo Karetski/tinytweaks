@@ -382,19 +382,22 @@ end
 -- Coalesces refreshes to one per frame. onlyIfResized: skip it if the group sizes are unchanged
 -- since the last grid placement (any Blizzard re-flow already re-applies through LayoutFrames).
 local refreshScheduled, refreshAlways = false, false
+
+local function RunScheduledRefresh()
+	local always = refreshAlways
+	refreshScheduled, refreshAlways = false, false
+	if always or M:GroupSizesChanged() then
+		M:Refresh()
+	end
+end
+
 function M:ScheduleRefresh(onlyIfResized)
 	refreshAlways = refreshAlways or not onlyIfResized
 	if refreshScheduled then
 		return
 	end
 	refreshScheduled = true
-	C_Timer.After(0, function()
-		local always = refreshAlways
-		refreshScheduled, refreshAlways = false, false
-		if always or M:GroupSizesChanged() then
-			M:Refresh()
-		end
-	end)
+	C_Timer.After(0, RunScheduledRefresh)
 end
 
 -- Settings panel ---------------------------------------------------------------------

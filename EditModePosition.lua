@@ -29,10 +29,6 @@ local EPSILON = 0.05
 
 local panel
 
-local function SystemKey(frame)
-	return tostring(frame.system) .. ":" .. tostring(frame.systemIndex or 0)
-end
-
 -- Storage ------------------------------------------------------------------------------
 -- layout.positions[systemKey] = { x, y, pin = { point, relativeTo, relativePoint, offsetX, offsetY }, label }
 -- `pin` is a copy of Blizzard's anchorInfo the record was made for; `label` describes what it snapped to.
@@ -78,7 +74,7 @@ end
 -- The record for the frame's current pin, or nil.
 local function GetRecord(frame)
 	local records = GetRecords(false)
-	local record = records and records[SystemKey(frame)]
+	local record = records and records[ns.SystemKey(frame)]
 	if record and SamePin(record.pin, GetAnchorInfo(frame)) then
 		return record
 	end
@@ -128,7 +124,7 @@ local function SetOffset(frame, axis, value)
 	-- No record for the current pin yet (pinned before TinyTweaks saw it): start one.
 	local record = GetRecord(frame) or { x = 0, y = 0, pin = CopyPin(anchorInfo) }
 	record[axis] = value
-	records[SystemKey(frame)] = record
+	records[ns.SystemKey(frame)] = record
 	MoveToOffset(frame, anchorInfo, record.x, record.y)
 end
 
@@ -183,7 +179,7 @@ end
 
 local function GetPinLabel(frame, anchorInfo)
 	local records = GetRecords(false)
-	local record = records and records[SystemKey(frame)]
+	local record = records and records[ns.SystemKey(frame)]
 	if record and record.label and SamePin(record.pin, anchorInfo) then
 		return record.label
 	end
@@ -208,7 +204,7 @@ local function OnSystemPositionChange(frame)
 	local anchorInfo = GetAnchorInfo(frame)
 	local records = GetRecords(anchorInfo ~= nil)
 	if records then
-		local key = SystemKey(frame)
+		local key = ns.SystemKey(frame)
 		if anchorInfo then
 			records[key] = { x = 0, y = 0, pin = CopyPin(anchorInfo), label = ns:JoinSnapLabels(labels) }
 		else

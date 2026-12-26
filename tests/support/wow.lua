@@ -585,15 +585,19 @@ function World:takeViolations()
 	return violations
 end
 
--- Runs fn as Blizzard code: guarded methods and fields are open to it.
+local function leaveBlizzard(world, ok, ...)
+	world.depth = world.depth - 1
+	if not ok then
+		error((...), 0)
+	end
+	return ...
+end
+
+-- Runs fn as Blizzard code: guarded methods and fields are open to it. Allocates nothing itself, so that
+-- allocation tests see the addon's own.
 function World:blizzard(fn, ...)
 	self.depth = self.depth + 1
-	local result = pack(pcall(fn, ...))
-	self.depth = self.depth - 1
-	if not result[1] then
-		error(result[2], 0)
-	end
-	return unpack(result, 2, result.n)
+	return leaveBlizzard(self, pcall(fn, ...))
 end
 
 -- Runs addon code (hooks, scripts, timers, event handlers); errors are recorded, not raised.
@@ -2932,7 +2936,7 @@ function World:createEditMode()
 	self:bset(manager, "Border", self:newWidget("Frame", nil, manager, true)) -- EditModeManager.xml:24
 
 	self:defineMethod(manager, "GetActiveLayoutInfo", function()
-		return { layoutType = world.layout.layoutType, layoutName = world.layout.layoutName }
+		return world.layout -- the entry in the manager's list itself (EM:1535)
 	end, false)
 	self:defineMethod(manager, "GetLayouts", function() -- EM:1069
 		return world.layouts

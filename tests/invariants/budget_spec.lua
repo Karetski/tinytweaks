@@ -132,6 +132,71 @@ test("given_a_grid_when_blizzard_re_flows_then_tinytweaks_allocates_under_8_kb",
 	A.truthy(withGrid - baseline < 8, string.format("grid reflow allocated %.2f KB over Blizzard's", withGrid - baseline))
 end)
 
+-- A disabled feature costs a branch (P6). The emulator allocates for every hook that runs, so what the
+-- addon adds is measured against a client whose same functions have hooks that do nothing.
+local function idleWorlds()
+	local bare, loaded = wow.new(), wow.new({ saved = wow.featuresOff() })
+	bare:loadBlizzardAddon("Blizzard_CompactRaidFrames")
+	bare:loadBlizzardAddon("Blizzard_EditMode")
+	loaded:loadAddon()
+	return bare, loaded
+end
+
+test("given_nothing_stored_when_blizzard_anchors_a_frame_then_tinytweaks_allocates_nothing", function()
+	-- Given: typed values and offsets each hook it
+	local bare, loaded = idleWorlds()
+	local cost = {}
+	for i, world in ipairs({ bare, loaded }) do
+		local frame = world:addSystemFrame(wow.frames.target())
+		if world == bare then
+			world.G.hooksecurefunc(frame, "ApplySystemAnchor", function() end)
+			world.G.hooksecurefunc(frame, "ApplySystemAnchor", function() end)
+		end
+		-- When
+		cost[i] = allocatedKB(function()
+			world:blizzard(function()
+				frame:ApplySystemAnchor()
+			end)
+		end, 200)
+	end
+	-- Then
+	A.near(cost[2], cost[1], 0.01, "KB per anchoring")
+end)
+
+test("given_the_grid_is_off_when_blizzard_re_flows_then_tinytweaks_allocates_nothing", function()
+	-- Given
+	local bare, loaded = idleWorlds()
+	local cost = {}
+	for i, world in ipairs({ bare, loaded }) do
+		world:setRaidRoster(FULL)
+		if world == bare then
+			world.G.hooksecurefunc(world.container, "LayoutFrames", function() end)
+			world.G.hooksecurefunc("CompactRaidGroup_GenerateForGroup", function() end)
+		end
+		-- When
+		cost[i] = allocatedKB(function()
+			world:raidLayout()
+		end, 200)
+	end
+	-- Then
+	A.near(cost[2], cost[1], 0.01, "KB per re-flow")
+end)
+
+test("given_tweaks_in_a_layout_when_they_are_looked_up_then_no_key_is_built_again", function()
+	-- Given
+	local world = wow.new()
+	local ns = world:loadAddon()
+	local frame = world:addSystemFrame(wow.frames.target())
+	ns:GetLayoutDB(true)
+	-- When
+	local cost = allocatedKB(function()
+		ns:GetLayoutDB(false)
+		ns.SystemKey(frame)
+	end, 200)
+	-- Then
+	A.near(cost, 0, 0.001, "KB per lookup")
+end)
+
 test("given_a_frame_without_an_offset_when_blizzard_re_anchors_it_then_tinytweaks_doesnt_move_it", function()
 	-- Given
 	local world = wow.new()

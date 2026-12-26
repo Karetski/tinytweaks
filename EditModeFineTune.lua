@@ -97,10 +97,6 @@ local function GetSpec(frame, setting)
 	return system and system[setting]
 end
 
-local function SystemKey(frame)
-	return tostring(frame.system) .. ":" .. tostring(frame.systemIndex or 0)
-end
-
 local function GetOverrides(frame, create)
 	local layout = ns:GetLayoutDB(create)
 	if not layout then
@@ -112,7 +108,7 @@ local function GetOverrides(frame, create)
 		end
 		layout.overrides = {}
 	end
-	local key = SystemKey(frame)
+	local key = ns.SystemKey(frame)
 	local overrides = layout.overrides[key]
 	if not overrides and create then
 		overrides = {}
@@ -131,7 +127,7 @@ local function ClearOverride(frame, setting)
 	overrides[setting] = nil
 	if not next(overrides) then
 		local layout = ns:GetLayoutDB(false)
-		layout.overrides[SystemKey(frame)] = nil
+		layout.overrides[ns.SystemKey(frame)] = nil
 		if not next(layout.overrides) then
 			layout.overrides = nil
 		end
@@ -268,7 +264,11 @@ end
 -- re-applies a setting only when its slider step changed, so after a layout switch, a revert or a return
 -- to the default position a typed value would otherwise linger.
 local function RestoreFrame(frame)
-	for setting in pairs(applied[frame] or {}) do
+	local settings = applied[frame]
+	if not settings then
+		return
+	end
+	for setting in pairs(settings) do
 		local spec = GetSpec(frame, setting)
 		if CanApply(frame, spec) then
 			if not GetActiveOverride(frame, setting) then
@@ -278,7 +278,7 @@ local function RestoreFrame(frame)
 			if IsPlacedByContainer(frame) then
 				RestoreContainerScale(frame, setting)
 			else
-				applied[frame][setting] = nil -- Blizzard sets this scale itself: a small frame, a locked cast bar
+				settings[setting] = nil -- Blizzard sets this scale itself: a small frame, a locked cast bar
 			end
 		end
 	end
