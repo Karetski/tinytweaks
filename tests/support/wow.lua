@@ -461,7 +461,7 @@ function wow.featuresOff(changes)
 		questTracker = { compact = false, completed = false, count = false },
 		waypointMarker = { show = false },
 		itemGlow = { show = false },
-		lootInfo = { show = false, icons = false, tooltip = false, level = false, price = false },
+		lootInfo = { show = false, icons = false, tooltip = false, onePrice = false, level = false, price = false },
 		flightTimer = { show = false },
 	}
 	for key, value in pairs(changes or {}) do
@@ -1241,6 +1241,26 @@ function World:buildMethods()
 			local s = st(o)
 			s.lines = s.lines or {}
 			s.lines[#s.lines + 1] = text
+		end,
+		AddDoubleLine = function(o, left, right)
+			o:AddLine(left)
+			local s = st(o)
+			s.rightTexts = s.rightTexts or {}
+			s.rightTexts[#s.lines] = right
+		end,
+		NumLines = function(o)
+			return #(st(o).lines or {})
+		end,
+		-- The font strings of a line (FrameAPITooltipDocumentation.lua:32, 79); only their text here.
+		GetLeftLine = function(o, i)
+			return { GetText = function() return st(o).lines[i] end, SetText = function(_, text) st(o).lines[i] = text end,
+				Hide = function() end }
+		end,
+		GetRightLine = function(o, i)
+			local s = st(o)
+			s.rightTexts = s.rightTexts or {}
+			return { GetText = function() return s.rightTexts[i] end, SetText = function(_, text) s.rightTexts[i] = text end,
+				Hide = function() end }
 		end,
 	})
 
@@ -2246,7 +2266,8 @@ end
 
 -- Blizzard shows an item's tooltip. opts: owned = it is in the player's bags (its data has a guid, and
 -- its quantity is the stack's), lines = TooltipDataLineType names of lines the game shows besides the
--- name, secret = the data's values are secret. Returns the lines added after Blizzard's.
+-- name, secret = the data's values are secret, otherAddon = fn(tooltip) of an addon that loaded before
+-- TinyTweaks, so its callback runs first, gamePrice = the game's own price line has this many copper. Returns the lines added after those.
 function World:showItemTooltip(item, opts)
 	opts = opts or {}
 	local types = self.Enum.TooltipDataLineType
@@ -2256,20 +2277,33 @@ function World:showItemTooltip(item, opts)
 	for _, name in ipairs(opts.lines or {}) do
 		lines[#lines + 1] = { type = types[name], leftText = name }
 	end
+	if opts.gamePrice then
+		lines[#lines + 1] = { type = types.SellPrice, price = opts.gamePrice, leftText = "" }
+	end
 	local data = { type = self.Enum.TooltipDataType.Item, lines = lines }
 	data[opts.owned and "guid" or "hyperlink"] = opts.secret and wow.secret(link) or link
 	local s = self.ws[self.GameTooltip]
-	s.lines = {}
+	s.lines, s.rightTexts = {}, {}
 	for _, line in ipairs(lines) do
-		s.lines[#s.lines + 1] = line.leftText
+		-- The price line's own text is empty and adds none, so lineIndex is the line before it; Blizzard's
+		-- post-call for its type then adds the text (TooltipDataRules.lua:143; seen in recorded tooltips).
+		s.lines[#s.lines + 1] = line.leftText ~= "" and line.leftText or nil
+		line.lineIndex = #s.lines
+		if line.price then
+			s.lines[#s.lines + 1] = "Sell Price: " .. self.G.C_CurrencyInfo.GetCoinTextureString(line.price)
+		end
 	end
+	if opts.otherAddon then
+		self:addonCall(opts.otherAddon, self.GameTooltip)
+	end
+	local before = #s.lines
 	for _, call in ipairs(self.tooltipPostCalls) do
 		if call.type == data.type then
 			self:addonCall(call.fn, self.GameTooltip, data)
 		end
 	end
 	local added = {}
-	for i = #lines + 1, #s.lines do
+	for i = before + 1, #s.lines do
 		added[#added + 1] = plainText(s.lines[i])
 	end
 	return added

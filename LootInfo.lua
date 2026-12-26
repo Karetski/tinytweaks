@@ -28,17 +28,23 @@
 	    anything but gear, the item level of gear and the vendor price, each only when no line Blizzard
 	    added says it already (its lines carry a type). A piece of gear's kind and slot are left to
 	    Blizzard, whose tooltip shows them. The price is for the
-	    stack when the item is the player's own; otherwise the count isn't known and it is "each".
+	    stack when the item is the player's own; otherwise the count isn't known and it is "each". It is
+	    left out too when another addon's line already shows a vendor price.
+	  * One price: of the lines that show a vendor price, the first stays and the others are emptied. The
+	    game's own "Sell Price" comes before anything an addon adds, so it wins wherever the game shows
+	    one. A line counts when its amount is the price of one or of up to a full stack, and its words
+	    say so (or it has none): an auction price can be the same amount.
 
 	Limitations: buttons that take an item through their own methods only (ItemButtonMixin:SetItem, in
 	the profession windows), the item picked in the auction house, rewards for queueing and items shown
 	inside another tooltip get no texts on their icon. The line in the loot window doesn't wrap; an item
-	type too long for the room beside the price is cut off. A price or item level that another
-	addon adds to a tooltip isn't recognized, so both show.
+	type too long for the room beside the price is cut off. An item level that another addon adds to a
+	tooltip isn't recognized, so both show. Neither is a vendor price it adds after TinyTweaks has looked
+	(addons add theirs in the order they load, by name), or one it labels in words TinyTweaks doesn't know.
 	A currency attached to mail is passed as an item's ID, so its icon could show that item's texts.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.lootInfo = { show = false?, icons = false?,
-	bind = false?, type = false?, level = false?, price = false?, tooltip = false? }, each
+	bind = false?, type = false?, level = false?, price = false?, tooltip = false?, onePrice = false? }, each
 	key absent while on and the table absent while all are.
 
 	Taint notes: a post-hook on LootFrameItemElementMixin's Init, which the client copies to each row
@@ -55,7 +61,8 @@
 	Nothing in the loot window is protected, so this applies in combat too. Tooltips go through
 	TooltipDataProcessor.AddTooltipPostCall, Blizzard's entry point for addons, which keeps addon
 	callbacks apart from its own (decision D17); the callback reads the tooltip's data, skips secret
-	values and calls the widget's AddLine. It is registered the first time the setting is on.
+	values and calls the widget's AddLine. It is registered the first time a tooltip
+	setting is on. Only lines after the first price are emptied, never one of Blizzard's.
 
 	Performance: the hook runs once per row as loot opens (T1): a table write and a branch while off; one
 	GetItemInfo, a table and a few short strings while on. GET_ITEM_INFO_RECEIVED costs a few branches unless
@@ -83,7 +90,7 @@ local LINE_HEIGHT, LINE_GAP = 10, 3 -- the line under the name and the gap above
 local EDGE = 4 -- between the price and the row's right edge, and between the type and the price
 local STOCK_HEIGHT = 15 -- a merchant's number of items left, from the icon's top
 local ICON_EDGE = 3 -- the texts on the icon from its corners, inside its border
-local DEFAULTS = { show = true, icons = true, bind = true, type = true, level = true, price = true, tooltip = true }
+local DEFAULTS = { show = true, icons = true, bind = true, type = true, level = true, price = true, tooltip = true, onePrice = true }
 
 local rows = {} -- each loot row Blizzard has filled → true
 local lines = {} -- row → TinyTweaks' font strings on it: what, price; and where Blizzard has its name
@@ -567,9 +574,64 @@ end
 
 -- Tooltips ----------------------------------------------------------------------------------------
 
-local function HasLine(data, lineType)
+local function GetLine(data, lineType)
 	for _, line in ipairs(data.lines) do
 		if not IsSecret(line.type) and line.type == lineType then
+			return line
+		end
+	end
+end
+
+-- The amounts of money in a line of text, in copper, whether written with coin icons or with letters,
+-- and the rest of the text in lower case.
+local function ParseMoney(text)
+	text = text:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	text = text:gsub("|[at]([^|]*)|[at]", function(icon)
+		return icon:find("gold") and "g" or icon:find("silver") and "s" or icon:find("copper") and "c" or " "
+	end)
+	text = text:gsub("(%d)%s+([gsc])%f[%W]", "%1%2"):gsub("([gsc])%s+(%d)", "%1%2")
+	local amounts = {}
+	local words = text:gsub("%f[%w]%d[%d,gsc]*%f[^%w,]", function(run)
+		if not run:find("[gsc]$") then
+			return nil -- a plain number
+		end
+		local digits = run:gsub(",", "")
+		local function count(unit)
+			return tonumber(digits:match("(%d+)" .. unit)) or 0
+		end
+		amounts[#amounts + 1] = count("g") * 10000 + count("s") * 100 + count("c")
+		return ""
+	end)
+	return amounts, words
+end
+
+local function SaysVendorPrice(words)
+	return words:find("vendor") or words:find("sell") or words:find("merchant")
+		or words:find(SELL_PRICE:lower(), 1, true) or not words:find("%a")
+end
+
+-- Whether a line of the tooltip shows what a vendor pays for one item or for a stack: an amount on either
+-- side, and words that say so.
+local function IsPriceLine(tooltip, i, price, maxStack)
+	local left, right = tooltip:GetLeftLine(i):GetText(), tooltip:GetRightLine(i):GetText()
+	if IsSecret(left) or IsSecret(right) then
+		return false
+	end
+	local amounts, words = ParseMoney((left or "") .. " \n " .. (right or ""))
+	if #amounts == 0 or not SaysVendorPrice(words) then
+		return false
+	end
+	for _, amount in ipairs(amounts) do
+		if amount > 0 and amount % price == 0 and amount / price <= maxStack then
+			return true
+		end
+	end
+	return false
+end
+
+local function HasPriceLine(tooltip, price, maxStack)
+	for i = 2, tooltip:NumLines() do -- the first is the item's name
+		if IsPriceLine(tooltip, i, price, maxStack) then
 			return true
 		end
 	end
@@ -592,8 +654,9 @@ local function DescribePrice(price, maxStack, count)
 	return C_CurrencyInfo.GetCoinTextureString(price * count) .. " (" .. each .. " each)"
 end
 
-local function AddDetails(tooltip, data)
-	if not Get("tooltip") or IsSecret(data.guid) or IsSecret(data.hyperlink) then
+-- Adds the details the game leaves out. Returns the item's vendor price and stack size, nil while unknown.
+local function AddMissingLines(tooltip, data)
+	if IsSecret(data.guid) or IsSecret(data.hyperlink) then
 		return
 	end
 	local link = data.guid and C_Item.GetItemLinkByGUID(data.guid) or data.hyperlink
@@ -604,19 +667,47 @@ local function AddDetails(tooltip, data)
 	if not name then
 		return -- Blizzard builds the tooltip again once the client has the data
 	end
+	if not Get("tooltip") then
+		return price, maxStack
+	end
 	local lineTypes = Enum.TooltipDataLineType
-	if Get("bind") and bindTexts[bind] and not HasLine(data, lineTypes.ItemBinding) then
+	if Get("bind") and bindTexts[bind] and not GetLine(data, lineTypes.ItemBinding) then
 		tooltip:AddLine(bindTexts[bind], 1, 1, 1)
 	end
 	if IsGear(classID) then
-		if Get("level") and not HasLine(data, lineTypes.ItemLevel) then
+		if Get("level") and not GetLine(data, lineTypes.ItemLevel) then
 			tooltip:AddLine(DescribeLevel(C_Item.GetDetailedItemLevelInfo(link) or level), 1, 1, 1)
 		end
-	elseif Get("type") and not (classID == Enum.ItemClass.Questitem and HasLine(data, lineTypes.ItemBinding)) then -- "Quest Item"
+	elseif Get("type") and not (classID == Enum.ItemClass.Questitem and GetLine(data, lineTypes.ItemBinding)) then -- "Quest Item"
 		tooltip:AddLine(DescribeType(itemType, subType, equipLoc, nil, classID, subclassID), 1, 1, 1)
 	end
-	if Get("price") and price > 0 and not HasLine(data, lineTypes.SellPrice) then
+	if Get("price") and price > 0 and not GetLine(data, lineTypes.SellPrice)
+		and not HasPriceLine(tooltip, price, maxStack) then
 		tooltip:AddLine(SELL_PRICE .. ": " .. DescribePrice(price, maxStack, GetStackCount(data.guid)), 1, 1, 1)
+	end
+	return price, maxStack
+end
+
+-- Empties every line with a vendor price but the first, which is the game's own where it has one.
+local function KeepOnePrice(tooltip, price, maxStack)
+	local isFirst = true
+	for i = 2, tooltip:NumLines() do
+		if IsPriceLine(tooltip, i, price, maxStack) then
+			if not isFirst then
+				for _, text in ipairs({ tooltip:GetLeftLine(i), tooltip:GetRightLine(i) }) do
+					text:SetText("") -- the tooltip leaves no room for a line without text
+					text:Hide()
+				end
+			end
+			isFirst = false
+		end
+	end
+end
+
+local function AddDetails(tooltip, data)
+	local price, maxStack = AddMissingLines(tooltip, data)
+	if Get("onePrice") and price and price > 0 then
+		KeepOnePrice(tooltip, price, maxStack)
 	end
 end
 
@@ -651,7 +742,7 @@ local function Toggle(key, label, tooltip, disabled)
 		end,
 		set = function(on)
 			Set(key, on)
-			if key == "tooltip" and on then
+			if on and (key == "tooltip" or key == "onePrice") then
 				StartTooltips()
 			end
 			UpdateIcons()
@@ -686,6 +777,7 @@ local function HasTooltipData()
 		and type(C_Item.GetItemLinkByGUID) == "function" and type(C_Item.GetItemLocation) == "function"
 		and type(C_Item.GetStackCount) == "function"
 		and Enum.TooltipDataType ~= nil and Enum.TooltipDataLineType ~= nil
+		and type(GameTooltip.GetLeftLine) == "function" and type(GameTooltip.GetRightLine) == "function"
 		and SELL_PRICE ~= nil
 end
 
@@ -700,6 +792,9 @@ local function AddSettings(places, onShow)
 	controls[#controls + 1] = Toggle("type", "Item type and slot", "What the item is and where you wear it, such as Leather, Chest. Tooltips already say this for gear.", notOnIcons)
 	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor. In tooltips it's next to a helmet icon.", anywhere)
 	controls[#controls + 1] = Toggle("price", "Vendor price", "What a vendor pays for the whole stack.", notOnIcons)
+	if HasTooltipData() then
+		controls[#controls + 1] = Toggle("onePrice", "One price in tooltips", "Shows a single vendor price when other addons add theirs too: the game's if it has one, otherwise the first.")
+	end
 	ns:AddSettings({ tab = "Items", title = "Item Details", controls = controls, onShow = onShow })
 end
 
@@ -750,7 +845,7 @@ function M:Init()
 		table.insert(places, Toggle("icons", ICONS_LABEL, "Adds how an item binds and its item level to its icon in your bags, bank and character window, and in most other windows that show items."))
 	end
 	if HasTooltipData() then
-		if Get("tooltip") then
+		if Get("tooltip") or Get("onePrice") then
 			StartTooltips()
 		end
 		table.insert(places, Toggle("tooltip", TOOLTIP_LABEL, "Adds the details picked below to item tooltips, except the ones the game already shows there."))

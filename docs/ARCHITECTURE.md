@@ -318,7 +318,7 @@ TinyTweaksDB = {
 	},
 	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (all on)
 		show = false?, icons = false?, bind = false?, type = false?, level = false?, price = false?,
-		tooltip = false?, -- show: in the loot window, icons: on item icons, tooltip: in item tooltips; the rest pick the details
+		tooltip = false?, onePrice = false?, -- show: in the loot window, icons: on item icons, tooltip: in item tooltips, onePrice: no second price in them; the rest pick the details
 	},
 }
 ```
@@ -565,7 +565,10 @@ made; change an entry only by superseding it.
   (`TooltipDataHandler.lua`). The data it hands over types each line, so a detail is added only when
   no line of that type is there, without parsing text or assuming what the client shows. *Why:* one
   callback covers every item tooltip, and also runs when Blizzard rebuilds one, which hooks on each
-  `Set*` method would miss.
+  `Set*` method would miss. **One price in tooltips** empties the lines other
+  addons add with the same vendor price and keeps the first, which is Blizzard's where there is one, so Blizzard's
+  part of a tooltip is never changed (P1). `AddLinePreCall` could leave Blizzard's line out instead, but
+  then the price has to be put back wherever no addon shows it.
 
 - **D18. The pet's auras come from Blizzard's custom aura container; its cast bar is TinyTweaks' own.**
   In combat the client refuses aura reads by addon code (`GetUnitAuras` raises), so an addon can't

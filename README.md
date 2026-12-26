@@ -122,7 +122,7 @@ Shows more about items in three places, each with its own checkbox under **Item 
 
 - **Show in loot window**: details in each item's row. What it is and its price are under its name; how it binds and its item level are on its icon. The word for its rarity makes room for them, since the name already has its color. While the settings are open, a sample loot window next to them shows how it looks; hover its items to see their tooltips.
 - **Show on item icons**: how an item binds and its item level on its icon in your bags, bank and character window, and in most other windows that show items, such as inspect, merchant, mail and quest rewards. An item that's already bound to you doesn't say how it binds.
-- **Show in tooltips**: extra lines in item tooltips everywhere. What the game already shows there is never added twice.
+- **Show in tooltips**: extra lines in item tooltips everywhere. What the game already shows there is never added twice, nor is a vendor price another addon shows.
 
 Below them, pick which details they show, all on by default:
 
@@ -130,6 +130,8 @@ Below them, pick which details they show, all on by default:
 - **Item type and slot**: what the item is and where you wear it. Tooltips already say this for gear, so there it's added only for other items, such as `Trade Goods, Cloth`.
 - **Item level**: for weapons and armor. Tooltips show it next to a small helmet icon.
 - **Vendor price**: what a vendor pays for the whole stack. Tooltips add the price of one beside it, and show only that when the item isn't yours, such as in a chat link.
+
+**One price in tooltips**, also on by default, is for when other addons, such as Auctionator, add a vendor price to tooltips that already have the game's: only the game's stays. Where the game shows none, the first addon's does. Auction prices aren't affected.
 
 ### Settings and minimap button
 TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
@@ -150,7 +152,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - The flight timer doesn't snap to other frames in Edit Mode, and shows no preview line while you drag it.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.
-- If another addon, such as Auctionator, adds a vendor price to tooltips too, you see both.
+- **One price in tooltips** and TinyTweaks' own vendor price only take notice of addons that load before TinyTweaks, in alphabetical order, and that label their price in English or in the game's words.
 - Items in the profession windows, the item picked in the auction house, items shown inside another tooltip and the rewards for queueing in the group finder get no item details on their icons.
 - In the loot window, an item type too long to fit beside the price is cut off.
 - The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.

@@ -68,7 +68,7 @@ test("given_details_on_when_loot_opens_then_rows_show_bind_type_and_item_type_an
 	-- Then
 	A.eq(world:lootDetails(1), "BoE / Leather, Chest")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth")
-	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { icons = false, onePrice = false, tooltip = false, level = false, price = false })
 end)
 
 -- Where the row's name is, and how visible its rarity and the strip behind it are.
@@ -163,7 +163,7 @@ test("given_every_detail_on_when_loot_opens_then_level_shows_for_gear_and_price_
 	A.eq(world:lootDetails(1), "BoE / 23 / Leather, Chest / 12s34c")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth / 99c")
 	A.eq(world:lootDetails(3), "Trade Goods, Cloth", "worth nothing")
-	A.eq(world:saved().lootInfo, { icons = false, tooltip = false })
+	A.eq(world:saved().lootInfo, { icons = false, onePrice = false, tooltip = false })
 end)
 
 test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
@@ -171,7 +171,7 @@ test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
 	local world = setup(LABEL, "Bind type", "Item type and slot")
 	-- When / Then
 	A.isNil(details(world, vest()))
-	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, bind = false, type = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { icons = false, onePrice = false, tooltip = false, bind = false, type = false, level = false, price = false })
 end)
 
 test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_once", function()
@@ -184,10 +184,10 @@ test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_on
 	click(world, "Bind type")
 	A.eq(world:lootDetails(1), "Leather, Chest")
 	click(world, "Bind type")
-	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, level = false, price = false }, "picked again")
+	A.eq(world:saved().lootInfo, { icons = false, onePrice = false, tooltip = false, level = false, price = false }, "picked again")
 	click(world, LABEL)
 	A.isNil(world:lootDetails(1))
-	A.eq(world:saved().lootInfo, { show = false, icons = false, tooltip = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { show = false, icons = false, onePrice = false, tooltip = false, level = false, price = false })
 end)
 
 test("given_an_item_the_client_hasnt_loaded_when_its_data_arrives_then_the_row_fills_in", function()
@@ -570,7 +570,7 @@ test("given_tooltips_on_when_the_game_leaves_details_out_then_they_are_added", f
 	A.eq(world:showItemTooltip(vest({ actualLevel = 23 }), { lines = { "ItemBinding" } }),
 		{ "[INV_Helmet_08] 23", "Sell Price: 12s34c" }, "gear, whose kind and slot the game shows")
 	A.eq(world:showItemTooltip(cloth({ price = 0 })), { "Trade Goods, Cloth" }, "worth nothing")
-	A.eq(world:saved().lootInfo, { show = false, icons = false }, "works without the loot window")
+	A.eq(world:saved().lootInfo, { show = false, icons = false, onePrice = false }, "works without the loot window")
 end)
 
 test("given_tooltips_on_when_the_game_shows_a_detail_itself_then_it_isnt_repeated", function()
@@ -579,6 +579,86 @@ test("given_tooltips_on_when_the_game_shows_a_detail_itself_then_it_isnt_repeate
 	A.eq(world:showItemTooltip(vest(), { lines = { "ItemBinding", "SellPrice" } }), { "[INV_Helmet_08] 20" })
 	A.eq(world:showItemTooltip(cloth({ type = "Quest", subType = "Quest", class = "Questitem", price = 0 }),
 		{ lines = { "ItemBinding" } }), {}, "the game says Quest Item")
+end)
+
+test("given_another_addon_that_shows_the_vendor_price_when_a_tooltip_shows_then_ours_isnt_added", function()
+	-- Given
+	local world = setup(TOOLTIP_LABEL, "Vendor price")
+	local function added(item, left, right)
+		return world:showItemTooltip(item, { owned = true, lines = { "ItemBinding" }, otherAddon = function(tooltip)
+			tooltip:AddDoubleLine(left, right)
+		end })
+	end
+	local gold, silver, copper = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t",
+		"|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t", "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t"
+	local ours = { "Sell Price: 12s34c" }
+	local wool = cloth({ stack = 20 })
+	-- When / Then: the same price, as Auctionator writes it and in other ways
+	A.eq(added(vest(), "Vendor", "|cffffffff12 " .. silver .. " 34 " .. copper .. "|r"), {}, "icons, on the right")
+	A.eq(added(vest({ id = 21, price = 12003405 }), "Vendor",
+		"1,200 " .. gold .. " 34 " .. silver .. " 05 " .. copper), {}, "thousands")
+	A.eq(added(vest(), "Vendor: 12|A:coin-silver:14:14:2:0|a 34|A:coin-copper:14:14:2:0|a"), {}, "atlas icons, on the left")
+	A.eq(added(vest(), "Sells for 12s 34c"), {}, "letters")
+	A.eq(#added(wool, "Vendor", "99 " .. copper), 1, "a stack: only the type is added")
+	A.eq(#added(wool, "Vendor", "33 " .. copper), 1, "one of a stack")
+	-- When / Then: something else
+	A.eq(added(vest(), "Auction", "12 " .. silver .. " 34 " .. copper), ours, "an auction price of the same amount")
+	A.eq(added(vest(), "Auction", "15 " .. silver .. " 00 " .. copper), ours, "another amount")
+	A.eq(added(vest(), "Auction", "24 " .. silver .. " 68 " .. copper), ours, "twice the price of what doesn't stack")
+	A.eq(added(vest(), "Cooldown: 1234 sec"), ours, "not money")
+	A.eq(added(vest({ id = 22, price = 500 }), "Lasts 5 sec, 5 charges"), { "Sell Price: 5s" }, "not silver")
+end)
+
+local ONE_LABEL = "One price in tooltips"
+
+-- The lines a player sees in a tooltip where the game shows a price (unless nil) and other addons add
+-- these, each { left, right? }. An emptied line takes no room.
+local function pricedTooltip(world, item, gamePrice, ...)
+	local others = { ... }
+	world:showItemTooltip(item, { gamePrice = gamePrice, otherAddon = function(tooltip)
+		for _, line in ipairs(others) do
+			tooltip:AddDoubleLine(line[1], line[2])
+		end
+	end })
+	local seen = {}
+	local s = world:state(world.GameTooltip)
+	for i, left in ipairs(s.lines) do
+		local text = left .. (s.rightTexts[i] and " " .. s.rightTexts[i] or "")
+		if text:find("%S") then
+			seen[#seen + 1] = text
+		end
+	end
+	return seen
+end
+
+test("given_other_addons_that_add_a_vendor_price_when_the_game_has_one_then_only_the_games_is_left", function()
+	-- Given
+	local world = setup(ONE_LABEL)
+	local wool = cloth({ stack = 20 })
+	-- When / Then
+	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor x1", "12s34c" }, { "Auction", "50s" }, { "Merchant: 12s34c" }),
+		{ "Leather Vest", "Sell Price: 12s34c", "Auction 50s" }, "however many there are")
+	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "|cffffffff12|TInterface\\MoneyFrame\\UI-SilverIcon:12|t 34"
+		.. "|TInterface\\MoneyFrame\\UI-CopperIcon:12|t|r" }), { "Leather Vest", "Sell Price: 12s34c" }, "coin icons")
+	A.eq(pricedTooltip(world, wool, 99, { "Vendor", "33c" }), { "Wool Cloth", "Sell Price: 99c" }, "one of a stack")
+	A.eq(pricedTooltip(world, vest(), 1234, { "12s34c" }), { "Leather Vest", "Sell Price: 12s34c" }, "without words")
+	-- When / Then: lines that say something else stay
+	A.eq(pricedTooltip(world, vest(), 1234, { "Auction", "12s34c" }),
+		{ "Leather Vest", "Sell Price: 12s34c", "Auction 12s34c" }, "an auction price of the same amount")
+	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "5s" }), { "Leather Vest", "Sell Price: 12s34c", "Vendor 5s" },
+		"another amount")
+end)
+
+test("given_two_addons_that_add_a_vendor_price_when_the_game_has_none_then_the_first_is_left", function()
+	local world = setup(ONE_LABEL)
+	A.eq(pricedTooltip(world, vest(), nil, { "Vendor", "12s34c" }, { "Merchant", "12s34c" }),
+		{ "Leather Vest", "Vendor 12s34c" })
+end)
+
+test("given_one_price_off_when_another_addon_adds_a_vendor_price_then_both_stay", function()
+	local world = setup(TOOLTIP_LABEL)
+	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "12s34c" }),
+		{ "Leather Vest", "Sell Price: 12s34c", "Vendor 12s34c", "Binds when equipped" })
 end)
 
 test("given_tooltips_on_when_an_item_stacks_then_the_price_is_the_stacks_and_each", function()

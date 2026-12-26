@@ -26,6 +26,8 @@ player can notice; development tooling and refactors don't belong here.
   binds and its level (**Show on item icons**), and in item tooltips, where only what the game leaves
   out is added (**Show in tooltips**). Turn off any of them and pick the details
   under Item Details on the Items tab, where a sample loot window shows how they look, tooltips included.
+- One sell price: when other addons add a vendor price to an item tooltip that already has the game's,
+  only the game's is left. Turn it off with **One price in tooltips** on the Items tab.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it off
   with **Show waypoint marker** on the Map & Quests tab of the settings. It fades out once you're
