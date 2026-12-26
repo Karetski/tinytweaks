@@ -12,10 +12,10 @@ is described in `README.md`.
 **Blizzard's UI stays authoritative and untainted.** TinyTweaks only post-hooks, reads
 Blizzard state and repeats widget calls; it never writes Blizzard tables or frame fields
 (one recorded exception: the settings window's name in `UISpecialFrames`, decision D14),
-never calls Blizzard's Edit Mode functions, never parents into Blizzard layout frames,
-and never touches protected frames in combat. Without TinyTweaks the UI must work exactly
-as Blizzard's. Load the `taint-safety` skill before touching any code that interacts with
-a Blizzard frame.
+never calls Blizzard's Edit Mode functions (one recorded exception: `ClearSelectedSystem`,
+decision D3), never parents into Blizzard layout frames, and never touches protected
+frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Load the
+`taint-safety` skill before touching any code that interacts with a Blizzard frame.
 
 ## Map
 
@@ -25,6 +25,7 @@ a Blizzard frame.
 | `Core.lua` | Shared library: `ns`, events (`ns:On`), `ns:WhenLoaded`, per-layout storage (`ns:GetLayoutDB`), the Position panel (`ns:CreatePositionPanel`) |
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
 | `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
+| `FlightTimer.lua`, `FlightTimes.lua` | A countdown bar during flight paths, moved in Edit Mode; the flight times it starts with (data from InFlight, MIT) |
 | `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |
 | `Options.lua` | The settings window and its controls, minimap button, the page under Options → AddOns, debug recording toggle |
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |

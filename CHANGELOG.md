@@ -10,6 +10,10 @@ player can notice; development tooling and refactors don't belong here.
 - Reset settings to their defaults: one section with **Reset** next to its title, a whole tab with
   the arrow next to the window's X, or everything with **Reset All** on the General tab. Each asks for a
   second click to confirm, and what you changed in Edit Mode stays.
+- Flight timer: a bar during flight paths with where you're flying to and the time left. It knows
+  most routes from the start and learns the rest, and corrects wrong times, as you fly. Open Edit Mode
+  to drag it, and click it there to set its scale, width and offset or hide the destination. Turn it off by
+  unchecking **Flight Timer** under TinyTweaks at the bottom of the Edit Mode window.
 - Pet frame: your pet's buffs and debuffs, with their remaining time and stacks, and a cast bar for
   its casts and channels, right below the pet frame. Turn them off with **Show pet buffs/debuffs** and
   **Show pet cast bar** on the Combat tab of the settings, and pick how many fit a row,

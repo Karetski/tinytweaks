@@ -12,6 +12,8 @@ ThreatMeter.lua
 PetFrame.lua
 QuestTracker.lua
 WaypointMarker.lua
+FlightTimes.lua
+FlightTimer.lua
 ItemGlow.lua
 LootInfo.lua
 Options.lua

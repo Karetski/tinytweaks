@@ -38,6 +38,9 @@
 	set and run are called only with a changed value or on a click; after either, every control on
 	screen reads its value again, so controls that depend on each other stay in step.
 
+	ns:CreateControls(parent, controls, y) puts the same controls in another addon frame, WIDTH wide, for the
+	Edit Mode panel of a frame of TinyTweaks' own; no reset covers those.
+
 	Resets: a Reset button beside a section's title, an icon in the title bar for the open tab, and
 	"Reset all settings" on General. Each calls set(default) on what differs from its default, and is
 	disabled while nothing does. Each needs a second click within CONFIRM_SECONDS; until then it
@@ -516,6 +519,20 @@ local function CreateRow(parent, spec, y)
 		label:SetFontObject(reason and "GameFontDisable" or "GameFontHighlight")
 		refresh(reason)
 	end)
+end
+
+-- Puts rows of controls, each like a section's, in another addon frame: the Edit Mode panel of a frame
+-- of TinyTweaks' own. Returns the height they take.
+function ns:CreateControls(parent, controls, y)
+	for i, spec in ipairs(controls) do
+		CreateRow(parent, spec, y - (i - 1) * ROW_HEIGHT)
+	end
+	return #controls * ROW_HEIGHT
+end
+
+-- Shows every control's current value; for a value that changed other than through its control.
+function ns:RefreshControls()
+	Refresh()
 end
 
 local function HasDefaults(sections)

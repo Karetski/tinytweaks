@@ -98,6 +98,20 @@ Shows the game's own marker in the world for what you track, with its distance, 
 
 It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the tracked quest's area, and comes back when you move away. It stays hidden while its target is on another continent.
 
+### Flight timer
+Shows a bar while you're on a flight path, with where you're flying to and the time left.
+
+- It knows most routes from the start, from times other players measured. Your own flights correct a time that's off.
+- A new route with stops gets an estimate, marked with `~`, when the times between its stops are known.
+- On any other new route the bar stays full and counts up. After that flight, it knows the time.
+- The Frequent Flier perk is taken into account.
+
+To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout as soon as you change them; Edit Mode's Save and Revert buttons don't affect them.
+
+It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweaks** at the bottom of the Edit Mode window. The times it learned are kept.
+
+The times it starts with come from [InFlight](https://github.com/LudiusMaximus/InFlight) (MIT License; the notice is in `FlightTimes.lua`).
+
 ### Quality glow
 Adds a bright glow in the item's quality color around its icon, on top of the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
 
@@ -131,6 +145,8 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
+- If you reload the UI during a flight, the flight timer doesn't come back until the next one. A flight with a loading screen or an early landing isn't used to learn its time.
+- The flight timer doesn't snap to other frames in Edit Mode, and shows no preview line while you drag it.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.
 - If another addon, such as Auctionator, adds a vendor price to tooltips too, you see both.

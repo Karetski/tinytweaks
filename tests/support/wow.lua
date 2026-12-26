@@ -37,6 +37,8 @@
 	    ForceTransparentUntil, InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate; on item
 	    buttons SetItemButtonQuality and the SetItemButton* globals; on loot rows Init. SetScript on a Blizzard
 	    frame is a violation too.
+	  * ClearSelectedSystem on the manager may be called outside combat, where it goes through a secure
+	    delegate (decision D3's one exception); in combat it is a violation.
 	  * Creating a frame parented to EditModeSystemSettingsDialog (a layout frame that iterates its
 	    children) raises "taint: addon parented a frame to ...".
 	  * Moving, scaling, resizing, showing or hiding a protected frame from addon code in combat
@@ -264,6 +266,21 @@
 	     STOP event fires. A StatusBar given a duration object with SetTimerDuration, and a Cooldown
 	     given one by its aura button, animate by themselves. FontString:SetText takes secrets from addon code (SecretArguments = "AllowedWhenTainted").
 
+	 23. Flight masters (T = Blizzard_UIPanels_Game/Shared/TaxiFrame.lua, F = Blizzard_FlightMap/
+	     FM_FlightPathDataProvider.lua). TAXIMAP_OPENED opens the taxi frame or the flight map; both list
+	     C_TaxiMap.GetAllTaxiNodes, each node with a slotIndex, and both call the global TakeTaxiNode(slot)
+	     on a click, the taxi frame also for places out of reach (TaxiFrame.xml:16, F:236). A route's
+	     hops are GetNumRoutes(slot) legs, TaxiGetNodeSlot(slot, leg, isSource) each end (F:74-76). The
+	     client has no flight time API (TaxiMapDocumentation.lua). TaxiRequestEarlyLanding lands at a
+	     stop on the way (VehicleLeaveButton.lua:56). Assumed, not measured: takeoff comes a moment after
+	     the click, UnitOnTaxi is true from takeoff to landing, and the map's data can't be read once a
+	     flight is taken. The Frequent Flier perk (node 110300 of the Adventure Legacy tree, flights 20%
+	     faster) is from InFlight's source, not Blizzard's.
+	 24. Edit Mode is open while EditModeManagerFrame is shown (Blizzard_EditMode/Shared/
+	     EditModeManager.lua:98-138). NineSliceUtil.ApplyLayout(container, layout, textureKit)
+	     (Blizzard_SharedXML/NineSlice.lua:160) draws a border on the frame it is given; the emulator
+	     records the kit.
+
 	Widgets: OnShow and OnHide run when a frame's own shown flag changes, and also on its shown
 	descendants when that change makes them visible or hidden (the client runs them on every frame
 	whose visibility changes).
@@ -437,6 +454,7 @@ function wow.featuresOff(changes)
 		waypointMarker = { show = false },
 		itemGlow = { show = false },
 		lootInfo = { show = false, tooltip = false, level = false, price = false },
+		flightTimer = { show = false },
 	}
 	for key, value in pairs(changes or {}) do
 		db[key] = value
@@ -1483,6 +1501,7 @@ function World:buildGlobals()
 	end)
 	set("Enum", self.Enum)
 	set("NUM_RAID_GROUPS", 8)
+	set("HUD_EDIT_MODE_RESET_POSITION", "Reset To Default Position")
 	set("ERR_NOT_IN_COMBAT", "You can't do that while in combat")
 	set("CopyTable", deepcopy)
 	set("UnitName", function(unit)
@@ -1877,6 +1896,7 @@ function World:buildGlobals()
 	self:createPetFrame()
 	self:createItemButtons()
 	self:createLootFrame()
+	self:createFlights()
 end
 
 -- A Blizzard global function that addon code must not call (it may be post-hooked).
@@ -2704,9 +2724,28 @@ function World:createEditMode()
 	self.manager = manager
 	self:bset(manager, "registeredSystemFrames", {})
 	self.ws[manager].shown = false
+	self.ws[manager].iteratesChildren = true -- a ResizeLayoutFrame (EditModeManager.xml:4)
+	self:bset(manager, "Border", self:newWidget("Frame", nil, manager, true)) -- EditModeManager.xml:24
 
 	self:defineMethod(manager, "GetActiveLayoutInfo", function()
 		return { layoutType = world.layout.layoutType, layoutName = world.layout.layoutName }
+	end, false)
+	-- EM:1084-1109, EM:1790: the grid is a child frame, shown while "Show grid" is checked.
+	local grid = self:newWidget("Frame", nil, manager, true)
+	self.ws[grid].shown = false
+	self:bset(grid, "gridSpacing", 100)
+	self:bset(manager, "Grid", grid)
+	self:bset(manager, "snapEnabled", true)
+	self:defineMethod(manager, "IsSnapEnabled", function(this)
+		return this.snapEnabled
+	end, false)
+	-- EM:770: outside combat a secure delegate does the work, so an addon's call doesn't taint it; in
+	-- combat it would run tainted.
+	self:defineMethod(manager, "ClearSelectedSystem", function()
+		if world.combat then
+			world:violation("taint: addon called ClearSelectedSystem in combat")
+		end
+		world.dialog:Hide()
 	end, false)
 	self:defineMethod(manager, "RegisterSystemFrame", function(this, frame)
 		table.insert(this.registeredSystemFrames, frame)
@@ -3630,7 +3669,7 @@ function World:setInQuestArea(inside, questID)
 end
 
 -- Renders n frames (default 1) of dt seconds each (default 1/60): advances GetTime and runs
--- SuperTrackedFrame's OnUpdate while it is shown.
+-- SuperTrackedFrame's OnUpdate while it is shown, and that of every visible addon frame.
 function World:renderFrames(n, dt)
 	dt = dt or 1 / 60
 	for _ = 1, n or 1 do
@@ -3638,7 +3677,126 @@ function World:renderFrames(n, dt)
 		if self.superTrackedFrame and self.superTrackedFrame:IsShown() then
 			self:blizzard(self.superTrackedFrame.OnUpdate, self.superTrackedFrame, dt)
 		end
+		for _, frame in ipairs(self.created) do
+			local fs = self.ws[frame]
+			if not fs.blizzard and fs.scripts.OnUpdate and frame:IsVisible() then
+				self:runScript(frame, "OnUpdate", dt)
+			end
+		end
 	end
+end
+
+-- Blizzard: flight masters (header, 23) ---------------------------------------------------------
+
+function World:createFlights()
+	local world = self
+	local G = self.G
+	local function set(name, value)
+		rawset(G, name, value)
+	end
+	world.faction = "Horde"
+	world.enumFlightPathState = { Current = 0, Reachable = 1, Unreachable = 2 }
+	rawset(world.Enum, "FlightPathState", world.enumFlightPathState)
+	set("UnitFactionGroup", function()
+		return world.faction, world.faction
+	end)
+	set("UnitOnTaxi", function(unit)
+		return unit == "player" and world.onTaxi == true
+	end)
+	set("GetTaxiMapID", function()
+		return world.taxiMap and 1414 or nil
+	end)
+	set("C_TaxiMap", {
+		GetAllTaxiNodes = function()
+			local out = {}
+			for slot, node in ipairs(world.taxiMap or {}) do
+				out[slot] = { nodeID = node.id, name = node.name, slotIndex = slot,
+					state = world.enumFlightPathState[node.state or "Reachable"] }
+			end
+			return out
+		end,
+	})
+	local function stops(slot)
+		local node = world.taxiMap[slot]
+		local list = { world.taxiMap.source }
+		for _, via in ipairs(node.via or {}) do
+			list[#list + 1] = via
+		end
+		list[#list + 1] = slot
+		return list
+	end
+	set("GetNumRoutes", function(slot)
+		return world.taxiMap and #stops(slot) - 1 or 0
+	end)
+	set("TaxiGetNodeSlot", function(slot, leg, isSource)
+		return stops(slot)[isSource and leg or leg + 1]
+	end)
+	self:guardedGlobal("TakeTaxiNode", function(slot)
+		if (world.taxiMap[slot].state or "Reachable") == "Reachable" then
+			world.taxiMap = nil
+			world:fire("TAXIMAP_CLOSED")
+		end
+	end)
+	self:guardedGlobal("TaxiRequestEarlyLanding", function() end)
+	-- The Legacy perk trees: world.frequentFlier is whether the player bought Frequent Flier.
+	G.Constants.LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 1 }
+	set("C_Traits", {
+		GetConfigIDByTreeID = function()
+			return 7
+		end,
+		GetNodeInfo = function(_, nodeID)
+			return { activeRank = nodeID == 110300 and world.frequentFlier and 1 or 0 }
+		end,
+	})
+	set("NineSliceUtil", {
+		ApplyLayout = function(container, _, textureKit)
+			world.ws[container].nineSlice = textureKit
+		end,
+	})
+end
+
+-- Talks to a flight master: nodes = { { id, name, state = "Current"|"Reachable"|"Unreachable"?
+-- (Reachable), via = { slot, ... }? }, ... }; a node's place in the list is its slot.
+function World:openTaxiMap(nodes)
+	self.taxiMap = { }
+	for slot, node in ipairs(nodes) do
+		self.taxiMap[slot] = { id = node[1], name = node[2], state = node.state, via = node.via }
+		if node.state == "Current" then
+			self.taxiMap.source = slot
+		end
+	end
+	self:fire("TAXIMAP_OPENED", 0)
+end
+
+-- Clicks a destination on the open map.
+function World:clickFlight(slot)
+	self:blizzard(function()
+		self.G.TakeTaxiNode(slot)
+	end)
+end
+
+function World:requestEarlyLanding()
+	self:blizzard(function()
+		self.G.TaxiRequestEarlyLanding()
+	end)
+end
+
+function World:setOnTaxi(onTaxi)
+	self.onTaxi = onTaxi
+end
+
+-- Shows Edit Mode's grid with this spacing, or hides it without one; snap = false unchecks Snap.
+function World:setEditModeGrid(spacing, snap)
+	self:bset(self.manager.Grid, "gridSpacing", spacing or 100)
+	self.ws[self.manager.Grid].shown = spacing ~= nil
+	self:bset(self.manager, "snapEnabled", snap ~= false)
+end
+
+-- Opens or closes Edit Mode (header, 24).
+function World:setEditMode(open)
+	self:blizzard(function()
+		self.manager:SetShown(open)
+	end)
 end
 
 -- Blizzard: objective tracker (Blizzard_ObjectiveTracker, not load-on-demand; build 1.60.1) ------------

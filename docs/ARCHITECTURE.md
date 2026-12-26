@@ -54,8 +54,9 @@ convenient ones, and the unsafe ones are refused mechanically:
   function or script.
 - Read Blizzard state; never write fields into Blizzard frames or tables. The one exception
   is the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14).
-- Never call a Blizzard function that changes Edit Mode state. Re-do only the *widget*
-  call Blizzard's handler makes, through the original widget methods: `SetAlpha`, and on
+- Never call a Blizzard function that changes Edit Mode state, except `ClearSelectedSystem` outside
+  combat (D3). Re-do only the *widget* call Blizzard's handler makes, through the original
+  widget methods: `SetAlpha`, and on
   system frames `SetScaleBase`, `SetPointBase` and `ClearAllPointsBase`. Blizzard replaces
   `SetScale`, `SetPoint` and `ClearAllPoints` on system frames with Lua overrides.
 - TinyTweaks frames are parented to `UIParent` and anchored to Blizzard frames, never
@@ -78,7 +79,8 @@ work deferred until combat ends, visiting every Edit Mode system frame, the Posi
 its pin labels, output). Each feature is one module file that depends only on `Core`. Modules never
 reference each other: the only shared state is the `ns` namespace that `Core` defines.
 This keeps every feature independently removable and testable, and is why disabling
-a feature can never break another.
+a feature can never break another. One exception: `Options.lua` also provides the settings controls
+(`ns:CreateControls`, `ns:RefreshControls`) to a feature that needs them in its Edit Mode panel (D20).
 
 - **Forbids:** module → module references; feature logic in `Core`; a helper copied into
   a third module (the third copy moves into `Core`, see the backlog).
@@ -214,6 +216,8 @@ ThreatMeter.lua         feature: who has the most threat on the player's target,
 PetFrame.lua            feature: the pet's buffs, debuffs and a cast bar under Blizzard's pet frame
 QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, and a quest log count
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown
+FlightTimes.lua         data: how long flights take, from InFlight (MIT)
+FlightTimer.lua         feature: a bar during flight paths with the time left, moved in Edit Mode
 ItemGlow.lua            feature: a quality-colored glow around item icons
 LootInfo.lua            feature: a line of item details on each loot window row, and in item tooltips
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
@@ -272,6 +276,12 @@ TinyTweaksDB = {
 				corner = "TOPLEFT"|"TOPRIGHT"|"BOTTOMLEFT"|"BOTTOMRIGHT",
 				hSpacing = 0..100, vSpacing = 0..100,
 			},
+			flightTimer = { -- FlightTimer; absent while at the defaults (top center, 100%, 220 wide, destination shown)
+				x = number?, y = number?, -- the pin: the bar's center where it was dropped, from the screen's center; whole pixels unless snapped
+				pin = string?, -- what it snapped to there, in words
+				offsetX = number?, offsetY = number?, -- from the pin
+				scale = 50..200?, width = 100..500?, hideDestination = true?,
+			},
 		},
 	},
 	minimap = { -- Options; account-wide, absent while at the defaults (shown, at 225 degrees)
@@ -295,6 +305,12 @@ TinyTweaksDB = {
 	},
 	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (on, hide within 150 yards)
 		show = false?, hideWithin = 0..500?, -- yards; 0 never hides
+	},
+	flightTimer = { -- FlightTimer; account-wide, absent while on
+		show = false,
+	},
+	flightTimes = { -- FlightTimer; account-wide, only where the player's time differs from FlightTimes.lua; resets keep it
+		[faction] = { [sourceNodeID] = { [destinationNodeID] = seconds } }, -- without the Frequent Flier perk
 	},
 	itemGlow = { -- ItemGlow; account-wide, absent while on
 		show = false,
@@ -320,12 +336,14 @@ Core.lua  ←  EditModeFineTune.lua
           ←  PetFrame.lua
           ←  QuestTracker.lua
           ←  WaypointMarker.lua
+          ←  FlightTimer.lua  (and its data, FlightTimes.lua)
           ←  ItemGlow.lua
           ←  LootInfo.lua
           ←  Options.lua
 ```
 
-Arrows point at what a file depends on. Nothing depends on a feature module.
+Arrows point at what a file depends on. Nothing depends on a feature module. `FlightTimer.lua` also uses
+the settings controls that `Options.lua` provides (P3, D20).
 
 ## Conformance backlog
 
@@ -360,7 +378,10 @@ made; change an entry only by superseding it.
 - **D3. Never run Blizzard's Edit Mode code from the addon.** Not even "harmless" calls
   like `OnSystemPositionChange`. *Why:* running Blizzard setting code from addon code
   taints the settings dialog, after which unit frame code fails on secret values until
-  `/reload`.
+  `/reload`. *One exception:* the flight timer calls the manager's `ClearSelectedSystem`, outside combat only, so
+  that selecting it closes the options of a selected Blizzard frame, as selecting another Blizzard frame does.
+  Blizzard does that function's work through a secure delegate then (`EditModeManager.lua`), which runs it
+  untainted whoever calls it. In combat it would run tainted, so the timer's options don't open instead.
 - **D4. Fine-tune only sliders whose Blizzard handler is a single `SetScale`/`SetAlpha`.**
   Sliders that feed Blizzard layout math (action bar size, raid frame size, minimap…)
   are excluded. Scale is applied with `SetScaleBase` plus the offset compensation that
@@ -565,6 +586,27 @@ made; change an entry only by superseding it.
   settings are opened. The cost is that the UI looks different from Blizzard's right after
   installing, and that the hooks of every feature are added at load; each one can be turned off, and
   then leaves Blizzard's UI as it was.
+
+- **D20. The flight timer is TinyTweaks' own frame in Edit Mode, with bundled times that the player's
+  flights correct.** The client tells addons no flight time, so the times are measured ones: InFlight's
+  Classic Era and WoW Forever tables (MIT, with its notice in `FlightTimes.lua`), then the player's own
+  where they differ. They are keyed by faction, since a route between the same two nodes can go
+  through other stops for each. Computing times from the map was the alternative; it would need the
+  flight paths' curves, which the client doesn't give. The bar can't be registered as an Edit Mode system: that
+  writes Blizzard's list of systems, and every pass over it would then run tainted (P2). So the bar
+  shows itself while Edit Mode is open, in the art of Blizzard's selection border, and saves its place and
+  look at once, per layout (D5). It reads the grid and
+  Edit Mode's Snap setting and snaps by the same rules as Blizzard's frames, to the grid and the screen but not to
+  other frames. Save and Revert don't cover it. Its only
+  switch, account-wide, is a check box in a TinyTweaks section below Edit Mode's window, anchored to it and not its child, since
+  Blizzard's layout code iterates those (D2). One border goes around both, and `SetAlpha` hides the window's
+  own meanwhile, so the two look like one window. The settings window has no switch for it, unlike other account-wide settings
+  (D15): a player looks for it where its place and look are changed, and two switches would be one too many. Its options panel uses the settings
+  window's controls through `ns:CreateControls`, which Options defines and modules call only after every file
+  has loaded, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
+  event of its own and the text counts seconds, so an `OnUpdate` (T3) runs from the click on the flight map
+  to the landing, throttled to 0.2 s; `tests/invariants/budget_spec.lua` pins that. *Why:* it gives a
+  countdown from the first flight without touching Blizzard's Edit Mode state.
 
 ## Sources
 
