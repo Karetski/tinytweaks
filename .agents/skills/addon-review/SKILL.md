@@ -15,7 +15,7 @@ You review a World of Warcraft addon that runs inside Blizzard's secure UI. Read
 first; they are the rubric, not your memory of good practice:
 
 1. `docs/ARCHITECTURE.md`: the invariant, principles P1-P12, module anatomy, storage schema, decision log.
-2. `.claude/skills/taint-safety/SKILL.md`: the taint contract and its red flags.
+2. `.agents/skills/taint-safety/SKILL.md`: the taint contract and its red flags.
 3. `docs/PERFORMANCE.md`: frequency tiers and budgets.
 4. `docs/TESTING.md`: tiers and what each change must carry.
 

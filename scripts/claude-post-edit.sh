@@ -3,7 +3,7 @@
 #
 #   *.lua                       syntax check, luacheck on the file (if installed), then the fast
 #                               test tiers (unit + integration + invariants)
-#   *.toc, .claude/skills/*     tools/check.py
+#   *.toc, .agents/skills/*     tools/check.py
 #
 # Exit 0 silently when everything passes or the file isn't relevant; exit 2 with a short summary
 # on stderr when something fails, which Claude Code feeds back to the agent. Reads the hook JSON
@@ -56,7 +56,7 @@ $out"
 $(printf '%s\n' "$out" | grep -v '^[[:space:]]*\[C\]' | grep -v 'tests/run.lua:' | head -40)"
 		fi
 		;;
-	*.toc | "$root"/.claude/skills/*)
+	*.toc | "$root"/.agents/skills/*)
 		out=$(python3 tools/check.py 2>&1) || note "tools/check.py:
 $out"
 		;;

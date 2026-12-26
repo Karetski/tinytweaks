@@ -28,18 +28,19 @@ fi
 COMMIT=$(git -C "$AGENTKIT" rev-parse --short HEAD)
 
 for skill in $SKILLS; do
-	rm -rf ".claude/skills/$skill"
-	cp -R "$AGENTKIT/skills/$skill" ".claude/skills/$skill"
+	rm -rf ".agents/skills/$skill"
+	cp -R "$AGENTKIT/skills/$skill" ".agents/skills/$skill"
+	ln -sfn "../../.agents/skills/$skill" ".claude/skills/$skill"
 done
-cp "$AGENTKIT/CLAUDE.md" .claude/agentkit-conduct.md
+cp "$AGENTKIT/CLAUDE.md" .agents/conduct.md
 
 {
 	echo "# Vendored from agentkit — do not edit here; edit upstream and run tools/sync-agentkit.sh"
 	echo "commit: $COMMIT"
-	echo "conduct: .claude/agentkit-conduct.md"
+	echo "conduct: .agents/conduct.md"
 	for skill in $SKILLS; do
 		echo "skill: $skill"
 	done
-} > .claude/agentkit.lock
+} > .agents/agentkit.lock
 
 echo "sync-agentkit: vendored agentkit@$COMMIT ($SKILLS)"

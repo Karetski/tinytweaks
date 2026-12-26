@@ -67,7 +67,7 @@ must fail because the feature is missing, not because of a harness error.
 - Add the file to `TinyTweaks.toc` after `Core.lua`.
 - Depend only on `Core` (P3). A helper that would be the third copy moves to `Core` in a
   separate commit first.
-- Follow `.claude/skills/taint-safety/SKILL.md` line by line.
+- Follow `.agents/skills/taint-safety/SKILL.md` line by line.
 
 ## 6. Document → verify: a cold read stands alone
 

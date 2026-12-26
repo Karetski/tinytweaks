@@ -6,8 +6,9 @@
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
-agents  AGENTS.md holds the instructions for every coding agent, and CLAUDE.md is a symlink to it, so the
-        two can't differ.
+agents  Agent files are written once, for every coding agent, and Claude Code reaches them through
+        symlinks: CLAUDE.md to AGENTS.md, and .claude/skills/<name> to .agents/skills/<name> for every
+        skill, with nothing else in .claude/skills.
 
 toc     The TOC is the addon's manifest: every listed file exists, every addon *.lua at the
         repository root is listed (a file missing from the TOC silently never loads), and the
@@ -30,7 +31,7 @@ taint   The taint contract, as far as text can check it (the simulated client in
         The dev recorder addon (dev/!TinyTweaksDev) is checked under the same rules.
         A line can opt out with a trailing comment:  -- taint-ok: <reason>
 
-skills  Every .claude/skills/<name>/SKILL.md has frontmatter with name == directory name
+skills  Every .agents/skills/<name>/SKILL.md has frontmatter with name == directory name
         (^[a-z0-9-]+$, <= 64 chars), a non-empty description (+ when_to_use) <= 1536 chars,
         context == fork when present; unknown frontmatter keys warn. Every skill is named in
         AGENTS.md, so the index agents read can't drift from the skills that exist.
@@ -43,6 +44,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOC = os.path.join(ROOT, "TinyTweaks.toc")
+SKILLS_DIR = os.path.join(ROOT, ".agents", "skills")
+CLAUDE_SKILLS_DIR = os.path.join(ROOT, ".claude", "skills")
 DEV_TOC = os.path.join(ROOT, "dev", "!TinyTweaksDev", "!TinyTweaksDev.toc")
 
 errors = []
@@ -71,6 +74,13 @@ def read_instructions():
         return f.read()
 
 
+def visible(directory):
+    """The entries of a directory that aren't hidden; none when it doesn't exist."""
+    if not os.path.isdir(directory):
+        return []
+    return [name for name in os.listdir(directory) if not name.startswith(".")]
+
+
 def check_link(path, target):
     """path is a symlink with exactly this (relative) target, and the target exists."""
     if not os.path.islink(path) or os.readlink(path) != target:
@@ -83,6 +93,11 @@ def check_agents():
     if not read_instructions():
         error("AGENTS.md", "missing or empty")
     check_link(os.path.join(ROOT, "CLAUDE.md"), "AGENTS.md")
+    skills, links = set(visible(SKILLS_DIR)), set(visible(CLAUDE_SKILLS_DIR))
+    for name in sorted(skills):
+        check_link(os.path.join(CLAUDE_SKILLS_DIR, name), f"../../.agents/skills/{name}")
+    for name in sorted(links - skills):
+        error(f".claude/skills/{name}", "has no skill in .agents/skills; skills live there")
 
 
 # TOC -----------------------------------------------------------------------------------------
@@ -313,12 +328,9 @@ def parse_frontmatter(text):
 
 
 def check_skills():
-    skills_dir = os.path.join(ROOT, ".claude", "skills")
-    if not os.path.isdir(skills_dir):
-        return
     index = read_instructions()
-    for name in sorted(os.listdir(skills_dir)):
-        directory = os.path.join(skills_dir, name)
+    for name in sorted(visible(SKILLS_DIR)):
+        directory = os.path.join(SKILLS_DIR, name)
         if not os.path.isdir(directory):
             continue
         path = os.path.join(directory, "SKILL.md")

@@ -11,7 +11,7 @@ agent: Explore
 Answer this question about Blizzard's UI code: **$ARGUMENTS**
 
 You are researching for an addon that must never run or modify Blizzard code (see the
-taint contract in `.claude/skills/taint-safety/SKILL.md`). The answer decides which
+taint contract in `.agents/skills/taint-safety/SKILL.md`). The answer decides which
 function the addon post-hooks and which widget calls it may repeat, so precision matters
 more than breadth.
 
@@ -37,7 +37,7 @@ Search in this order and say which one you used:
    it as retail.
 3. **The project's own record**: the emulator in `tests/support/wow.lua` (its header
    lists assumptions about Blizzard behavior) and
-   `.claude/skills/taint-safety/references/hazards.md`. These are models and history,
+   `.agents/skills/taint-safety/references/hazards.md`. These are models and history,
    not source.
 
 Useful entry points for this project: `Blizzard_EditMode` (`EditModeManager.lua`,

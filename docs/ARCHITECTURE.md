@@ -8,7 +8,7 @@ decisions that are not obvious from the code. Review skills (`addon-review`,
 
 Companion documents: [TESTING.md](TESTING.md) (how changes are verified) and
 [PERFORMANCE.md](PERFORMANCE.md) (budgets and measurement). The taint rules live in the
-`taint-safety` skill (`.claude/skills/taint-safety/`).
+`taint-safety` skill (`.agents/skills/taint-safety/`).
 
 ## The one invariant
 

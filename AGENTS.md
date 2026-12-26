@@ -7,7 +7,7 @@ makes small changes to the native UI through Edit Mode: typed values for some sl
 X/Y offsets from a frame's pin, and a grid layout for raid groups. Player-facing behavior
 is described in `README.md`.
 
-@.claude/agentkit-conduct.md
+Read and follow the coding conduct in @.agents/conduct.md
 
 ## The invariant
 
@@ -79,6 +79,10 @@ edit of a `.lua` file and reports failures back.
 
 ## Skills
 
+A skill is a procedure in `.agents/skills/<name>/SKILL.md`. A tool that doesn't load skills by itself reads
+that file when the task matches; `/<name>` here means "follow that skill". `.claude/skills/<name>` is a symlink
+to it, so a new skill needs one: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
+
 Project skills:
 
 | Skill | Use |
@@ -92,10 +96,10 @@ Project skills:
 | `perf-audit` | Frequency-tier audit of hooks and handlers (forked). |
 | `release` | Version, changelog, tag and zip (user-invoked only). |
 
-Vendored from agentkit (`.claude/agentkit.lock`; edit upstream and run
+Vendored from agentkit (`.agents/agentkit.lock`; edit upstream and run
 `tools/sync-agentkit.sh`, never edit the copies): `behavioral-testing`,
 `commit-discipline`, `debugging-methodology`, `function-shape`, `simplify-ruthless`. The
-coding conduct imported above comes from the same place.
+coding conduct named above comes from the same place.
 
 ## Conventions
 
