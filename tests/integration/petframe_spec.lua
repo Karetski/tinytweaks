@@ -521,3 +521,32 @@ test("given_a_client_without_the_aura_container_when_loaded_then_only_the_cast_b
 	A.truthy(world:settingCheckbox("Combat", CAST_BAR), "cast bar setting")
 	A.isNil(world:settingCheckbox("Combat", BUFFS), "buffs setting")
 end)
+
+test("given_a_client_without_the_aura_container_when_the_pet_casts_then_the_cast_bar_shows_and_blizzards_debuffs_stay", function()
+	-- Given
+	local world = wow.new()
+	rawset(world.G, "CustomAuraContainerGroupDefaultOptions", nil)
+	world:loadAddon()
+	world:setPet({ name = "Imp" })
+	-- When
+	world:startPetCast(FIREBOLT)
+	-- Then
+	A.truthy(castBar(world), "cast bar")
+	A.eq(debuffsAlpha(world), 1, "Blizzard's debuff icons")
+end)
+
+test("given_a_client_without_the_cast_bars_api_when_loaded_then_only_the_auras_are_offered_and_they_show", function()
+	for _, missing in ipairs({ "C_DurationUtil", "C_Texture", "UnitCastingInfo" }) do
+		-- Given
+		local world = wow.new()
+		rawset(world.G, missing, nil)
+		-- When
+		world:loadAddon()
+		world:setPet({ name = "Imp" })
+		-- Then
+		A.truthy(world:settingCheckbox("Combat", BUFFS), "buffs setting without " .. missing)
+		A.isNil(world:settingCheckbox("Combat", CAST_BAR), "cast bar setting without " .. missing)
+		world:closeTinyTweaks()
+		A.truthy(world.auraContainers[1]:IsVisible(), "auras without " .. missing)
+	end
+end)

@@ -1915,6 +1915,9 @@ function World:buildGlobals()
 			and kind ~= "StatusBar" and kind ~= "Cooldown" and kind ~= "AuraContainer" then
 			error("emulator: CreateFrame kind " .. tostring(kind) .. " not modelled", 2)
 		end
+		if kind == "AuraContainer" and rawget(G, "CustomAuraContainerGroupDefaultOptions") == nil then
+			error("CreateFrame: Unknown frame type 'AuraContainer'", 2) -- a client without the container
+		end
 		if parent and world.ws[parent] and world.ws[parent].iteratesChildren and world.depth == 0 then
 			world:violation("taint: addon parented a frame to " .. (world.ws[parent].name or "a Blizzard layout frame"))
 		end

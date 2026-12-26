@@ -72,20 +72,21 @@ local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
 	"UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",
 	"UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP" }
 
+local available = {} -- the settings this client supports: buffs, castBar → true
 local holder -- the addon's frame under the pet frame; created the first time a setting is on
 local settings -- the section of the settings window
 local sample -- the preview's icons; created the first time it shows
 local previewing = false
 local inCombat = false
 local auras -- the aura container: the buffs and debuffs
-local bar, barTimer -- the cast bar and the duration object it runs on
+local bar, barTimer -- the cast bar, on a client that supports it, and the duration object it runs on
 
 -- Storage ---------------------------------------------------------------------------------------
 
--- Whether the buffs or the cast bar are on: stored only while off.
+-- Whether the buffs or the cast bar are on: stored only while off. Never on a client without what they need.
 local function IsOn(key)
 	local db = ns.db.petFrame
-	return db == nil or db[key] ~= false
+	return available[key] == true and (db == nil or db[key] ~= false)
 end
 
 local function IsBarAbove()
@@ -250,6 +251,9 @@ local function ShowCast(text, isChannel)
 end
 
 local function UpdateCast()
+	if not bar then
+		return
+	end
 	local text, startTime, endTime, isChannel
 	if IsOn("castBar") then
 		text, startTime, endTime, isChannel = ReadCast()
@@ -315,17 +319,23 @@ local function CreateBar()
 	bar.Text:SetTextScale(BAR_TEXT_SCALE)
 end
 
--- Places the icons, real or sample, and the cast bar under the pet frame, whichever are on.
-local function Place()
-	local width, gap = GetNumber(BAR_WIDTH), GetNumber(BAR_GAP) + BAR_EDGE
-	local barAbove = IsOn("castBar") and IsBarAbove()
-	holder:SetPoint("TOPLEFT", PetFrame, "TOPLEFT", RIGHT - width, TOP - GetNumber(PADDING))
+local function PlaceBar(width, gap, barAbove)
 	bar:SetWidth(width - 2 * BAR_EDGE)
 	bar:ClearAllPoints()
 	if IsOn("buffs") and not barAbove then
 		bar:SetPoint("TOPLEFT", previewing and sample or auras, "BOTTOMLEFT", BAR_EDGE, -gap)
 	else
 		bar:SetPoint("TOPLEFT", BAR_EDGE, -BAR_EDGE)
+	end
+end
+
+-- Places the icons, real or sample, and the cast bar under the pet frame, whichever are on.
+local function Place()
+	local width, gap = GetNumber(BAR_WIDTH), GetNumber(BAR_GAP) + BAR_EDGE
+	local barAbove = IsOn("castBar") and IsBarAbove()
+	holder:SetPoint("TOPLEFT", PetFrame, "TOPLEFT", RIGHT - width, TOP - GetNumber(PADDING))
+	if bar then
+		PlaceBar(width, gap, barAbove)
 	end
 	local y = barAbove and -(BAR_EDGE + BAR_HEIGHT + gap) or 0
 	if auras then
@@ -384,7 +394,9 @@ local function CreateHolder()
 	holder = CreateFrame("Frame", nil, UIParent)
 	holder:SetSize(1, 1)
 	holder:SetScript("OnEvent", OnEvent)
-	CreateBar()
+	if available.castBar then
+		CreateBar()
+	end
 	PetFrame:HookScript("OnShow", Update)
 	PetFrame:HookScript("OnHide", Update)
 	ns:WhenLoaded("Blizzard_EditMode", function()
@@ -522,19 +534,19 @@ function M:Init()
 		return
 	end
 	local controls = {}
-	local hasAuras = HasAuraContainer()
-	if hasAuras then
+	available.buffs, available.castBar = HasAuraContainer(), HasCastAPI()
+	if available.buffs then
 		for _, control in ipairs(AURA_CONTROLS) do
 			table.insert(controls, control)
 		end
 	end
-	if HasCastAPI() then
+	if available.castBar then
 		table.insert(controls, castBar)
-		if hasAuras then
+		if available.buffs then
 			table.insert(controls, BAR_POSITION)
 		end
 		table.insert(controls, BAR_WIDTH_CONTROL)
-		if hasAuras then
+		if available.buffs then
 			table.insert(controls, BAR_GAP_CONTROL)
 		end
 	end
