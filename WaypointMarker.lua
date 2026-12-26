@@ -59,8 +59,9 @@ local MAX_HIDE_WITHIN = 500
 local HIDE_WITHIN_STEP = 10
 -- What can change where the target is, or which continent the player is on. Progress on a quest moves
 -- its target (to where it is turned in, say) without a tracking change.
-local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "QUEST_POI_UPDATE", "QUEST_LOG_UPDATE",
-	"PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }
+local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "PLAYER_ENTERING_WORLD",
+	"ZONE_CHANGED_NEW_AREA" }
+local BURSTY_EVENTS = { "QUEST_POI_UPDATE", "QUEST_LOG_UPDATE" } -- several at a time: looked up once, next frame
 
 local marker -- SuperTrackedFrame
 local hooked = false
@@ -133,6 +134,20 @@ local function LocateTarget()
 	inQuestArea = quest ~= nil and C_Minimap.IsInsideQuestBlob(quest)
 end
 
+local locateScheduled = false
+
+local function RunScheduledLocate()
+	locateScheduled = false
+	LocateTarget()
+end
+
+local function ScheduleLocate()
+	if IsOn() and not locateScheduled then
+		locateScheduled = true
+		C_Timer.After(0, RunScheduledLocate)
+	end
+end
+
 -- The quest's area also changes when its target moves, so everything is looked up again.
 local function OnQuestAreaChanged(_, quest, inside)
 	if IsOn() and quest == TrackedQuest() then
@@ -193,6 +208,9 @@ local function Follow()
 	hooksecurefunc(marker, "UpdateAlpha", OnUpdateAlpha)
 	for _, event in ipairs(LOCATE_EVENTS) do
 		ns:On(event, LocateTarget)
+	end
+	for _, event in ipairs(BURSTY_EVENTS) do
+		ns:On(event, ScheduleLocate)
 	end
 	ns:On("PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", OnQuestAreaChanged)
 end

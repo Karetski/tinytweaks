@@ -947,6 +947,7 @@ function World:buildMethods()
 		end,
 		SetText = function(o, text)
 			text = wow.reveal(text)
+			count(st(o), "SetText")
 			st(o).text = text ~= nil and tostring(text) or nil
 		end,
 		GetText = function(o)
@@ -1900,8 +1901,8 @@ function World:buildGlobals()
 		end
 	end)
 	set("C_Timer", {
-		After = function(_, fn)
-			world.timers[#world.timers + 1] = fn
+		After = function(delay, fn)
+			world.timers[#world.timers + 1] = { addon = fn, delay = delay }
 		end,
 	})
 	set("hooksecurefunc", function(a, b, c)
@@ -2777,19 +2778,24 @@ function World:runNextFrame(fn)
 	self.timers[#self.timers + 1] = { blizzard = fn }
 end
 
--- Runs the next-frame callbacks queued so far (C_Timer.After(0) and Blizzard's RunNextFrame), like
--- the next rendered frame does. Returns how many ran.
-function World:nextFrame()
-	local queue = self.timers
+-- Runs the callbacks queued so far: next-frame ones (C_Timer.After(0) and Blizzard's RunNextFrame) and,
+-- without waiting, later ones; only the next-frame ones with onlyDue. Returns how many ran.
+function World:nextFrame(onlyDue)
+	local queue, ran = self.timers, 0
 	self.timers = {}
 	for _, entry in ipairs(queue) do
-		if type(entry) == "table" then
-			self:blizzard(entry.blizzard)
+		if onlyDue and (entry.delay or 0) > 0 then
+			self.timers[#self.timers + 1] = entry
 		else
-			self:addonCall(entry)
+			ran = ran + 1
+			if entry.blizzard then
+				self:blizzard(entry.blizzard)
+			else
+				self:addonCall(entry.addon)
+			end
 		end
 	end
-	return #queue
+	return ran
 end
 
 function World:setCombat(inCombat)
@@ -3963,6 +3969,9 @@ function World:renderFrames(n, dt)
 	dt = dt or 1 / 60
 	for _ = 1, n or 1 do
 		self.time = self.time + dt
+		if self.timers[1] then
+			self:nextFrame(true)
+		end
 		if self.superTrackedFrame and self.superTrackedFrame:IsShown() then
 			self:blizzard(self.superTrackedFrame.OnUpdate, self.superTrackedFrame, dt)
 		end
@@ -4484,16 +4493,22 @@ function World:setQuestLogCount(count)
 	self:fire("QUEST_LOG_UPDATE")
 end
 
--- The text the addon added to a tracker header, as { text, color = { r, g, b } }, or nil while none is
--- on screen.
-function World:addonHeaderText(header)
+-- The font string the addon added to a tracker header, or nil while none is on screen.
+function World:addonHeaderRegion(header)
 	for _, child in ipairs(self.ws[header].children) do
 		local s = self.ws[child]
 		if s.kind == "FontString" and not s.blizzard and child:IsVisible() then
-			return { text = s.text, color = s.textColor }
+			return child
 		end
 	end
 	return nil
+end
+
+-- What it shows, as { text, color = { r, g, b } }.
+function World:addonHeaderText(header)
+	local region = self:addonHeaderRegion(header)
+	local s = region and self.ws[region]
+	return s and { text = s.text, color = s.textColor } or nil
 end
 
 -- A tracked quest changes to this one (see trackerQuest), or with no spec leaves the tracker; the

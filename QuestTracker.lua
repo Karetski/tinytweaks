@@ -84,6 +84,7 @@ local lines = {} -- the text of each line followed → the line
 local cut = {} -- line → the height its text lost before Blizzard measured it
 local shortened = {} -- quest block → how much shorter it is than the height Blizzard counts for it
 local countText -- the quest count on the Quests header, made when it is first shown
+local countedQuests -- the number in it
 local busy = false -- set while TinyTweaks makes the widget calls its own hooks watch
 
 -- Storage ---------------------------------------------------------------------------------------
@@ -383,7 +384,12 @@ local function UpdateCount()
 		countText = section.Header:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
 		countText:SetPoint("RIGHT", section.Header, "RIGHT", -COUNT_RIGHT, 0)
 	end
+	countText:Show()
 	local _, quests = C_QuestLog.GetNumQuestLogEntries()
+	if quests == countedQuests then
+		return -- the quest log updates often, mostly for progress on a quest
+	end
+	countedQuests = quests
 	local limit = Constants.QuestLogConsts.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT
 	countText:SetText(quests .. "/" .. limit)
 	if quests >= limit then
@@ -391,7 +397,6 @@ local function UpdateCount()
 	else
 		countText:SetTextColor(1, 1, 1)
 	end
-	countText:Show()
 end
 
 local function ToggleCount(on)

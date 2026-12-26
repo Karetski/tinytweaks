@@ -478,6 +478,43 @@ test("given_a_completed_quest_when_a_section_only_changes_height_then_tinytweaks
 	A.eq(added, { height = 0, hide = 0, show = 0, section = 2 })
 end)
 
+test("given_the_quest_count_when_the_quest_log_updates_without_a_new_count_then_its_text_isnt_set_again", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:enterWorld()
+	world:setQuestLogCount(12)
+	local text = world:addonHeaderRegion(world.G.QuestObjectiveTracker.Header)
+	local before = world:calls(text, "SetText")
+	-- When
+	world:setQuestLogCount(12)
+	A.eq(world:calls(text, "SetText"), before)
+	-- Then
+	world:setQuestLogCount(13)
+	A.eq(world:calls(text, "SetText"), before + 1)
+end)
+
+test("given_a_tracked_quest_when_a_burst_of_quest_updates_comes_then_its_place_is_looked_up_once", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:superTrack("UserWaypoint")
+	world:nextFrame()
+	local lookups, getMapInfo = 0, world.G.C_Map.GetMapInfo
+	rawset(world.G.C_Map, "GetMapInfo", function(...)
+		lookups = lookups + 1
+		return getMapInfo(...)
+	end)
+	-- When
+	for _ = 1, 5 do
+		world:fire("QUEST_LOG_UPDATE")
+		world:fire("QUEST_POI_UPDATE")
+	end
+	world:nextFrame()
+	-- Then
+	A.eq(lookups, 1)
+end)
+
 -- The waypoint marker's hook runs on Blizzard's every-frame alpha update (T3, decision D13).
 local function markerWorld(withAddon, on)
 	local world = wow.new({ saved = wow.featuresOff() })
