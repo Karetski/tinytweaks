@@ -2157,7 +2157,7 @@ function World:createLootFrame()
 	rawset(G, "ITEMS", "Items")
 	rawset(G, "ITEM_QUALITY_COLORS", {}) -- Blizzard_Colors/Mainline/ColorManager.lua:24
 	for name, quality in pairs(Enum.ItemQuality) do
-		G.ITEM_QUALITY_COLORS[quality] = { r = quality / 10, g = 1, b = 0 }
+		G.ITEM_QUALITY_COLORS[quality] = { r = quality / 10, g = 1, b = 0, hex = ("|cff%02xff00"):format(quality) }
 		rawset(G, "ITEM_QUALITY" .. quality .. "_DESC", name)
 	end
 	rawset(G, "ITEM_BIND_ON_PICKUP", "Binds when picked up")

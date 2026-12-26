@@ -21,7 +21,7 @@ player can notice; development tooling and refactors don't belong here.
 - Quality glow: a bright glow in the quality color inside the border of uncommon and better items,
   in your bags, on your character and in most other windows that show items. Turn it off with
   **Show quality glow** on the new Items tab of the settings.
-- Item details: how an item binds, its type and slot, its item level and its vendor price. They show
+- Item details: how an item binds, its type and slot, its item level in its quality color and its vendor price. They show
   in the loot window (**Show in loot window**), on item icons in your bags and most other windows, with how it
   binds and its level (**Show on item icons**), and in item tooltips, where only what the game leaves
   out is added (**Show in tooltips**). Turn off any of them and pick the details

@@ -128,7 +128,7 @@ Below them, pick which details they show, all on by default:
 
 - **Bind type**: BoP binds when you pick it up, BoE when you equip it, BoU when you use it. In tooltips it's added, in the game's words, only when the game doesn't say it.
 - **Item type and slot**: what the item is and where you wear it. Tooltips already say this for gear, so there it's added only for other items, such as `Trade Goods, Cloth`.
-- **Item level**: for weapons and armor. Tooltips show it next to a small helmet icon.
+- **Item level**: for weapons and armor, in the item's quality color. Tooltips show it next to a small helmet icon.
 - **Vendor price**: what a vendor pays for the whole stack. Tooltips add the price of one beside it, and show only that when the item isn't yours, such as in a chat link.
 
 **One price in tooltips**, also on by default, is for when other addons, such as Auctionator, add a vendor price to tooltips that already have the game's: only the game's stays. Where the game shows none, the first addon's does. Auction prices aren't affected.

@@ -285,6 +285,34 @@ test("given_a_new_install_when_items_show_then_icons_say_how_they_bind_and_their
 	A.isNil(world:saved().lootInfo)
 end)
 
+-- A text TinyTweaks shows, color codes included, picked by what it says without them.
+local function rawText(world, owner, plain)
+	for _, child in ipairs(world:state(owner).children) do
+		local text = world:state(child).text
+		if text and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == plain then
+			return text
+		end
+	end
+end
+
+test("given_gear_of_any_quality_when_it_shows_then_its_level_is_in_the_quality_color", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	for i, quality in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic" }) do
+		local gear = vest({ id = 20 + i, quality = quality })
+		local expected = world.G.ITEM_QUALITY_COLORS[world.Enum.ItemQuality[quality]].hex .. "20|r"
+		-- When / Then
+		world:setItem(button, gear)
+		A.eq(rawText(world, button, "20"), expected, "icon, " .. quality)
+		world:openLoot({ gear })
+		A.eq(rawText(world, world.lootRows[1].Item, "20"), expected, "loot window, " .. quality)
+		world:showItemTooltip(gear, { lines = { "ItemBinding" } })
+		A.contains(table.concat(world:state(world.GameTooltip).lines, "\n"), "|t " .. expected, "tooltip, " .. quality)
+	end
+end)
+
 test("given_icons_off_when_items_show_then_nothing_is_added_until_they_are_turned_on", function()
 	-- Given
 	local world = setup(ICONS_LABEL, "Item level", ICONS_LABEL)

@@ -20,7 +20,7 @@
 	    Hovering one shows its tooltip, details included.
 	  * Bind type: BoP, BoE or BoU. Item type: the armor kind and slot ("Leather, Chest"), the weapon
 	    kind (its slot only when it fits one hand but not the other), otherwise type and subtype
-	    ("Trade Goods, Cloth"). Item level: weapons and armor only; after a helmet icon in
+	    ("Trade Goods, Cloth"). Item level: weapons and armor only, in the color of the item's quality; after a helmet icon in
 	    tooltips, and not on the icon of something that stacks, whose count is there. Vendor price: for the whole
 	    stack; none when a vendor doesn't buy it.
 	  * The client may not have an item's data yet. Its row fills in when the data arrives.
@@ -78,7 +78,7 @@ local M = {}
 table.insert(ns.modules, M)
 
 local FONT = "GameFontHighlightSmall" -- 10 px, white
-local ICON_FONT = "GameFontNormalSmallOutline" -- 10 px, gold, outlined so that it reads on any icon
+local ICON_FONT = "GameFontNormalSmallOutline" -- 10 px, outlined so that it reads on any icon
 local COIN_SIZE = 10
 -- A helmet stands for "item level": an inline texture, %d its size, cropped to leave out the icon's border.
 local LEVEL_ICON = "|TInterface\\Icons\\INV_Helmet_08:%d:%d:0:0:64:64:5:59:5:59|t "
@@ -117,8 +117,9 @@ local function IsGear(classID)
 	return classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor
 end
 
-local function DescribeLevel(level)
-	return LEVEL_ICON:format(LEVEL_ICON_SIZE, LEVEL_ICON_SIZE) .. level
+-- An item level in the color of the item's quality.
+local function ColorLevel(level, quality)
+	return ITEM_QUALITY_COLORS[quality].hex .. level .. "|r"
 end
 
 -- What an item is, in the client's language; slot is the name of its equipment slot, if any.
@@ -156,7 +157,7 @@ end
 
 -- The chosen texts for an item's icon, "" where one doesn't apply; nil while the client has no data.
 local function DescribeIcon(item, isBound)
-	local name, _, _, baseLevel, _, _, _, maxStack, _, _, _, classID, _, bindType = C_Item.GetItemInfo(item)
+	local name, _, quality, baseLevel, _, _, _, maxStack, _, _, _, classID, _, bindType = C_Item.GetItemInfo(item)
 	if not name then
 		return nil
 	end
@@ -165,7 +166,7 @@ local function DescribeIcon(item, isBound)
 		bind = bindLabels[bindType] or ""
 	end
 	if Get("level") and IsGear(classID) and maxStack == 1 then
-		level = tostring(C_Item.GetDetailedItemLevelInfo(item) or baseLevel)
+		level = ColorLevel(C_Item.GetDetailedItemLevelInfo(item) or baseLevel, quality)
 	end
 	return bind, level
 end
@@ -638,7 +639,7 @@ local function AddMissingLines(tooltip, data)
 	if not link then
 		return
 	end
-	local name, _, _, level, _, itemType, subType, maxStack, equipLoc, _, price, classID, subclassID, bind = C_Item.GetItemInfo(link)
+	local name, _, quality, level, _, itemType, subType, maxStack, equipLoc, _, price, classID, subclassID, bind = C_Item.GetItemInfo(link)
 	if not name then
 		return -- Blizzard builds the tooltip again once the client has the data
 	end
@@ -651,7 +652,8 @@ local function AddMissingLines(tooltip, data)
 	end
 	if IsGear(classID) then
 		if Get("level") and not GetLine(data, lineTypes.ItemLevel) then
-			tooltip:AddLine(DescribeLevel(C_Item.GetDetailedItemLevelInfo(link) or level), 1, 1, 1)
+			local icon = LEVEL_ICON:format(LEVEL_ICON_SIZE, LEVEL_ICON_SIZE)
+			tooltip:AddLine(icon .. ColorLevel(C_Item.GetDetailedItemLevelInfo(link) or level, quality), 1, 1, 1)
 		end
 	elseif Get("type") and not (classID == Enum.ItemClass.Questitem and GetLine(data, lineTypes.ItemBinding)) then -- "Quest Item"
 		tooltip:AddLine(DescribeType(itemType, subType, equipLoc, nil, classID, subclassID), 1, 1, 1)
@@ -765,7 +767,7 @@ local function AddSettings(places, onShow)
 	end
 	controls[#controls + 1] = Toggle("bind", "Bind type", "BoP binds when you pick it up, BoE when you equip it, BoU when you use it. Icons show it until the item is bound to you, tooltips when the game doesn't say it.", anywhere)
 	controls[#controls + 1] = Toggle("type", "Item type and slot", "What the item is and where you wear it, such as Leather, Chest. Tooltips already say this for gear.", notOnIcons)
-	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor. In tooltips it's next to a helmet icon.", anywhere)
+	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor, in their quality color. In tooltips it's next to a helmet icon.", anywhere)
 	controls[#controls + 1] = Toggle("price", "Vendor price", "What a vendor pays for the whole stack.", notOnIcons)
 	if HasTooltipData() then
 		controls[#controls + 1] = Toggle("onePrice", "One price in tooltips", "Shows a single vendor price when other addons add theirs too: the game's if it has one, otherwise the first.")
@@ -780,13 +782,14 @@ local function HasItemData()
 		and type(C_Item.GetDetailedItemLevelInfo) == "function"
 		and C_CurrencyInfo ~= nil and type(C_CurrencyInfo.GetCoinTextureString) == "function"
 		and Enum.ItemBind ~= nil and Enum.ItemClass ~= nil and Enum.ItemArmorSubclass ~= nil
+		and ITEM_QUALITY_COLORS ~= nil
 end
 
 local function HasLootRows()
 	return LootFrameItemElementMixin ~= nil and type(LootFrameItemElementMixin.Init) == "function"
 		and type(GetLootSlotType) == "function" and type(GetLootSlotLink) == "function"
 		and type(GetLootSlotInfo) == "function"
-		and Enum.LootSlotType ~= nil and ITEM_QUALITY_COLORS ~= nil
+		and Enum.LootSlotType ~= nil
 end
 
 local function HasItemButtons()
