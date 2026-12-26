@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs the full gate on what is being committed: a copy of the staged files, so that a change left out of
+# the commit can't make it pass. Turn it on once per clone with `make hooks`. `git commit --no-verify` skips it.
+
+copy=$(mktemp -d "${TMPDIR:-/tmp}/tinytweaks.XXXXXX") || exit 1 # macOS ignores TMPDIR without a template
+trap 'rm -rf "$copy"' EXIT
+git checkout-index --all --prefix="$copy/" || exit 1
+
+if ! out=$(make -C "$copy" check 2>&1); then
+	printf '%s\n' "$out" | grep -v '^Checking .*OK' >&2
+	echo "pre-commit: make check failed on the staged files; nothing was committed" >&2
+	exit 1
+fi

@@ -13,7 +13,8 @@ the one before it can't. A change is done when every layer that applies to it ha
 | In game | `/ingame-verify` | Agreement with the real client: look, taint.log, SavedVariables | the user's client |
 
 `make check` runs static + unit + integration + invariants, and CI runs the same
-(`.github/workflows/ci.yml`, on Lua 5.1 and LuaJIT). After an edit,
+(`.github/workflows/ci.yml`, on Lua 5.1 and LuaJIT). `make hooks` makes git run it
+on the staged files before every commit. After an edit,
 `scripts/check-file.sh <path>` runs the checks that apply to that file. Any editor or coding
 agent can call it from an edit hook; Claude Code does, through `scripts/claude-post-edit.sh`.
 

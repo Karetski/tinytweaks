@@ -11,7 +11,7 @@ VERSION := $(shell sed -n 's/^\#\# Version: *//p' $(TOC) | tr -d '\r')
 FILES   := $(shell grep -v '^\#' $(TOC) | grep -v '^[[:space:]]*$$' | tr -d '\r' | tr '\\' '/')
 EXTRAS  := LICENSE README.md $(wildcard CHANGELOG.md)
 
-.PHONY: check test test-unit test-integration test-invariants lint lint-optional static bench dist link ingame-report ingame-wait clean help
+.PHONY: check test test-unit test-integration test-invariants lint lint-optional static bench dist hooks link ingame-report ingame-wait clean help
 
 help:
 	@echo "make check             full local gate: lint (if installed), static checks, tests"
@@ -23,6 +23,7 @@ help:
 	@echo "make static            TOC, taint-contract and agent setup checks"
 	@echo "make bench             micro benchmarks"
 	@echo "make dist              dist/$(ADDON)-$(VERSION).zip"
+	@echo "make hooks             run make check before every commit (once per clone)"
 	@echo "make link              symlink this repo and the dev recorder into \$$WOW_DIR/Interface/AddOns"
 	@echo "make ingame-report     report on the last in-game session (errors, taint.log, saved vs. live state)"
 	@echo "make ingame-wait       wait for the game to log out (or for SAVES=n reloads/logouts), then report"
@@ -66,6 +67,9 @@ dist:
 	@cd dist/stage && zip -qr ../$(ADDON)-$(VERSION).zip $(ADDON)
 	@rm -rf dist/stage
 	@echo "dist/$(ADDON)-$(VERSION).zip"
+
+hooks:
+	git config core.hooksPath scripts/git-hooks
 
 # Links the addon and the dev-only recorder (dev/!TinyTweaksDev), which records errors, blocked
 # actions and frame state for `make ingame-report`. Neither link overwrites a real folder.

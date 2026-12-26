@@ -51,13 +51,14 @@ make check              # the full gate: lint, tools/check.py, unit + integratio
 make test               # tests only;  make test-unit / make test-integration
 luajit tests/run.lua -f <name>   # run tests whose name contains <name>
 make bench              # timings and KB allocated per op for warm paths
+make hooks              # run make check before every commit (once per clone)
 make link               # symlink this repo and the dev recorder into the game's AddOns folder
 make ingame-wait        # wait for a logout (or SAVES=n reloads/logouts), then report on the run
 make ingame-report      # report on the last in-game session
 make dist               # build dist/TinyTweaks-<version>.zip
 ```
 
-`make check` must pass before every commit. `scripts/check-file.sh <path>` runs
+`make check` must pass before every commit; after `make hooks`, git runs it on the staged files. `scripts/check-file.sh <path>` runs
 the fast checks for one edited file. Claude Code runs it by itself after each edit; in another tool, call it
 from an edit hook or by hand.
 
