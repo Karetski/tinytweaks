@@ -151,8 +151,9 @@ end
 
 -- Applying -------------------------------------------------------------------------
 
-local ApplyAllOverrides, SettleFrame -- defined below; re-run after combat
-local applied = {} -- frame -> { [setting] = true }: settings we've changed with a typed value
+local SettleFrame -- defined below; re-run after combat
+local applied = {} -- frame -> { [setting] = true }: settings that show a typed value now
+local EPSILON = 0.0001 -- the client rounds scales to single precision
 
 -- Returns the typed value for this setting if it's still valid (the slider hasn't moved since).
 local function GetActiveOverride(frame, setting)
@@ -168,17 +169,18 @@ local function GetActiveOverride(frame, setting)
 	return override.value
 end
 
+-- In its default position a managed frame is laid out by its container, and Blizzard's scale change
+-- re-runs that layout (ManageFramePositions), which addon code must not call.
+local function IsPlacedByContainer(frame)
+	return frame.isManagedFrame and frame.IsInDefaultPosition and frame:IsInDefaultPosition()
+end
+
 -- Whether the typed value can be applied to this frame right now.
 local function CanApply(frame, spec)
 	if spec.check and not spec.check(frame) then
 		return false
 	end
-	-- In its default position a managed frame is laid out by its container, and Blizzard's scale
-	-- change re-runs that layout (ManageFramePositions), which addon code must not call.
-	if spec.kind == "scale" and frame.isManagedFrame and frame.IsInDefaultPosition and frame:IsInDefaultPosition() then
-		return false
-	end
-	return true
+	return not (spec.kind == "scale" and IsPlacedByContainer(frame))
 end
 
 -- Blizzard replaces SetScale on system frames with SetScaleOverride, Lua that keeps the frame in
@@ -187,11 +189,11 @@ end
 -- widget SetScale, then the same offset compensation with the original widget SetPoint.
 local function SetScaleKeepingPosition(frame, scale)
 	local oldScale = frame:GetScale()
-	local setScale = frame.SetScaleBase or frame.SetScale
-	setScale(frame, scale)
-	if oldScale == scale then
+	if math.abs(oldScale - scale) < EPSILON then
 		return
 	end
+	local setScale = frame.SetScaleBase or frame.SetScale
+	setScale(frame, scale)
 	local setPoint = frame.SetPointBase or frame.SetPoint
 	for i = 1, frame:GetNumPoints() do
 		local point, relativeTo, relativePoint, x, y = frame:GetPoint(i)
@@ -199,40 +201,41 @@ local function SetScaleKeepingPosition(frame, scale)
 	end
 end
 
--- Same widget call Blizzard's handler makes, with our value.
+-- Same widget call Blizzard's handler makes, with this value. Returns whether it was made; in combat a
+-- protected frame is settled afterwards instead.
 local function ApplyValue(frame, setting, value)
 	local spec = GetSpec(frame, setting)
 	if not spec or not value or (spec.kind == "scale" and value <= 0) then
-		return
+		return false
 	end
 	-- GetSettingValue returns 0 for frames that aren't set up yet.
 	if (frame.IsInitialized and not frame:IsInitialized()) or not frame:HasSetting(setting) then
-		return
+		return false
 	end
 	if not CanApply(frame, spec) then
-		return
+		return false
 	end
 	if InCombatLockdown() and frame:IsProtected() then
-		ns:RunAfterCombat(ApplyAllOverrides, frame)
-		return
+		ns:RunAfterCombat(SettleFrame, frame)
+		return false
 	end
-	applied[frame] = applied[frame] or {}
-	applied[frame][setting] = true
 	if spec.kind == "scale" then
 		SetScaleKeepingPosition(frame, value / 100)
 	else
 		frame:SetAlpha(value / 100)
 	end
+	return true
 end
 
 local function ApplyOverride(frame, setting)
 	local value = GetActiveOverride(frame, setting)
-	if value then
-		ApplyValue(frame, setting, value)
+	if value and ApplyValue(frame, setting, value) then
+		applied[frame] = applied[frame] or {}
+		applied[frame][setting] = true
 	end
 end
 
-ApplyAllOverrides = function(frame)
+local function ApplyAllOverrides(frame)
 	local system = supported and supported[frame.system]
 	if system then
 		for setting in pairs(system) do
@@ -241,31 +244,41 @@ ApplyAllOverrides = function(frame)
 	end
 end
 
--- After a layout switch or revert, Blizzard only re-applies settings whose step changed, so a
--- typed value from before could linger. Put back whatever should be shown now.
--- Puts back what should show for each setting we've changed on this frame: the typed value if it's
--- active and can apply, otherwise Blizzard's value. Blizzard re-applies a setting only when its slider
--- step changed, so after a layout switch, a revert or a return to the default position a typed value
--- would otherwise linger.
-local function RestoreFrame(frame)
+-- Puts Blizzard's value back where a typed one shows.
+local function RestoreValue(frame, setting)
 	local settings = applied[frame]
-	if not settings then
+	if settings and settings[setting] and ApplyValue(frame, setting, frame:GetSettingValue(setting)) then
+		settings[setting] = nil
+	end
+end
+
+-- A managed frame back in its default position: its container places it, so only the scale goes back to
+-- Blizzard's value.
+local function RestoreContainerScale(frame, setting)
+	if InCombatLockdown() and frame:IsProtected() then
+		ns:RunAfterCombat(SettleFrame, frame)
 		return
 	end
-	for setting in pairs(settings) do
+	local setScale = frame.SetScaleBase or frame.SetScale
+	setScale(frame, frame:GetSettingValue(setting) / 100)
+	applied[frame][setting] = nil
+end
+
+-- Puts back Blizzard's value for each setting that shows a typed value it shouldn't anymore. Blizzard
+-- re-applies a setting only when its slider step changed, so after a layout switch, a revert or a return
+-- to the default position a typed value would otherwise linger.
+local function RestoreFrame(frame)
+	for setting in pairs(applied[frame] or {}) do
 		local spec = GetSpec(frame, setting)
-		local typed = GetActiveOverride(frame, setting)
-		if spec and CanApply(frame, spec) then
-			ApplyValue(frame, setting, typed or frame:GetSettingValue(setting))
-		elseif spec and spec.kind == "scale" and frame:HasSetting(setting) then
-			-- A managed frame back in its default position: its container places it, so only the
-			-- scale goes back to Blizzard's value. Nothing of ours applies anymore.
-			if InCombatLockdown() and frame:IsProtected() then
-				ns:RunAfterCombat(SettleFrame, frame)
+		if CanApply(frame, spec) then
+			if not GetActiveOverride(frame, setting) then
+				RestoreValue(frame, setting)
+			end
+		elseif spec.kind == "scale" then
+			if IsPlacedByContainer(frame) then
+				RestoreContainerScale(frame, setting)
 			else
-				local setScale = frame.SetScaleBase or frame.SetScale
-				setScale(frame, frame:GetSettingValue(setting) / 100)
-				settings[setting] = nil
+				applied[frame][setting] = nil -- Blizzard sets this scale itself: a small frame, a locked cast bar
 			end
 		end
 	end
@@ -320,11 +333,12 @@ function M:SetValue(frame, setting, value)
 	local current = frame:GetSettingValue(setting)
 	if value == current then
 		ClearOverride(frame, setting)
+		RestoreValue(frame, setting)
 	else
 		local useRawValue = true
 		GetOverrides(frame, true)[setting] = { value = value, raw = frame:GetSettingValue(setting, useRawValue) }
+		ApplyOverride(frame, setting)
 	end
-	ApplyValue(frame, setting, value)
 end
 
 -- Value shown in the input box: the typed value if active, otherwise the slider's.
@@ -482,7 +496,7 @@ function M:Init()
 		hooksecurefunc(EditModeSystemSettingsDialog, "OnSettingValueChanged", function(dialog, setting)
 			local frame = dialog.attachedToSystem
 			if frame and ClearOverride(frame, setting) then
-				ApplyValue(frame, setting, frame:GetSettingValue(setting))
+				RestoreValue(frame, setting)
 			end
 		end)
 	end)

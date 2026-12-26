@@ -391,6 +391,56 @@ test("given_a_typed_size_on_a_managed_frame_in_its_default_position_when_reverte
 	A.near(frame:GetScale(), 0.875)
 end)
 
+-- Blizzard sets these scales itself, and only when the checkbox changes, so TinyTweaks must not put the
+-- slider's value over them the next time the layout is applied.
+test("given_a_typed_size_when_the_larger_frame_option_is_turned_off_then_blizzards_small_size_stays_through_a_layout_update", function()
+	for _, case in ipairs({ { wow.frames.boss(true), 1 }, { wow.frames.focusWithSizes(true), 0.75 } }) do
+		-- Given
+		local world, frame = setup(case[1])
+		world:moveSlider("FrameSize", 150)
+		world:typeInto(world:fineTuneBox("FrameSize"), "137")
+		-- When
+		world:setDialogCheckbox("UseLargerFrame", false)
+		A.near(frame:GetScale(), case[2], nil, case[1].name .. " after the click")
+		world:applyLayoutData({})
+		-- Then
+		A.near(frame:GetScale(), case[2], nil, case[1].name .. " after a layout update")
+		-- And turning it on again brings the typed size back
+		world:setDialogCheckbox("UseLargerFrame", true)
+		A.near(frame:GetScale(), 1.37, nil, case[1].name .. " with larger frames again")
+	end
+end)
+
+test("given_a_typed_cast_bar_size_when_it_is_locked_to_a_scaled_player_frame_then_blizzards_size_stays_through_a_layout_update", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local player = world:addSystemFrame(wow.frames.player())
+	local castBar = world:addSystemFrame(wow.frames.castBar(false))
+	world:selectSystem(player)
+	world:moveSlider("FrameSize", 200)
+	world:selectSystem(castBar)
+	world:typeInto(world:fineTuneBox("BarSize"), "137")
+	-- When
+	world:setDialogCheckbox("LockToPlayerFrame", true)
+	world:applyLayoutData({})
+	-- Then: 100% of the slider, with the player frame's 200% counteracted
+	A.near(castBar:GetScale(), 0.5)
+end)
+
+test("given_a_typed_value_when_switching_layouts_in_combat_then_blizzards_value_is_restored_after_combat", function()
+	-- Given
+	local world, frame = setup()
+	world:typeInto(world:fineTuneBox("FrameSize"), "87.5")
+	world:setCombat(true)
+	-- When
+	world:switchLayout("Other")
+	A.near(frame:GetScale(), 0.875, nil, "nothing changes in combat")
+	world:setCombat(false)
+	-- Then
+	A.near(frame:GetScale(), 1)
+end)
+
 test("given_a_game_rule_forcing_the_party_frame_scale_when_the_party_frame_is_selected_then_size_has_no_box", function()
 	-- Given
 	local world = wow.new()

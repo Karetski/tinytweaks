@@ -132,6 +132,27 @@ test("given_a_grid_when_blizzard_re_flows_then_tinytweaks_allocates_under_8_kb",
 	A.truthy(withGrid - baseline < 8, string.format("grid reflow allocated %.2f KB over Blizzard's", withGrid - baseline))
 end)
 
+test("given_a_typed_size_when_blizzard_re_anchors_the_frame_then_it_is_scaled_only_if_blizzard_changed_it_and_never_once_it_is_gone", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local frame = world:addSystemFrame(wow.frames.target())
+	world:selectSystem(frame)
+	world:typeInto(world:fineTuneBox("FrameSize"), "87.5")
+	local function scalesPerAnchor()
+		local before = world:calls(frame, "SetScale")
+		world:blizzard(function()
+			frame:ApplySystemAnchor()
+		end)
+		return world:calls(frame, "SetScale") - before
+	end
+	-- When / Then
+	A.eq(scalesPerAnchor(), 0, "typed size already on the frame")
+	world:moveSlider("FrameSize", 150)
+	A.eq(scalesPerAnchor(), 0, "no typed size left")
+	A.near(frame:GetScale(), 1.5)
+end)
+
 -- The minimap button follows the cursor with an OnUpdate (T3, decision D9). It exists only during a
 -- drag and moves the button only when the cursor's angle changes.
 test("given_the_minimap_button_when_at_rest_after_a_drop_or_hidden_mid_drag_then_it_has_no_on_update", function()

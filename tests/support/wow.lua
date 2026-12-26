@@ -81,7 +81,11 @@
 	  5. The size, scale and opacity handlers TinyTweaks supports are one SetScale or SetAlpha of
 	     value / 100 each (ET:2578, 2681, 2751, 2784, 2788, 2852, 2898, 3822, 3850, 1629, 1586, 2141, 3001,
 	     3518). The party frame skips its size while the ForcedPartyFrameScale game rule is active
-	     (Blizzard_UnitFrame/Shared/PartyFrame.lua:28).
+	     (Blizzard_UnitFrame/Shared/PartyFrame.lua:28). With UseLargerFrame off, Boss is set to 1 and Focus
+	     to 0.75, whatever the size slider says (ET:1492, 1629, Mainline/TargetFrame.lua:1184). Locked to
+	     the player frame, the cast bar's size is divided by the player frame's scale, and it hangs from
+	     that frame at offsets Blizzard works out each time, lower while the managed container there shows
+	     (ET:1853, 1905, 1928, Shared/PlayerFrame.lua:18).
 	  6. AttachToSystemFrame sets attachedToSystem, runs UpdateDialog (UpdateSettings first) and shows
 	     the dialog (ED:537). UpdateSettings does nothing for another frame; it releases the slider
 	     frames except one whose thumb is being dragged, re-acquires the rest, sets .setting and the
@@ -3274,6 +3278,9 @@ function World:addSystemFrame(spec)
 			-- PartyFrame skips its size while a game rule forces the party frame scale
 			-- (Blizzard_UnitFrame/Shared/PartyFrame.lua:28).
 			self:defineMethod(frame, def.method, function(this)
+				if this:SizedByBlizzard(entry.kind) then
+					return
+				end
 				if entry.kind == "scale" and this.systemIndex == Enum.EditModeUnitFrameSystemIndices.Party
 					and G.C_GameRules.IsGameRuleActive(Enum.GameRule.ForcedPartyFrameScale) then
 					return
@@ -3287,6 +3294,37 @@ function World:addSystemFrame(spec)
 			end, true)
 		end
 	end
+
+	-- The cases where the size slider isn't what sets the scale: not a Blizzard function, but the special
+	-- cases of its size handlers in one place. Returns true when it set the scale instead.
+	self:defineMethod(frame, "SizedByBlizzard", function(this, kind)
+		local larger, locked = settingEnum.UseLargerFrame, settingEnum.LockToPlayerFrame
+		if kind == "largerFrame" then
+			if this.systemIndex == Enum.EditModeUnitFrameSystemIndices.Focus then
+				this:SetScale(this:GetSettingValueBool(larger) and 1 or 0.75)
+			end
+			this:UpdateSystemSettingFrameSize()
+			return true
+		elseif kind == "lockToPlayer" then
+			this:UpdateSystemSettingBarSize()
+			if this:GetSettingValueBool(locked) then
+				this:OnSystemPositionChange()
+			end
+			return true
+		elseif kind ~= "scale" then
+			return false
+		elseif larger and this:HasSetting(larger) and not this:GetSettingValueBool(larger) then
+			if this.systemIndex == Enum.EditModeUnitFrameSystemIndices.Boss then
+				this:SetScale(1)
+			end
+			return true
+		elseif locked and this:GetSettingValueBool(locked) then
+			this:SetScale(this:GetSettingValue(settingEnum.BarSize) / 100 / world:playerFrameScale())
+			world:attachCastBar(this)
+			return true
+		end
+		return false
+	end, true)
 
 	self:defineMethod(frame, "HasSetting", function(_, setting)
 		return s.settings[setting] ~= nil
@@ -3384,6 +3422,8 @@ function World:addSystemFrame(spec)
 		local info = this.systemInfo
 		if this.isManagedFrame and this:IsInDefaultPosition() then
 			world:placeManaged(this)
+		elseif settingEnum.LockToPlayerFrame and this:GetSettingValueBool(settingEnum.LockToPlayerFrame) then
+			world:attachCastBar(this)
 		else
 			this:ClearAllPoints()
 			local scale = this:GetScale()
@@ -4591,6 +4631,27 @@ function World:moveSlider(key, value)
 	end
 end
 
+-- Clicks a checkbox of the selected frame's settings in Blizzard's dialog.
+function World:setDialogCheckbox(key, on)
+	self:blizzard(function()
+		self.dialog:OnSettingValueChanged(self:settingId(self.dialog.attachedToSystem, key), on and 1 or 0)
+	end)
+end
+
+-- The scale of the player frame, for the cast bar locked to it.
+function World:playerFrameScale()
+	local player = rawget(self.G, "PlayerFrame")
+	return player and player:GetScale() or 1
+end
+
+-- Hangs the cast bar from the player frame (PlayerFrame.lua:18 AnchorCastBarToPlayerFrame), lower by
+-- world.playerContainerHeight, the managed container below that frame while it shows.
+function World:attachCastBar(castBar)
+	local player, scale = rawget(self.G, "PlayerFrame") or self.UIParent, castBar:GetScale()
+	castBar:ClearAllPointsBase()
+	castBar:SetPointBase("TOPRIGHT", player, "BOTTOMRIGHT", -24 / scale, (12 - (self.playerContainerHeight or 0)) / scale)
+end
+
 function World:typeInto(box, text)
 	local s = self.ws[box]
 	assert(s.kind == "EditBox", "not an edit box")
@@ -4961,6 +5022,11 @@ local function opacitySetting(min)
 	return { key = "Opacity", value = 100, min = min or 50, max = 100, step = 1, kind = "alpha", method = "UpdateSystemSettingOpacity" }
 end
 
+local function largerFrameSetting(useLarger)
+	return { key = "UseLargerFrame", type = "Checkbox", value = useLarger and 1 or 0, kind = "largerFrame",
+		method = "UpdateSystemSettingUseLargerFrame" }
+end
+
 -- Unit frames have no Opacity setting except party, raid and arena (EditModePresetLayouts.lua).
 local function unitFrame(name, index, extra)
 	local spec = {
@@ -4993,7 +5059,13 @@ wow.frames = {
 	-- Boss frames with the "use larger frame" checkbox.
 	boss = function(useLarger)
 		local spec = unitFrame("BossTargetFrameContainer", "Boss")
-		table.insert(spec.settings, { key = "UseLargerFrame", type = "Checkbox", value = useLarger and 1 or 0 })
+		table.insert(spec.settings, largerFrameSetting(useLarger))
+		return spec
+	end,
+	-- The focus frame with the same checkbox.
+	focusWithSizes = function(useLarger)
+		local spec = unitFrame("FocusFrame", "Focus")
+		table.insert(spec.settings, largerFrameSetting(useLarger))
 		return spec
 	end,
 	-- Raid-style party frames: Blizzard shows Opacity only with "Use raid-style party frames".
@@ -5024,7 +5096,8 @@ wow.frames = {
 			name = "PlayerCastingBarFrame", system = "CastBar", systemName = "Cast Bar", anchorInfo = CENTER,
 			settings = {
 				sizeSetting("BarSize", "UpdateSystemSettingBarSize", 100, 150, 10),
-				{ key = "LockToPlayerFrame", type = "Checkbox", value = locked and 1 or 0 },
+				{ key = "LockToPlayerFrame", type = "Checkbox", value = locked and 1 or 0,
+					kind = "lockToPlayer", method = "UpdateSystemSettingLockToPlayerFrame" },
 			},
 		}
 	end,
