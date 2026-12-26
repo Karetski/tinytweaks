@@ -61,7 +61,8 @@ must fail because the feature is missing, not because of a harness error.
 
 ## 5. Implement → verify: `make check` is green
 
-- One folder, `src/features/<Name>/`, with a module in the standard anatomy (`docs/ARCHITECTURE.md`, *Module anatomy*): doc block
+- One folder, `src/features/<Name>/`, with a module in the standard anatomy, split into
+  files once it has a second job (`docs/ARCHITECTURE.md`, *Module anatomy*): doc block
   with model and **Taint notes**, storage accessors, pure compute, apply, hooks, panel,
   `Init`.
 - Add its files to `TinyTweaks.toc`, with the other features.

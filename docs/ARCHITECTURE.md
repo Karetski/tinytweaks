@@ -229,7 +229,21 @@ the player sees in `README.md`.
 
 ### Module anatomy
 
-Every feature module has the same order, so a reader always knows where to look:
+A feature starts as one file, `<Name>.lua`. When it takes on a second job, it becomes several, split by which state
+each part owns: a file keeps its state in locals, with the functions and Blizzard hooks that change it.
+`<Name>.lua` comes first in the TOC. It has the doc block, the storage, the settings and `Init`, and creates the
+table the other files add to and call each other through:
+
+```lua
+local M = {}
+ns.<Name> = M -- shared by this folder's files only
+table.insert(ns.modules, M)
+```
+
+What a file adds to `M` exists only once that file has loaded, so `<Name>.lua` uses it inside functions, never
+while loading.
+
+A module has the same order everywhere, so a reader always knows where to look:
 
 1. **Doc block**: what the feature does, the model (what is stored, when it applies, when
    it invalidates), **Taint notes** (which Blizzard code it touches and why that is safe).
@@ -289,11 +303,9 @@ item is its own commit, done when the area is next touched, with the specs
 green before and after (the suite characterizes current behavior, so these are safe
 refactors).
 
-1. **Pure logic lives in module locals** (`GetCells`, `GetGridSize`, `JoinLabels`,
-   `DescribeSnapInfo`, value parsing and clamping). The specs cover it
-   through behavior, which is the stronger test while the logic stays this small. Expose
-   a module's compute layer for unit tests (P4) when its cases outgrow what scenarios
-   cover cheaply, for example a new layout algorithm with many edge cases.
+1. **What is above the limits.** `tools/check.py` warns about files with more than 500 lines of code, and
+   `.luacheckrc` lists the files with a function above the cap on branches. Split them when the area is next
+   touched, and take them off the list.
 2. **`UpdatePanel` runs several times per selection** (it is hooked on `UpdateSettings`,
    `AttachToSystemFrame`, `OnShow`, `UpdateDialog`, `UpdateRaidContainerFlow`,
    `UpdateSystems`). Coalesce to once per frame if measurement shows a cost (P6).
@@ -375,7 +387,8 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   the save, and could be too late.
 - **D24. Code is laid out by feature, and layers under it.** Each feature has a folder of its own in
   `src/features/`; what several need is in `src/core/` or `src/ui/`. `tools/check.py` keeps addon code in `src/`,
-  every file there in the TOC, and each folder's use of `ns` within the layers (P3), and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
+  every file there in the TOC, and each folder's use of `ns` within the layers (P3). It warns about long files,
+  since a hard limit leads to bad splits, and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
   still above the cap. *Why:* with every file at the root, nothing showed what was shared and what belonged to one
   feature, and lists of files in the docs had to be edited with every feature.
 

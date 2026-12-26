@@ -95,6 +95,9 @@ rather than keeping a flag (the threat meter's preview does this).
 
 ## 4. The controls
 
+A number setting whose range is declared as a spec, `{ key, min, max, default, step?, unit? }`, gets its control from
+`ns.NumberControl(spec, label, tooltip, get, set)`.
+
 Every control has `kind`, `label`, `tooltip`, and optionally `dependsOn` and `disabled`.
 Every toggle, number and choice also has `default`: the value `get` returns on a new
 install. The section, tab and Reset All resets call `set(default)`; a setting without a

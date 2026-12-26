@@ -123,4 +123,4 @@ When Blizzard's layout must be reproduced (the raid container), port the layout 
 as a read-only copy that positions frames with widget calls, run it right after
 Blizzard's own pass (post-hook the last function of the pass, `LayoutFrames`), under
 `pcall`, with a re-entrancy flag. Never write the container's fields. Live example:
-`ReflowContainer` in `RaidGroupGrid.lua`.
+`ReflowContainer` in `RaidGroupGrid/Flow.lua`.

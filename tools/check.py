@@ -2,7 +2,7 @@
 """Mechanical repository checks. Stdlib only. Run from anywhere:
 
     python3 tools/check.py                 all checks
-    python3 tools/check.py --only taint    one check: agents | toc | layers | tests | decisions | taint | skills
+    python3 tools/check.py --only taint    one check: agents | toc | layers | size | tests | decisions | taint | skills
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
@@ -16,6 +16,8 @@ toc     The TOC is the addon's manifest: every listed file exists, every *.lua u
 
 layers  Files share code through the namespace, ns. What a folder of src/ adds to it may be used by the
         folder itself and by the layers above: core, ui, settings, features. What a feature adds is its own.
+
+size    A warning for a file of src/ with more than 500 lines of code, comments and blank lines left out.
 
 tests   Each feature in src/features/ has a spec in tests/features/<Name>/, no folder there is left
         without its feature, and a feature's tests use no other feature's helpers.
@@ -173,6 +175,21 @@ def check_layers():
                     error(f"{file}:{number}", f"uses ns.{name}, which no file adds")
                 elif owner != folder and (owner.startswith("features/") or LAYERS.index(owner) >= layer):
                     error(f"{file}:{number}", f"uses ns.{name} of {owner}, which {folder} can't depend on")
+
+
+# Size ------------------------------------------------------------------------------------------
+
+MAX_CODE_LINES = 500
+
+
+def check_size():
+    for file in toc_files()[0]:
+        path = os.path.join(ROOT, file)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                lines = sum(1 for line in strip_comments_and_strings(f.read()).split("\n") if line.strip())
+            if lines > MAX_CODE_LINES:
+                warn(file, f"{lines} lines of code (over {MAX_CODE_LINES}): does it have a second job to split off?")
 
 
 # Tests -----------------------------------------------------------------------------------------
@@ -438,7 +455,7 @@ def check_skills():
 
 # Main --------------------------------------------------------------------------------------------
 
-CHECKS = {"agents": check_agents, "toc": check_toc, "layers": check_layers, "tests": check_tests, "decisions": check_decisions, "taint": check_taint, "skills": check_skills}
+CHECKS = {"agents": check_agents, "toc": check_toc, "layers": check_layers, "size": check_size, "tests": check_tests, "decisions": check_decisions, "taint": check_taint, "skills": check_skills}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
