@@ -256,3 +256,49 @@ test("given_typed_text_when_parsed_then_only_plain_decimal_numbers_are_read", fu
 		A.eq(ns.ParseNumber(text) or false, expected, '"' .. text .. '"')
 	end
 end)
+
+-- A module of the test's own with account-wide settings, loaded in place of a TOC file.
+local function withSettings(saved)
+	local world = wow.new({ saved = saved and { TinyTweaksDB = saved } })
+	local get, set
+	world:loadAddon({ replace = { ["ItemGlow.lua"] = function(_, ns)
+		get, set = ns.AccountSettings("sample", { on = true, extra = false, size = 5 })
+	end } })
+	return world, get, set
+end
+
+test("given_nothing_stored_when_reading_account_settings_then_they_are_at_their_defaults", function()
+	-- Given / When
+	local world, get = withSettings()
+	-- Then
+	A.eq({ get("on"), get("extra"), get("size") }, { true, false, 5 })
+	A.isNil(world:saved().sample)
+end)
+
+test("given_account_settings_when_they_change_then_only_what_differs_from_the_defaults_is_stored", function()
+	-- Given
+	local world, get, set = withSettings()
+	-- When
+	set("on", false)
+	set("extra", true)
+	set("size", 8)
+	-- Then
+	A.eq({ get("on"), get("extra"), get("size") }, { false, true, 8 })
+	A.eq(world:saved().sample, { on = false, extra = true, size = 8 })
+	-- And back at a default nothing is stored for it
+	set("on", true)
+	set("size", 5)
+	A.eq(world:saved().sample, { extra = true })
+	set("extra", false)
+	A.isNil(world:saved().sample)
+end)
+
+test("given_defaults_stored_by_an_earlier_version_when_the_addon_loads_then_they_are_dropped", function()
+	-- Given / When
+	local world, get = withSettings({ sample = { on = true, size = 8 }, layouts = {} })
+	local onlyDefaults = withSettings({ sample = { on = true }, layouts = {} })
+	-- Then
+	A.eq(world:saved().sample, { size = 8 })
+	A.eq({ get("on"), get("size") }, { true, 8 })
+	A.isNil(onlyDefaults:saved().sample)
+end)
