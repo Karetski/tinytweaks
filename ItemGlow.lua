@@ -47,9 +47,10 @@ local hooked = false
 
 -- Storage ---------------------------------------------------------------------------------------
 
+local Get, Set = ns.AccountSettings("itemGlow", { show = true })
+
 local function IsOn()
-	local db = ns.db.itemGlow
-	return db == nil or db.show ~= false
+	return Get("show")
 end
 
 -- Glow ------------------------------------------------------------------------------------------
@@ -149,7 +150,7 @@ local function Hook()
 end
 
 local function Toggle(on)
-	ns.db.itemGlow = not on and { show = false } or nil
+	Set("show", on)
 	if on then
 		Hook()
 		for border in pairs(glows) do
