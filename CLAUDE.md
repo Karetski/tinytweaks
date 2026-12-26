@@ -26,7 +26,7 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `Core.lua` | Shared library: `ns`, events (`ns:On`), error isolation (`ns.Try`), `ns:WhenLoaded`, account-wide settings (`ns.AccountSettings`), per-layout storage (`ns:GetLayoutDB`), the Position panel (`ns:CreatePositionPanel`) |
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
 | `ThreatMeter.lua` | Who has the most threat on the player's target, next to the Target frame |
-| `QuestTracker.lua` | A compact objective tracker and the quest count |
+| `QuestTracker.lua` | A compact objective tracker, its quests grouped by zone, and the quest count |
 | `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown; a reached pin is removed |
 | `Waypoints.lua` | `/way` and a stand-in for the `TomTom` global, both setting the player's map pin |
 | `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |

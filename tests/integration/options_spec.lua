@@ -351,7 +351,7 @@ local function changed()
 		threatMeter = { enabled = false, side = "LEFT", padding = 10, rows = 3, width = 200, pets = false, roles = false },
 		petFrame = { buffs = false, castBar = false, barAbove = true, perRow = 4, iconSize = 20, spacing = 5,
 			barWidth = 150, barGap = 8, padding = 6 },
-		questTracker = { compact = false, completed = false, count = false },
+		questTracker = { compact = false, completed = false, count = false, zones = true, collapsed = { Westfall = true } },
 		waypointMarker = { show = false, hideWithin = 0 },
 		itemGlow = { show = false },
 		lootInfo = { show = false, icons = false, onePrice = false, tooltip = false, bind = false, type = false, level = false, price = false },

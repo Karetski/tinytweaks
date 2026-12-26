@@ -220,7 +220,7 @@ EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
 ThreatMeter.lua         feature: who has the most threat on the player's target, next to the Target frame
 PetFrame.lua            feature: the pet's buffs, debuffs and a cast bar under Blizzard's pet frame
-QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, and a quest log count
+QuestTracker.lua        feature: a compact objective tracker, with smaller headers and title-only completed quests, quests grouped by zone, and a quest log count
 WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pin or quest, shown; removes a reached pin
 Waypoints.lua           feature: /way and a stand-in for the TomTom global, both setting the player's map pin
 FlightTimes.lua         data: how long flights take, from InFlight (MIT)
@@ -306,9 +306,10 @@ TinyTweaksDB = {
 		perRow = 1..16?, iconSize = 10..40?, spacing = 0..20?,
 		barWidth = 50..300?, barGap = 0..50?, padding = -100..100?,
 	},
-	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (all on)
+	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (on, but zones off and none collapsed)
 		compact = false?, completed = false?, -- completed applies only while compact is on
 		count = false?,
+		zones = true?, collapsed = { [zone name] = true }?, -- grouping by zone; the quest log's header names, localized
 	},
 	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (on, hide within 150 yards)
 		show = false?, hideWithin = 0..500?, -- yards from a quest's target; 0 never hides
@@ -610,7 +611,8 @@ made; change an entry only by superseding it.
   player installs the addon for these features, and features that start off stay unknown until the
   settings are opened. The cost is that the UI looks different from Blizzard's right after
   installing, and that the hooks of every feature are added at load; each one can be turned off, and
-  then leaves Blizzard's UI as it was.
+  then leaves Blizzard's UI as it was. One exception: grouping quests by zone (D23) is off by default,
+  because it changes the order of the player's quests, not only how they look.
 
 - **D20. The flight timer is TinyTweaks' own frame in Edit Mode, with bundled times that the player's
   flights correct.** The client tells addons no flight time, so the times are measured ones: InFlight's
@@ -660,6 +662,34 @@ made; change an entry only by superseding it.
   broken, so the pin is set at once; playing showed no blocked action, but no taint.log confirms it.
   *Why:* `/way` and other addons' waypoints are what players keep TomTom for once the native marker shows
   the way.
+- **D23. Quests are grouped by zone by re-hanging Blizzard's blocks after its layout.** Blizzard builds the
+  list of quests in file-local order and hangs each block from the one before. Changing that order means
+  replacing its functions or changing the player's tracked quests (untracking and tracking them again, which
+  is saved, animates and is undone by Blizzard's own sort on every zone change); both are out. So Blizzard
+  lays out as always, and once it sizes the section, TinyTweaks repeats `SetPoint` on the same blocks in the
+  order of the zones, with its own row for each zone's name, and corrects the section's height as D12 does.
+  This can't make a circle of anchors with Blizzard's: a layout clears a block's points before placing it and
+  only hangs it from blocks placed in the same layout. The zone is the quest's header in the quest log
+  (`GetHeaderIndexForQuest`), which is localized and needs no quest data. The rows are children of the Quests
+  section's `ContentsFrame`, not of `UIParent`: it is a plain frame, not a layout frame, and the rows then
+  collapse, hide and scale with it. Only gamepad navigation walks its children, to collect the buttons it can
+  select (`Utility.FindButtons` in `Blizzard_GamepadSmartNavigation`). It expects addon frames and reads their
+  fields and scripts behind `securecallfunction`; that this leaves no taint is read from the source, not checked
+  in game with a gamepad.
+  For Blizzard to count the zones' rows before it decides what fits, a post-hook on a title's `SetText` makes
+  the first title of each zone taller while Blizzard measures it, the counterpart of the cut in D12. Another
+  addon may set the same text again before Blizzard measures it (seen in game: ForeverQuestTint marks titles with
+  two more `SetText` calls), so the hook first takes back the height it gave, or it would measure its own room as
+  text and leave a hole that size. A text set after the layout changes nothing, since Blizzard has counted it.
+  A zone's row uses the art, font, button side and scale of a section's header: plain text on the game world was
+  hard to read, and a button on the left didn't match the others. Its band and button are fainter and its name
+  light gray, not gold, so that it reads as a level below the sections.
+  The quests of a collapsed zone are placed far above the screen instead of being hidden. Blizzard's
+  finished objectives wait for an animation's `OnFinished`, which can't be relied on for a hidden line, and
+  a quest's item button and bars are children of the section that only hang from the block. Their texts are
+  cut so that other quests get the room; the gaps (10 a quest, 4 a line) stay counted. Collapsed zones are
+  account-wide like every setting in the window, by name. Known limit: a gamepad follows Blizzard's own list of
+  quests, so it can select a quest of a collapsed zone, out of sight.
 
 ## Sources
 

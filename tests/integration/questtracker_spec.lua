@@ -749,6 +749,483 @@ test("given_a_client_that_does_not_tell_the_quest_limit_when_loaded_then_there_i
 	A.isNil(world:findText(window, COUNT_LABEL))
 end)
 
+-- Quests grouped by zone -----------------------------------------------------------------------------
+
+local ZONES_LABEL = "Group quests by zone"
+local BLIZZARD_GAP = 10 -- between quests, and above the first
+-- Tracked in the order the game lists them; the player is in Elwynn Forest.
+local WOLVES = { "Wolves", 32, zone = "Westfall" }
+local KOBOLDS = { "Kobolds", 46, zone = "Elwynn Forest" }
+local BANDANAS = { "Red Bandanas", 32, zone = "Westfall" }
+local CANDLES = { "Candles", 32, zone = "Elwynn Forest" }
+local FISHING = { "Fishing", 32 } -- under no header in the quest log
+local ZONED = { WOLVES, KOBOLDS, BANDANAS, CANDLES }
+
+local function zonesCheckbox(world)
+	return world:settingCheckbox("Map & Quests", ZONES_LABEL)
+end
+
+local function toggleZones(world)
+	world:click(zonesCheckbox(world))
+	world:closeTinyTweaks()
+end
+
+-- A world with these quests that a player left with this saved data (default: only grouping is on).
+local function zonedWorld(quests, saved)
+	local world = wow.new({ saved = saved
+		or wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, zones = true } }) })
+	world:loadAddon()
+	world:enterWorld(quests)
+	return world
+end
+
+-- The same quests without TinyTweaks.
+local function blizzardQuests(quests)
+	local world = wow.new()
+	world:loadBlizzardAddon("Blizzard_ObjectiveTracker")
+	world:enterWorld(quests)
+	return world
+end
+
+local function texts(world)
+	local list = {}
+	for i, row in ipairs(world:trackerRows()) do
+		list[i] = row[1]
+	end
+	return list
+end
+
+-- The rows are these, each Blizzard's gap below the one before, and the tracker ends below the last.
+local function assertRows(world, expected)
+	local rows = world:trackerRows()
+	A.eq(texts(world), expected)
+	for i = 3, #rows do
+		if rows[i][1] ~= "Campaign" and rows[i][1] ~= "Achievements" then
+			A.near(rows[i][2] - rows[i - 1][3], BLIZZARD_GAP, 1, "the gap above " .. rows[i][1])
+		end
+	end
+	A.near(world:trackerBottom(), rows[#rows][3] + 10, 1, "the tracker ends below its last row")
+end
+
+local function clickZone(world, zone)
+	world:click(world:zoneHeader(world.G.QuestObjectiveTracker, zone))
+end
+
+local GROUPED = { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves", "Red Bandanas" }
+
+test("given_a_new_install_when_quests_are_tracked_then_they_arent_grouped", function()
+	-- Given / When
+	local world = zonedWorld(ZONED, {})
+	-- Then
+	A.eq(texts(world), { "All Objectives", "Quests", "Wolves", "Kobolds", "Red Bandanas", "Candles" })
+	A.falsy(zonesCheckbox(world):GetChecked())
+	A.isNil(world:saved().questTracker)
+end)
+
+test("given_quests_in_two_zones_when_grouping_is_turned_on_then_they_are_under_their_zones_at_once_with_the_players_zone_first", function()
+	-- Given
+	local world = zonedWorld(ZONED, wow.featuresOff())
+	-- When
+	toggleZones(world)
+	-- Then
+	assertRows(world, GROUPED)
+	A.eq(questHeight(world, "Kobolds"), 46)
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+end)
+
+test("given_grouping_on_when_the_game_lays_out_again_and_reloads_then_the_quests_stay_grouped", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	assertRows(world, GROUPED)
+	-- When / Then
+	layOutAgain(world)
+	layOutAgain(world)
+	assertRows(world, GROUPED)
+	-- When / Then
+	assertRows(zonedWorld(ZONED, { TinyTweaksDB = wow.deepcopy(world:saved()) }), GROUPED)
+end)
+
+test("given_grouping_on_when_it_is_turned_off_then_the_tracker_is_blizzards_at_once_and_after_a_layout", function()
+	-- Given
+	local world, reference = zonedWorld(ZONED), blizzardQuests(ZONED)
+	layOutAgain(world)
+	-- When
+	toggleZones(world)
+	-- Then
+	assertBlizzards(world, reference)
+	layOutAgain(world)
+	assertBlizzards(world, reference)
+	-- When / Then: on again
+	toggleZones(world)
+	assertRows(world, GROUPED)
+end)
+
+test("given_grouping_on_when_the_player_changes_zone_then_that_zone_comes_first", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	-- When
+	world:enterZone("Westfall")
+	-- Then
+	local westfallFirst = { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas", "Elwynn Forest", "Kobolds", "Candles" }
+	assertRows(world, westfallFirst)
+	layOutAgain(world)
+	assertRows(world, westfallFirst)
+	-- When / Then: a zone without quests leaves the game's order
+	world:enterZone("Duskwood")
+	assertRows(world, westfallFirst)
+end)
+
+test("given_grouping_on_when_a_zones_last_quest_leaves_and_one_without_a_zone_comes_then_the_groups_follow", function()
+	-- Given
+	local world = zonedWorld({ WOLVES, KOBOLDS })
+	local module = world.G.QuestObjectiveTracker
+	-- When
+	world:changeQuest(module, "Wolves", nil)
+	world:nextFrame()
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds" })
+	-- When
+	world:changeQuest(module, "Kobolds", FISHING)
+	world:nextFrame()
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Other", "Fishing" })
+end)
+
+test("given_grouping_on_when_a_quest_popup_shows_then_it_stays_above_the_zones", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	-- When
+	world:showQuestPopup("A Threat Within")
+	world:nextFrame()
+	-- Then: while it slides in, the section grows with it, and the quests are already in place
+	A.truthy(rowOf(world, "Elwynn Forest")[2] < rowOf(world, "Kobolds")[2])
+	A.truthy(rowOf(world, "Candles")[2] < rowOf(world, "Westfall")[2])
+	-- When / Then
+	world:nextFrame()
+	local rows = { "All Objectives", "Quests", "A Threat Within", "Elwynn Forest", "Kobolds", "Candles", "Westfall",
+		"Wolves", "Red Bandanas" }
+	assertRows(world, rows)
+	world:nextFrame()
+	assertRows(world, rows)
+end)
+
+-- The look of a header: what a player compares between a zone's name and the "Quests" header above it.
+test("given_grouping_on_when_compact_or_not_then_a_zones_name_looks_like_a_quieter_quests_header_with_its_button_on_the_same_side", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	local module = world.G.QuestObjectiveTracker
+	for _, compact in ipairs({ false, true }) do
+		-- When
+		setCompact(world, compact)
+		-- Then
+		local header = world:zoneHeader(module, "Westfall")
+		A.eq(questHeight(world, "Westfall"), questHeight(world, "Quests"), "as tall")
+		A.eq(header:GetScale(), module.Header:GetScale(), "as large a text")
+		A.eq(header.Text:GetFontObject(), "ObjectiveTrackerHeaderFont")
+		A.eq(header.Background:GetAtlas(), "UI-QuestTracker-Secondary-Objective-Header")
+		A.truthy(header.Background:GetAlpha() < module.Header:GetAlpha(), "a fainter band")
+		local _, _, blue = header.Text:GetTextColor()
+		A.truthy(blue > 0.5, "white, not the gold of the sections' headers")
+		A.eq(header.Icon:GetAtlas(), "ui-questtrackerbutton-secondary-collapse")
+		local _, relativeTo, relativePoint = header.Icon:GetPoint(1)
+		A.truthy(relativeTo == header and relativePoint == "RIGHT", "the button is at the right end")
+	end
+	-- When / Then
+	clickZone(world, "Westfall")
+	A.eq(world:zoneHeader(module, "Westfall").Icon:GetAtlas(), "ui-questtrackerbutton-secondary-expand")
+end)
+
+-- Another addon that rewrites a text, twice, each time Blizzard sets it, as ForeverQuestTint does to mark a title.
+local function rewriteText(world, text)
+	local rewriting = false
+	world.G.hooksecurefunc(text, "SetText", function(self, value)
+		if rewriting or value == "" then
+			return
+		end
+		rewriting = true
+		self:SetText(value)
+		self:SetText(value)
+		rewriting = false
+	end)
+end
+
+test("given_another_addon_that_rewrites_titles_and_lines_when_grouped_and_compact_then_no_gaps_are_left", function()
+	-- Given
+	local ready = { "Lost Letters", complete = true, zone = "Westfall",
+		lines = { { "QuestComplete", "Bring the letters to the innkeeper", 60 } } }
+	local rows = { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Westfall", "Lost Letters", "Wolves" }
+	local world = completedWorld({ ready, KOBOLDS, WOLVES })
+	toggleZones(world)
+	local module = world.G.QuestObjectiveTracker
+	for _, title in ipairs({ "Lost Letters", "Kobolds" }) do
+		local block = module:GetExistingBlock(title)
+		rewriteText(world, block.HeaderText)
+		for _, line in pairs(block.usedLines) do
+			rewriteText(world, line.Text)
+		end
+	end
+	for _ = 1, 2 do
+		-- When
+		layOutAgain(world)
+		-- Then
+		assertRows(world, rows)
+		A.eq(questHeight(world, "Lost Letters"), TITLE)
+		A.eq(questHeight(world, "Kobolds"), 46)
+	end
+	-- When / Then: the line comes back at its own height
+	world:click(completedCheckbox(world))
+	A.eq(questHeight(world, "Lost Letters"), TITLE + 4 + 60)
+	assertRows(world, rows)
+end)
+
+test("given_grouping_on_when_another_addon_rewrites_a_title_after_the_layout_then_later_changes_keep_its_height", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	layOutAgain(world)
+	-- When
+	local title = world.G.QuestObjectiveTracker:GetExistingBlock("Wolves").HeaderText
+	title:SetText("Wolves")
+	setCompact(world, true)
+	-- Then
+	assertRows(world, GROUPED)
+	A.eq(questHeight(world, "Wolves"), 32)
+end)
+
+test("given_grouping_on_when_other_sections_show_and_the_section_collapses_then_only_the_quests_section_is_grouped", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	world:addTrackerModule(CAMPAIGN)
+	world:addTrackerModule(ACHIEVEMENTS)
+	world:nextFrame()
+	local expanded = { "All Objectives", "Campaign", "The Call", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall",
+		"Wolves", "Red Bandanas", "Achievements", "Explore Elwynn", "Fishing" }
+	A.eq(texts(world), expanded)
+	local bottom = world:trackerBottom()
+	-- When
+	world:toggleTrackerSection(world.G.QuestObjectiveTracker)
+	world:nextFrame()
+	-- Then
+	A.eq(texts(world), { "All Objectives", "Campaign", "The Call", "Quests", "Achievements", "Explore Elwynn", "Fishing" })
+	-- When / Then
+	world:toggleTrackerSection(world.G.QuestObjectiveTracker)
+	world:nextFrame()
+	A.eq(texts(world), expanded)
+	A.near(world:trackerBottom(), bottom, 0.01)
+end)
+
+test("given_grouping_on_when_another_section_takes_over_a_quests_block_then_that_section_is_blizzards", function()
+	-- Given
+	local world, reference = zonedWorld({ WOLVES, KOBOLDS }), blizzardQuests({ WOLVES, KOBOLDS })
+	local campaign
+	both({ world, reference }, function(w)
+		campaign = w:addTrackerModule(CAMPAIGN)
+		w:nextFrame()
+		-- When: the game puts a block away, and uses it for the next campaign quest
+		w:changeQuest(w.G.QuestObjectiveTracker, "Wolves", nil)
+		w:nextFrame()
+		w:trackQuest(campaign, "The Next Call", 30)
+		w:nextFrame()
+	end)
+	-- Then
+	A.eq(questHeight(world, "The Next Call"), questHeight(reference, "The Next Call"))
+	local block = campaign and world.G.CampaignQuestObjectiveTracker:GetExistingBlock("The Next Call")
+	A.eq(block.HeaderText:GetHeight(), TITLE)
+end)
+
+test("given_grouping_and_compact_on_when_the_last_quests_block_goes_to_another_section_then_that_section_has_its_height", function()
+	-- Given
+	local world, reference = completedWorld({ WOLVES }), completedWorld({ WOLVES })
+	toggleZones(world)
+	-- When
+	both({ world, reference }, function(w)
+		local campaign = w:addTrackerModule(CAMPAIGN)
+		w:nextFrame()
+		w:changeQuest(w.G.QuestObjectiveTracker, "Wolves", nil)
+		w:nextFrame()
+		w:trackQuest(campaign, "The Next Call", 30)
+		w:nextFrame()
+	end)
+	-- Then
+	A.eq(world:trackerRows(), reference:trackerRows())
+	A.near(world:trackerBottom(), reference:trackerBottom(), 0.01)
+end)
+
+test("given_grouping_on_when_a_zones_name_is_clicked_then_its_quests_collapse_and_a_second_click_brings_them_back", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	local bottom = world:trackerBottom()
+	local collapsed = { "All Objectives", "Quests", "Elwynn Forest", "Westfall", "Wolves", "Red Bandanas" }
+	-- When
+	clickZone(world, "Elwynn Forest")
+	-- Then
+	assertRows(world, collapsed)
+	A.near(world:trackerBottom(), bottom - 46 - 32 - 2 * BLIZZARD_GAP, 0.01, "the room of the two quests is gone")
+	-- When / Then: the game lays out, and the player reloads
+	layOutAgain(world)
+	assertRows(world, collapsed)
+	assertRows(zonedWorld(ZONED, { TinyTweaksDB = wow.deepcopy(world:saved()) }), collapsed)
+	-- When
+	clickZone(world, "Elwynn Forest")
+	-- Then
+	assertRows(world, GROUPED)
+	A.eq(questHeight(world, "Kobolds"), 46)
+	A.eq(world:questLines("Kobolds"), { "0/1 objective" })
+	A.near(world:trackerBottom(), bottom, 0.01)
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+end)
+
+test("given_a_collapsed_zone_when_a_quest_there_makes_progress_then_the_game_can_still_animate_it", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	clickZone(world, "Elwynn Forest")
+	layOutAgain(world)
+	-- When
+	local block = world.G.QuestObjectiveTracker:GetExistingBlock("Kobolds")
+	-- Then: hidden lines would keep Blizzard waiting for their animations to finish
+	A.truthy(block:IsVisible())
+	A.truthy(block.usedLines[1]:IsVisible())
+end)
+
+test("given_every_zone_collapsed_when_grouping_is_turned_off_then_every_quest_is_back", function()
+	-- Given
+	local world, reference = zonedWorld(ZONED), blizzardQuests(ZONED)
+	clickZone(world, "Elwynn Forest")
+	clickZone(world, "Westfall")
+	layOutAgain(world)
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Westfall" })
+	-- When
+	toggleZones(world)
+	-- Then
+	assertBlizzards(world, reference)
+end)
+
+test("given_a_tracker_with_just_enough_room_when_grouped_then_the_zone_names_dont_push_quests_past_its_end", function()
+	-- Given: Blizzard's own rows for the four quests end at the tracker's end
+	local world, reference = zonedWorld(ZONED), blizzardQuests(ZONED)
+	local height = reference:trackerBottom() - 10
+	-- When
+	both({ world, reference }, function(w)
+		w.ws[w.tracker].height = height
+		layOutAgain(w)
+		layOutAgain(w)
+	end)
+	-- Then
+	A.eq(#texts(reference), 2 + #ZONED)
+	local rows = world:trackerRows()
+	A.truthy(rows[#rows][3] <= height, "the last quest ends within the tracker")
+	A.truthy(rowOf(world, "Wolves") and rowOf(world, "Kobolds"), "quests of both zones are listed")
+end)
+
+test("given_a_crowded_tracker_when_a_zone_is_collapsed_then_the_game_lists_a_quest_it_left_out", function()
+	-- Given: room for every row but those of the collapsed quests
+	local height = 270
+	local world = zonedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES })
+	world.ws[world.tracker].height = height
+	layOutAgain(world)
+	layOutAgain(world)
+	A.isNil(rowOf(world, "Candles"))
+	-- When
+	clickZone(world, "Westfall")
+	layOutAgain(world)
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall" })
+	A.eq(questHeight(world, "Candles"), 32)
+	A.truthy(world:trackerBottom() <= height + 10, "the quests stay within the tracker")
+	-- When / Then: a quest the game counted as collapsed has its own height again
+	clickZone(world, "Westfall")
+	A.eq(questHeight(world, "Wolves"), 32)
+end)
+
+test("given_grouping_on_when_compact_and_completed_quests_are_turned_on_and_off_then_both_apply_and_leave", function()
+	-- Given
+	local quests = { WOLVES, KOBOLDS, { "Lost Letters", complete = true, zone = "Westfall",
+		lines = { { "QuestComplete", "Ready for turn-in" } } } }
+	local rows = { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Westfall", "Wolves", "Lost Letters" }
+	local world = zonedWorld(quests)
+	layOutAgain(world)
+	local bottom = world:trackerBottom()
+	for _ = 1, 2 do
+		-- When / Then: headers
+		setCompact(world, true)
+		assertRows(world, rows)
+		A.near(world:trackerBottom(), bottom - 0.3 * (32 + 25 + 2 * 26), 0.5, "shorter by what the headers gave up")
+		-- When / Then: completed quests
+		world:click(completedCheckbox(world))
+		assertRows(world, rows)
+		A.eq(questHeight(world, "Lost Letters"), TITLE)
+		layOutAgain(world)
+		assertRows(world, rows)
+		A.eq(questHeight(world, "Lost Letters"), TITLE)
+		A.eq(questHeight(world, "Wolves"), 32)
+		-- When / Then: a collapsed zone's completed quest
+		clickZone(world, "Westfall")
+		layOutAgain(world)
+		assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Westfall" })
+		clickZone(world, "Westfall")
+		-- When / Then: off again
+		world:click(completedCheckbox(world))
+		setCompact(world, false)
+		assertRows(world, rows)
+		A.near(world:trackerBottom(), bottom, 0.01)
+	end
+end)
+
+test("given_compact_on_when_grouping_is_turned_on_and_off_then_the_tracker_is_compact_as_before", function()
+	-- Given
+	local world = completedWorld(ZONED)
+	local rows, bottom = world:trackerRows(), world:trackerBottom()
+	-- When
+	toggleZones(world)
+	layOutAgain(world)
+	assertRows(world, GROUPED)
+	toggleZones(world)
+	-- Then
+	A.eq(world:trackerRows(), rows)
+	A.near(world:trackerBottom(), bottom, 0.01)
+end)
+
+test("given_a_collapsed_zone_when_the_quest_tracker_section_is_reset_then_nothing_is_stored_and_nothing_collapsed", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	clickZone(world, "Westfall")
+	-- When
+	local section = world:settingRow("Map & Quests", "Quest Tracker")
+	local reset = world:findButton(section, "Reset")
+	world:click(reset)
+	world:click(reset)
+	world:closeTinyTweaks()
+	-- Then
+	A.isNil(world:saved().questTracker)
+	toggleZones(world)
+	A.eq(texts(world), GROUPED)
+end)
+
+test("given_the_settings_window_when_hovering_grouping_then_it_says_what_it_does_and_how_to_collapse", function()
+	-- Given
+	local world = setup()
+	-- When
+	local tooltip = world:hover(zonesCheckbox(world))
+	-- Then
+	A.eq(tooltip[1], ZONES_LABEL)
+	A.truthy(tooltip[2]:find("zone", 1, true), "mentions zones")
+	A.truthy(tooltip[2]:find("Click", 1, true), "says a zone's name can be clicked")
+end)
+
+test("given_a_client_that_does_not_tell_a_quests_header_when_grouping_was_on_then_there_is_no_setting_and_the_tracker_is_blizzards", function()
+	-- Given
+	local world, reference = wow.new({ saved = wow.featuresOff({
+		questTracker = { compact = false, completed = false, count = false, zones = true } }) }), blizzardQuests(ZONED)
+	rawset(world.G.C_QuestLog, "GetHeaderIndexForQuest", nil)
+	-- When
+	world:loadAddon()
+	world:enterWorld(ZONED)
+	-- Then
+	assertBlizzards(world, reference)
+	local window = world:openTinyTweaks("Map & Quests")
+	A.truthy(world:findText(window, LABEL), "the other tracker settings are there")
+	A.isNil(world:findText(window, ZONES_LABEL))
+end)
+
 -- Settings -----------------------------------------------------------------------------------------
 
 test("given_the_settings_window_when_opened_on_map_and_quests_then_the_quest_tracker_comes_before_the_waypoint_marker", function()

@@ -478,6 +478,113 @@ test("given_a_completed_quest_when_a_section_only_changes_height_then_tinytweaks
 	A.eq(added, { height = 0, hide = 0, show = 0, section = 2 })
 end)
 
+-- Widget calls on the quests' blocks, their titles and lines that one step(world) makes, by method.
+local function questCalls(world, step)
+	local function counts()
+		local out = {}
+		for _, method in ipairs({ "SetPoint", "ClearAllPoints", "SetHeight", "Show", "Hide" }) do
+			out[method] = 0
+			for _, block in ipairs(world.G.QuestObjectiveTracker.blocks) do
+				out[method] = out[method] + world:calls(block, method) + world:calls(block.HeaderText, method)
+				for _, line in pairs(block.usedLines) do
+					out[method] = out[method] + world:calls(line, method) + world:calls(line.Text, method)
+				end
+			end
+		end
+		return out
+	end
+	local before = counts()
+	step(world)
+	local after = counts()
+	for method, n in pairs(after) do
+		after[method] = n - before[method]
+	end
+	return after
+end
+
+local ZONED = { { "Wolves", 32, zone = "Westfall" }, { "Kobolds", 32, zone = "Elwynn Forest" }, { "Candles", 32, zone = "Westfall" } }
+
+local function zonedWorld(zones)
+	local world = wow.new({ saved = zones ~= nil
+		and wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, zones = zones } }) or nil })
+	if zones ~= nil then
+		world:loadAddon()
+	else
+		world:loadBlizzardAddon("Blizzard_ObjectiveTracker")
+	end
+	world:enterWorld(ZONED)
+	return world
+end
+
+test("given_grouping_off_when_the_tracker_lays_out_then_tinytweaks_makes_no_widget_call_on_the_quests", function()
+	-- Given
+	local world, reference = zonedWorld(false), zonedWorld(nil)
+	-- When / Then
+	A.eq(questCalls(world, questChange), questCalls(reference, questChange))
+end)
+
+test("given_grouping_on_when_the_tracker_lays_out_then_each_quest_is_placed_once_more_and_only_the_zones_first_ones_get_heights", function()
+	-- Given
+	local world, reference = zonedWorld(true), zonedWorld(nil)
+	-- When
+	local calls, expected = questCalls(world, questChange), questCalls(reference, questChange)
+	-- Then: a place for each of the 3 quests; for each of the 2 zones the title's room, given and taken back,
+	-- and the block's height, with its one line shown as Blizzard has it
+	expected.SetPoint = expected.SetPoint + 3
+	expected.SetHeight = expected.SetHeight + 2 * 3
+	expected.Show = expected.Show + 2
+	A.eq(calls, expected)
+end)
+
+-- Collapsed quests cost the most: their texts are cut before Blizzard measures them and restored after.
+test("given_a_collapsed_zone_when_the_tracker_lays_out_then_its_quests_cost_a_few_calls_each", function()
+	-- Given
+	local world, reference = zonedWorld(true), zonedWorld(nil)
+	world:click(world:zoneHeader(world.G.QuestObjectiveTracker, "Westfall"))
+	questChange(world) -- the first layout follows the lines
+	-- When
+	local calls, expected = questCalls(world, questChange), questCalls(reference, questChange)
+	-- Then: a place for each of the 3 quests; for the 2 collapsed quests the title cut and restored, the line's
+	-- text cut and restored, the line's height and the block's; for the expanded zone's first quest its title's
+	-- room, given and taken back, and the block's height
+	expected.SetPoint = expected.SetPoint + 3
+	expected.SetHeight = expected.SetHeight + 2 * 6 + 3
+	expected.Show = expected.Show + 3
+	A.eq(calls, expected)
+end)
+
+test("given_grouping_on_when_the_section_only_changes_height_then_the_quests_are_left_alone", function()
+	-- Given
+	local world = zonedWorld(true)
+	-- When
+	local calls = questCalls(world, function(w)
+		w:blizzard(function()
+			w.G.QuestObjectiveTracker:UpdateHeight()
+		end)
+	end)
+	-- Then
+	A.eq(calls, { SetPoint = 0, ClearAllPoints = 0, SetHeight = 0, Show = 0, Hide = 0 })
+end)
+
+test("given_grouping_on_when_the_tracker_lays_out_again_and_again_then_a_quests_zone_is_looked_up_once_and_rows_are_reused", function()
+	-- Given
+	local world = zonedWorld(true)
+	local lookups, getInfo = 0, world.G.C_QuestLog.GetInfo
+	rawset(world.G.C_QuestLog, "GetInfo", function(...)
+		lookups = lookups + 1
+		return getInfo(...)
+	end)
+	local contents = world.ws[world.G.QuestObjectiveTracker.ContentsFrame]
+	local children = #contents.children
+	-- When
+	for _ = 1, 5 do
+		questChange(world)
+	end
+	-- Then
+	A.eq(lookups, 0)
+	A.eq(#contents.children, children)
+end)
+
 test("given_the_quest_count_when_the_quest_log_updates_without_a_new_count_then_its_text_isnt_set_again", function()
 	-- Given
 	local world = wow.new()
