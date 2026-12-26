@@ -32,8 +32,12 @@ src\features\PetFrame\PetFrame.lua
 src\features\QuestTracker\QuestTracker.lua
 src\features\WaypointMarker\WaypointMarker.lua
 src\features\Waypoints\Waypoints.lua
-src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\FlightTimer.lua
+src\features\FlightTimer\FlightTimes.lua
+src\features\FlightTimer\Routes.lua
+src\features\FlightTimer\Flight.lua
+src\features\FlightTimer\Bar.lua
+src\features\FlightTimer\EditMode.lua
 src\features\ItemGlow\ItemGlow.lua
 src\features\LootInfo\LootInfo.lua
 src\features\LootInfo\Icons.lua
