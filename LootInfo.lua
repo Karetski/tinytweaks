@@ -105,15 +105,7 @@ local wornButtons = {} -- the item buttons of equipment slots → true
 local loading = {} -- ID of an item the client is still loading → a set of the buttons that show it
 local bindTexts -- Enum.ItemBind value → the game's own text, for tooltips
 
-local IsSecret = ns.IsSecret
-
--- Runs fn inside a hook: an error is reported, but doesn't stop Blizzard's code around it.
-local function Try(fn, ...)
-	local ok, err = pcall(fn, ...)
-	if not ok then
-		geterrorhandler()(err)
-	end
-end
+local IsSecret, Try = ns.IsSecret, ns.Try
 
 -- Storage ---------------------------------------------------------------------------------------
 

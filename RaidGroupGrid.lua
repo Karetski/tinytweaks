@@ -374,12 +374,9 @@ function M:Refresh()
 		return
 	end
 	reflowing = true
-	local ok, err = pcall(ReflowContainer, active)
+	ns.Try(ReflowContainer, active)
 	reflowing = false
 	gridApplied = active
-	if not ok then
-		geterrorhandler()(err)
-	end
 end
 
 -- Coalesces refreshes to one per frame. onlyIfResized: skip it if the group sizes are unchanged

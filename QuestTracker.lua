@@ -246,15 +246,11 @@ end
 
 -- Apply -----------------------------------------------------------------------------------------
 
--- Runs fn(...) with TinyTweaks' own widget calls hidden from its hooks; an error is reported, not
--- raised into Blizzard's layout.
+-- Runs fn(...) with TinyTweaks' own widget calls hidden from its hooks.
 local function Run(fn, ...)
 	busy = true
-	local ok, err = pcall(fn, ...)
+	ns.Try(fn, ...)
 	busy = false
-	if not ok then
-		geterrorhandler()(err)
-	end
 end
 
 -- Blizzard's anchor for a header again, with the offsets divided by the header's scale.
