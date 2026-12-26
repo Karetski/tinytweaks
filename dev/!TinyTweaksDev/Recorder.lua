@@ -10,9 +10,10 @@
 	  * Copies every Lua error and warning, from a post-hook on ScriptErrorsFrame's
 	    DisplayMessageInternal (Blizzard calls it for each one, whether or not the error popup is
 	    enabled), and every blocked or forbidden action.
-	  * Snapshots the Edit Mode system frames (scale, alpha, point, pin, raw setting values) and the
-	    raid groups' positions when Edit Mode opens or closes, a frame is selected, a layout changes,
-	    combat starts or ends, and at logout.
+	  * Snapshots the Edit Mode system frames (scale, alpha, point, pin, place on screen, size, raw
+	    setting values) and the raid groups' positions when Edit Mode opens or closes, a frame is
+	    selected, Save is pressed, Blizzard has prepared the frames for a save, a layout changes, combat
+	    starts or ends, and at logout.
 	  * Samples the threat API on the target's threat list updates, at most every THREAT_INTERVAL
 	    seconds, for the player, their pet, and party or raid members and their pets: every value
 	    UnitDetailedThreatSituation returns, UnitThreatPercentageOfLead, whom the target attacks
@@ -101,6 +102,18 @@ local function SystemKey(frame)
 	return tostring(frame.system) .. ":" .. tostring(frame.systemIndex or 0)
 end
 
+-- Where the frame really is and how big: { left, top, width, height }. Clamping to the screen can move it away from
+-- its point; then also the clamp's insets: { left, right, top, bottom }.
+local function DescribeRect(frame)
+	local left, top = frame:GetLeft(), frame:GetTop()
+	local rect = left and top and { Round(left), Round(top), Round(frame:GetWidth()), Round(frame:GetHeight()) } or nil
+	if not frame:IsClampedToScreen() then
+		return rect
+	end
+	local l, r, t, b = frame:GetClampRectInsets()
+	return rect, { Round(l), Round(r), Round(t), Round(b) }
+end
+
 local function DescribeFrame(frame)
 	local info = frame.systemInfo
 	local settings = {}
@@ -109,7 +122,10 @@ local function DescribeFrame(frame)
 	end
 	local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
 	local anchor = info and info.anchorInfo
+	local rect, clamp = DescribeRect(frame)
 	return {
+		rect = rect,
+		clamp = clamp,
 		name = frame:GetName(),
 		scale = Round(frame:GetScale()),
 		alpha = Round(frame:GetAlpha()),
@@ -144,6 +160,7 @@ local function Snapshot(reason, onlyFrame)
 	local layout = manager:GetActiveLayoutInfo()
 	snapshot.layout = layout and (tostring(layout.layoutType) .. ":" .. tostring(layout.layoutName)) or nil
 	snapshot.editMode = manager:IsShown() or nil
+	snapshot.screen = { Round(UIParent:GetWidth()), Round(UIParent:GetHeight()) }
 	snapshot.frames = {}
 	for _, frame in ipairs(manager.registeredSystemFrames or {}) do
 		if not onlyFrame or frame == onlyFrame then
@@ -391,6 +408,17 @@ local function OnLogin()
 		manager:HookScript("OnHide", function()
 			Record("Edit Mode closed")
 		end)
+		-- A save pins some frames to where they are at that moment (PrepareForSave), so look right before and after.
+		if manager.SaveChangesButton then
+			manager.SaveChangesButton:HookScript("OnMouseDown", function()
+				Record("Save pressed")
+			end)
+		end
+		if type(manager.PrepareSystemsForSave) == "function" then
+			hooksecurefunc(manager, "PrepareSystemsForSave", function()
+				Record("saving")
+			end)
+		end
 	end
 	if dialog then
 		hooksecurefunc(dialog, "AttachToSystemFrame", function(_, frame)
