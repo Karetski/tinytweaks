@@ -110,9 +110,10 @@ end)
 
 test("given_frames_that_cannot_take_an_offset_when_selected_then_the_reason_shows_and_the_rows_are_disabled", function()
 	local cases = {
-		{ wow.frames.target({ isInDefaultPosition = true }), "Default position" },
-		{ wow.frames.target({ anchorInfo2 = { point = "BOTTOMRIGHT", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 10, offsetY = 10 } }), "Two anchor points" },
-		{ wow.frames.target({ locked = true }), "Locked" },
+		{ wow.frames.target({ isInDefaultPosition = true }), "Default position", "Drag the frame once to use offsets." },
+		{ wow.frames.target({ anchorInfo2 = { point = "BOTTOMRIGHT", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 10, offsetY = 10 } }), "Two anchor points",
+			"This frame is stretched between two points; it has no single pin." },
+		{ wow.frames.target({ locked = true }), "Locked", "This frame can't be moved." },
 	}
 	for _, case in ipairs(cases) do
 		-- Given
@@ -125,7 +126,25 @@ test("given_frames_that_cannot_take_an_offset_when_selected_then_the_reason_show
 		A.falsy(box:IsEnabled(), case[2] .. ": box disabled")
 		A.falsy(slider:IsEnabled(), case[2] .. ": slider disabled")
 		A.eq(box:GetText(), "")
+		local note = world:findText(world:findPanel("Position"), case[3])
+		A.truthy(note and note:IsVisible(), case[2] .. ": says why below the rows")
 	end
+end)
+
+test("given_a_frame_in_its_default_position_when_it_is_dragged_then_the_note_goes_and_the_panel_shrinks", function()
+	-- Given
+	local world, frame = setup(wow.frames.target({ isInDefaultPosition = true }))
+	world:selectSystem(frame)
+	local position = world:findPanel("Position")
+	local note, height = world:findText(position, "Drag the frame once to use offsets."), position:GetHeight()
+	-- When
+	world:dragSystem(frame, { point = "CENTER", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 40, offsetY = 0 })
+	world:selectSystem(frame)
+	-- Then
+	A.falsy(note:IsVisible())
+	A.truthy(position:GetHeight() < height, "smaller without the note")
+	local _, box = row(world, "X Offset")
+	A.truthy(box:IsEnabled())
 end)
 
 test("given_a_pinned_frame_when_typing_offsets_then_it_moves_from_the_pin_and_the_offset_is_saved", function()

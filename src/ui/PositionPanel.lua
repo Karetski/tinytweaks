@@ -14,6 +14,8 @@ local PANEL_MIN_WIDTH = ROW_WIDTH + 2 * 24
 -- The sliders' range is centered on the pin, so 0 is always the middle. A typed value outside it widens
 -- the range symmetrically.
 local SLIDER_RANGE = 200
+local HEIGHT = 140 -- without a note
+local NOTE_GAP = 4 -- above the note
 
 local function Round1(value)
 	return math.floor(value * 10 + 0.5) / 10
@@ -89,7 +91,7 @@ function ns:CreatePositionPanel(dialog, commit, refresh)
 	panel:SetFrameLevel(dialog:GetFrameLevel())
 	panel:SetPoint("TOP", dialog, "BOTTOM", 0, 2)
 	panel:SetWidth(PANEL_MIN_WIDTH)
-	panel:SetHeight(140)
+	panel:SetHeight(HEIGHT)
 	panel:EnableMouse(true)
 	panel:Hide()
 
@@ -112,6 +114,11 @@ function ns:CreatePositionPanel(dialog, commit, refresh)
 	panel.Y = CreateOffsetRow(panel, panel.X, "Y Offset", "Distance from the pin. Positive moves up, negative moves down.", function(value)
 		commit("y", value)
 	end, refresh)
+
+	panel.Note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	panel.Note:SetPoint("TOPLEFT", panel.Y, "BOTTOMLEFT", 0, -NOTE_GAP)
+	panel.Note:SetWidth(ROW_WIDTH)
+	panel.Note:SetJustifyH("LEFT")
 	return panel
 end
 
@@ -133,7 +140,8 @@ local function ShowOffset(row, value, editable)
 	end
 end
 
--- Shows a position panel with `position`: { pin = label, tooltip, disabled, x, y }.
+-- Shows a position panel with `position`: { pin = label, tooltip, disabled, x, y, note? }. note is a line below the
+-- rows, such as why they are disabled.
 function ns:ShowPosition(panel, position)
 	panel:Show()
 	panel:SetWidth(math.max(panel.dialog:GetWidth(), PANEL_MIN_WIDTH))
@@ -142,4 +150,7 @@ function ns:ShowPosition(panel, position)
 	panel.Pin.tooltip = position.tooltip
 	ShowOffset(panel.X, position.x, not position.disabled)
 	ShowOffset(panel.Y, position.y, not position.disabled)
+	panel.Note:SetText(position.note or "")
+	panel.Note:SetShown(position.note ~= nil)
+	panel:SetHeight(HEIGHT + (position.note and NOTE_GAP + panel.Note:GetStringHeight() or 0))
 end

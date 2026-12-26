@@ -237,12 +237,15 @@ end
 
 -- Panel -------------------------------------------------------------------------------------
 
+-- Why a frame can't take an offset: in a word or two, explained, and what to do about it if that is something else.
+-- nil when it can.
 local function GetBlockedReason(frame)
 	if frame.isLocked or not frame.systemInfo then
 		return "Locked", "This frame can't be moved."
 	end
 	if frame.systemInfo.isInDefaultPosition then
-		return "Default position", "Blizzard positions this frame. Drag it once to pin it, then adjust the offset here."
+		return "Default position", "Blizzard positions this frame. Drag it once to pin it, then adjust the offset here.",
+			"Drag the frame once to use offsets."
 	end
 	if not GetAnchorInfo(frame) or frame:GetNumPoints() ~= 1 then
 		return "Two anchor points", "This frame is stretched between two points; it has no single pin."
@@ -273,13 +276,14 @@ function M:UpdatePanel()
 		panel:Hide()
 		return
 	end
-	local reason, explanation = GetBlockedReason(frame)
+	local reason, explanation, advice = GetBlockedReason(frame)
 	local record = not reason and GetRecord(frame)
 	ns:ShowPosition(panel, {
 		pin = reason or GetPinLabel(frame, GetAnchorInfo(frame)),
 		tooltip = explanation or "Where Edit Mode placed this frame. X and Y Offset move it from here; 0 is exactly the pin."
 			.. "\n\nDrag the frame to pin it somewhere else (the offset resets to 0).",
 		disabled = reason ~= nil,
+		note = advice or explanation,
 		x = record and record.x or 0,
 		y = record and record.y or 0,
 	})
