@@ -83,27 +83,19 @@ local bar, barTimer -- the cast bar, on a client that supports it, and the durat
 
 -- Storage ---------------------------------------------------------------------------------------
 
--- Whether the buffs or the cast bar are on: stored only while off. Never on a client without what they need.
-local function IsOn(key)
-	local db = ns.db.petFrame
-	return available[key] == true and (db == nil or db[key] ~= false)
+local DEFAULTS = { buffs = true, castBar = true, barAbove = false }
+for _, spec in ipairs({ PER_ROW, ICON_SIZE, SPACING, BAR_WIDTH, BAR_GAP, PADDING }) do
+	DEFAULTS[spec.key] = spec.default
 end
+local Get, Set = ns.AccountSettings("petFrame", DEFAULTS)
 
-local function IsBarAbove()
-	local db = ns.db.petFrame
-	return db ~= nil and db.barAbove == true
+-- Whether the buffs or the cast bar are on. Never on a client without what they need.
+local function IsOn(key)
+	return available[key] == true and Get(key)
 end
 
 local function GetNumber(spec)
-	local db = ns.db.petFrame
-	return db and db[spec.key] or spec.default
-end
-
--- Stores one value (nil clears it) and drops the table once nothing differs from the defaults.
-local function Store(key, value)
-	local db = ns.db.petFrame or {}
-	db[key] = value
-	ns.db.petFrame = next(db) and db or nil
+	return Get(spec.key)
 end
 
 -- Compute ---------------------------------------------------------------------------------------
@@ -332,7 +324,7 @@ end
 -- Places the icons, real or sample, and the cast bar under the pet frame, whichever are on.
 local function Place()
 	local width, gap = GetNumber(BAR_WIDTH), GetNumber(BAR_GAP) + BAR_EDGE
-	local barAbove = IsOn("castBar") and IsBarAbove()
+	local barAbove = IsOn("castBar") and Get("barAbove")
 	holder:SetPoint("TOPLEFT", PetFrame, "TOPLEFT", RIGHT - width, TOP - GetNumber(PADDING))
 	if bar then
 		PlaceBar(width, gap, barAbove)
@@ -442,11 +434,7 @@ local function Toggle(key, label, tooltip)
 			return IsOn(key)
 		end,
 		set = function(on)
-			if on then
-				Store(key, nil)
-			else
-				Store(key, false)
-			end
+			Set(key, on)
 			Apply()
 		end,
 	}
@@ -465,7 +453,7 @@ local function Number(spec, label, tooltip, dependsOn)
 			return GetNumber(spec)
 		end,
 		set = function(value)
-			Store(spec.key, value ~= spec.default and value or nil)
+			Set(spec.key, value)
 			Place()
 		end,
 	}
@@ -493,10 +481,10 @@ local BAR_POSITION = {
 		return not IsOn("buffs") and 'Turn on "Show pet buffs/debuffs" first.' or nil
 	end,
 	get = function()
-		return IsBarAbove() and "above" or "below"
+		return Get("barAbove") and "above" or "below"
 	end,
 	set = function(value)
-		Store("barAbove", value == "above" or nil)
+		Set("barAbove", value == "above")
 		Place()
 	end,
 }
