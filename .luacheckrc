@@ -92,6 +92,7 @@ read_globals = {
 	"NUM_RAID_GROUPS",
 	"ObjectiveTrackerFrame",
 	"OTHER",
+	"PixelUtil",
 	"PlaySound",
 	"QUEST_WATCH_QUEST_COMPLETE",
 	"QuestObjectiveTracker",

@@ -1,4 +1,4 @@
--- The flight timer in Edit Mode: dragging and snapping the bar, its options, and the switch below the window.
+-- The flight timer in Edit Mode: dropping the bar, its options, and the switch below the window.
 
 local _, ns = ...
 
@@ -6,7 +6,6 @@ local M = ns.FlightTimer
 local Get, Set = M.Get, M.Set
 
 local SECTION_HEIGHT = 90 -- of TinyTweaks' part of Edit Mode's window
-local SNAP_RANGE = 8 -- on screen, as EditModeMagnetismManager.magnetismRange
 local OPTIONS_WIDTH = 480 -- as wide as the settings window, whose controls it uses
 
 -- Blizzard's border for Edit Mode frames (EditModeSystemSelectionLayout, EditModeSystemTemplates.lua).
@@ -29,34 +28,6 @@ local selected = false
 
 local function Round(value)
 	return math.floor(value + 0.5)
-end
-
--- Where one axis of a dropped bar snaps, by the rules of Blizzard's EditModeMagnetismManager:
--- FindClosestGridLine. `center` is the bar's from the screen's, `half` and `screenHalf` are half their
--- sizes, `spacing` is the grid's or nil without one, `low` and `high` name the sides. Returns the new
--- center and what it snapped to, or nil when nothing is within `range`.
-local function SnapAxis(center, half, screenHalf, spacing, range, low, high)
-	local sides = { [low] = center - half, [high] = center + half, CENTER = center }
-	local distance, move, snap
-	local function Try(point, target, relativePoint, offset)
-		local away = math.abs(target - sides[point])
-		if away <= range and (not distance or away < distance) then
-			distance, move = away, target - sides[point]
-			snap = { point = point, relativePoint = relativePoint, offset = offset }
-		end
-	end
-	Try(low, -screenHalf, low)
-	Try(high, screenHalf, high)
-	for _, point in ipairs({ "CENTER", low, high }) do
-		Try(point, 0, "CENTER")
-	end
-	for line = 1, spacing and math.floor(screenHalf / spacing) or 0 do
-		for _, point in ipairs({ low, high, "CENTER" }) do
-			Try(point, line * spacing, point, line * spacing)
-			Try(point, -line * spacing, point, -line * spacing)
-		end
-	end
-	return move and center + move, snap
 end
 
 function M.IsEditing()
@@ -196,28 +167,19 @@ function M.Select()
 end
 
 function M.OnDragStop(self)
+	M.StopGuides()
 	self:StopMovingOrSizing()
-	local x, y = self:GetCenter()
-	local scale = self:GetScale()
-	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
-	x, y = x * scale - halfWidth, y * scale - halfHeight
-
+	local x, y = M.BarCenter()
+	local snapX, snapY = M.FindSnaps(x, y)
 	local labels = {}
-	local function Snapped(center, size, halfScreen, low, high)
-		local grid = EditModeManagerFrame.Grid
-		local to, snap = SnapAxis(center, size * scale / 2, halfScreen, grid:IsShown() and grid.gridSpacing or nil,
-			SNAP_RANGE / UIParent:GetEffectiveScale(), low, high)
-		if snap then
-			table.insert(labels, ns:DescribeScreenSnap(snap))
-		end
-		return to
+	if snapX then
+		table.insert(labels, ns:DescribeScreenSnap(snapX))
 	end
-	local snapX, snapY
-	if EditModeManagerFrame:IsSnapEnabled() then
-		snapX = Snapped(x, self:GetWidth(), halfWidth, "LEFT", "RIGHT")
-		snapY = Snapped(y, self:GetHeight(), halfHeight, "BOTTOM", "TOP")
+	if snapY then
+		table.insert(labels, ns:DescribeScreenSnap(snapY))
 	end
-	Pin(snapX or Round(x), snapY or Round(y), #labels > 0 and ns:JoinSnapLabels(labels) or nil)
+	Pin(snapX and x + snapX.move or Round(x), snapY and y + snapY.move or Round(y),
+		#labels > 0 and ns:JoinSnapLabels(labels) or nil)
 	if selected then
 		PlaceOptions()
 	end

@@ -93,6 +93,12 @@ function World:buildGlobals()
 		end,
 	})
 	world.time = 0
+	-- Blizzard_SharedXMLBase/PixelUtil.lua: rounds to whole pixels; here a unit is a pixel, and nothing is rounded.
+	set("PixelUtil", {
+		GetNearestPixelSize = function(size)
+			return size
+		end,
+	})
 	set("GetTime", function()
 		return world.time
 	end)

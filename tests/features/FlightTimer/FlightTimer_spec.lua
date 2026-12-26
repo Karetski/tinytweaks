@@ -2,6 +2,7 @@
 
 local wow = require("emulator.wow")
 local A = require("support.assert")
+local H = require("features.FlightTimer.helpers")
 
 -- Slots on the test's flight map. Bundled Horde times (FlightTimes.lua): Orgrimmar (23) to Crossroads
 -- (25), and on to Ratchet (80); 9001 and 9002 are in no table.
@@ -762,6 +763,71 @@ test("given_the_grid_when_the_bar_is_dropped_near_its_lines_then_it_snaps_to_the
 	selectBar(again)
 	A.eq({ offset(again) }, { 410, -140 })
 	A.truthy(again:findText(position(again), "Grid line"))
+end)
+
+-- Holds the bar with its center at x, y from the screen's, for a few frames.
+local function holdAt(world, x, y)
+	local fromX, fromY = offset(world)
+	local scale = bar(world):GetScale()
+	world:holdFrame(bar(world), (x - fromX) / scale, (y - fromY) / scale)
+	world:renderFrames(3)
+end
+
+test("given_the_grid_when_the_bar_is_dragged_then_lines_show_what_it_would_snap_to_until_it_is_dropped", function()
+	-- Given
+	local world = setup()
+	world:setEditModeGrid(100)
+	world:setEditMode(true)
+	selectBar(world)
+	A.eq(H.guides(world), {}, "before the drag")
+	-- When / Then: its center to a line each way
+	holdAt(world, 203, -98)
+	A.eq(H.guides(world), { x = 200, y = -100 })
+	-- Its left side to the line at 300, and nothing for its height
+	holdAt(world, 413, -140)
+	A.eq(H.guides(world), { x = 300 })
+	holdAt(world, 455, -140)
+	A.eq(H.guides(world), {}, "near nothing")
+	-- The left edge of the screen, 960 from its center, with the bar's side
+	holdAt(world, -845, -140)
+	A.eq(H.guides(world), { x = -960 })
+	-- And what the lines show is where it goes
+	holdAt(world, 203, -98)
+	world:dropFrame(bar(world))
+	A.eq({ offset(world) }, { 200, -100 })
+	world:renderFrames(1)
+	A.eq(H.guides(world), {}, "dropped")
+end)
+
+test("given_snap_off_when_the_bar_is_dragged_then_no_line_shows", function()
+	-- Given
+	local world = setup()
+	world:setEditModeGrid(100, false)
+	world:setEditMode(true)
+	selectBar(world)
+	-- When
+	holdAt(world, 203, -98)
+	-- Then
+	A.eq(H.guides(world), {})
+end)
+
+test("given_the_bar_held_when_edit_mode_closes_then_its_lines_go", function()
+	for _, flying in ipairs({ false, true }) do -- in flight the bar stays on screen
+		-- Given
+		local world = setup()
+		if flying then
+			takeOff(world, CROSSROADS)
+		end
+		world:setEditModeGrid(100)
+		world:setEditMode(true)
+		selectBar(world)
+		holdAt(world, 203, -98)
+		-- When
+		world:setEditMode(false)
+		world:renderFrames(1)
+		-- Then
+		A.eq(H.guides(world), {}, flying and "in flight" or "not in flight")
+	end
 end)
 
 test("given_a_scaled_bar_when_dropped_near_a_grid_line_then_its_side_on_screen_snaps", function()

@@ -25,3 +25,12 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   `PLAYER_ENTERING_WORLD` is a reload's. `GetTime` goes on across a reload; after a logout nobody knows how
   much of the flight is left, so it is dropped. *Why:* it gives a
   countdown from the first flight without touching Blizzard's Edit Mode state.
+- **D25. The lines that show what the dragged bar snaps to are TinyTweaks' own.** Blizzard draws them for its frames
+  from `EditModeManagerFrame`'s `OnUpdate`, out of a pool of its own, for the frame in its `snapPreviewFrame` field.
+  Setting that field, or acquiring from the pool, would write Blizzard's state, and its magnetism expects methods that only system
+  frames have. So the bar has a line for each direction, a red texture across the screen at the grid line, edge or
+  middle it would snap to. The same function finds what the bar snaps to when it is dropped, so the lines can't promise something else.
+  The lines have to follow the cursor, so an `OnUpdate` (T3) runs from the start of the drag until the drop, or until
+  the bar hides or Edit Mode closes. It isn't throttled, since late lines would point at the wrong place; it
+  returns at once while the bar is held still, and allocates nothing (its budgets pin both). *Why:* without the lines the
+  bar jumps when it is dropped, and nothing said where to.

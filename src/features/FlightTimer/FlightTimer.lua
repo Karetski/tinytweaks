@@ -16,7 +16,8 @@
 	  * Edit Mode: while it is open the bar shows, with a sample when not in flight, highlighted like
 	    Blizzard's frames. Drag it to move it; click it for its options. It isn't one of Blizzard's
 	    Edit Mode systems: changes are saved at once, and Save and Revert don't cover them. Dropped, it
-	    snaps to the grid and the screen as they do, if Edit Mode's Snap is on, but not to other frames.
+	    snaps to the grid and the screen as they do, if Edit Mode's Snap is on, but not to other frames; lines
+	    show what to during the drag, as for them.
 	  * The check box is in a TinyTweaks section below Edit Mode's window, there also while the timer is off.
 
 	Stored, account-wide: TinyTweaksDB.flightTimer = { show = false }, absent while on;
@@ -38,10 +39,12 @@
 	NineSliceUtil.ApplyLayout writes only on the frame it is given, which is TinyTweaks' own.
 
 	Performance: an OnUpdate, throttled to TICK seconds, runs only between a click on the flight map and
-	the landing, and after a reload during a flight (decision D20). It sets the text only when the shown second changes.
+	the landing, and after a reload during a flight (decision D20). Another runs during a drag of the bar in Edit
+	Mode (decision D25); it allocates nothing, and does nothing while the bar is held still. The first sets the text only when the shown second changes.
 
 	Files: this one has what is stored and decides what shows; Routes.lua knows how long a route takes, Flight.lua
-	follows the flight, Bar.lua draws the bar, and EditMode.lua is everything in Edit Mode.
+	follows the flight, Bar.lua draws the bar, Snapping.lua finds and shows what a dragged bar snaps to, and
+	EditMode.lua is everything else in Edit Mode.
 ]]
 
 local _, ns = ...

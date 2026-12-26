@@ -125,7 +125,7 @@ Shows a bar while you're on a flight path, with where you're flying to and the t
 - On any other new route the bar stays full and counts up. After that flight, it knows the time.
 - The Frequent Flier perk is taken into account.
 
-To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout as soon as you change them; Edit Mode's Save and Revert buttons don't affect them.
+To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode, and red lines show where while you drag it. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout as soon as you change them; Edit Mode's Save and Revert buttons don't affect them.
 
 It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweaks** at the bottom of the Edit Mode window. The times it learned are kept.
 
@@ -169,7 +169,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - When not all tracked quests fit, the game picks which ones show in its own order, not by zone. With a gamepad, you also move through the quests in that order, including the ones in a collapsed zone, which you can't see.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
 - The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
-- The flight timer doesn't snap to other frames in Edit Mode, and shows no preview line while you drag it.
+- The flight timer doesn't snap to other frames in Edit Mode.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - **One price in tooltips** and TinyTweaks' own vendor price only take notice of addons that load before TinyTweaks, in alphabetical order, and that label their price in English or in the game's words.
 - Items in the profession windows, the item picked in the auction house, items shown inside another tooltip and the rewards for queueing in the group finder get no item details on their icons.

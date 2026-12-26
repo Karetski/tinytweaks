@@ -65,16 +65,26 @@ function World:dragSlider(sliderTemplate, value)
 	thumb.dragging = false
 end
 
--- Drags a movable frame by dx, dy and drops it: the client moves it with the cursor between
+-- Drags a movable frame by dx, dy, without dropping it: the client moves it with the cursor between
 -- StartMoving and StopMovingOrSizing and leaves it anchored by its bottom left to UIParent's.
-function World:dragFrame(frame, dx, dy)
+function World:holdFrame(frame, dx, dy)
 	local s = self.ws[frame]
 	assert(s.dragButtons and s.dragButtons[1] == "LeftButton", "frame isn't draggable with the left button")
-	self:runScript(frame, "OnDragStart", "LeftButton")
-	assert(s.moving, "the frame didn't start moving")
+	if not s.moving then
+		self:runScript(frame, "OnDragStart", "LeftButton")
+		assert(s.moving, "the frame didn't start moving")
+	end
 	local left, bottom = frame:GetLeft(), frame:GetBottom()
 	s.points = { { "BOTTOMLEFT", self.UIParent, "BOTTOMLEFT", left + dx, bottom + dy } }
+end
+
+function World:dropFrame(frame)
 	self:runScript(frame, "OnDragStop")
+end
+
+function World:dragFrame(frame, dx, dy)
+	self:holdFrame(frame, dx, dy)
+	self:dropFrame(frame)
 end
 
 -- The Escape key with no text box focused (Blizzard_GameMenuEsc.lua:109 ToggleGameMenu): the panel

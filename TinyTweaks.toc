@@ -41,6 +41,7 @@ src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\Routes.lua
 src\features\FlightTimer\Flight.lua
 src\features\FlightTimer\Bar.lua
+src\features\FlightTimer\Snapping.lua
 src\features\FlightTimer\EditMode.lua
 src\features\ItemGlow\ItemGlow.lua
 src\features\LootInfo\LootInfo.lua
