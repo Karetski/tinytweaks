@@ -5,10 +5,13 @@
 local wow = require("emulator.base")
 local World = wow.World
 
+-- Templates that add nothing the addon or a test looks at.
+local PLAIN = { InputBoxTemplate = true, UIPanelButtonTemplate = true, UIPanelCloseButtonNoScripts = true,
+	DialogBorderTemplate = true, DialogBorderTranslucentTemplate = true }
+
 function World:applyTemplate(obj, template)
 	local world = self
-	if template == nil or template == "InputBoxTemplate" or template == "UIPanelButtonTemplate"
-		or template == "DialogBorderTranslucentTemplate" or template == "UIPanelCloseButtonNoScripts" then
+	if template == nil or PLAIN[template] then
 		return
 	end
 	-- Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3: fills its parent, hidden until it runs.

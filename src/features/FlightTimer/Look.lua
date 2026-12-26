@@ -6,9 +6,6 @@ local _, ns = ...
 
 local M = ns.FlightTimer
 
-local QUESTION = "The flight timer has unsaved changes."
-local QUESTION_WIDTH, QUESTION_HEIGHT = 320, 100
-
 local followsSaves = false -- whether this client tells when Edit Mode saves; if not, changes are stored at once
 
 -- { key = the layout's, look = all of layout.flightTimer as it would be saved }, or nil.
@@ -89,29 +86,45 @@ local function Answer(save)
 	M.PlaceBar()
 end
 
-local function CreateButton(text, point, x, save)
+local function CreateButton(point, x, width, save)
 	local button = CreateFrame("Button", nil, question, "UIPanelButtonTemplate")
-	button:SetSize(120, 22)
-	button:SetPoint(point, x, 20)
-	button:SetText(text)
+	button:SetSize(width, 22)
+	button:SetPoint(point, x, 25)
 	button:SetScript("OnClick", function()
 		Answer(save)
 	end)
+	return button
 end
 
+-- Looks like Blizzard's question (EditModeUnsavedChangesDialog, EditModeDialogs.xml) and is where it shows (StaticPopup.lua,
+-- StaticPopup_SetUpPosition), without its Cancel.
 local function CreateQuestion()
 	question = CreateFrame("Frame", nil, UIParent)
 	question:SetFrameStrata("DIALOG")
-	question:SetSize(QUESTION_WIDTH, QUESTION_HEIGHT)
-	question:SetPoint("CENTER")
+	question:SetFrameLevel(100)
+	question:SetSize(450, 130)
+	question:SetPoint("TOP", 0, -135)
 	question:EnableMouse(true)
-	local border = CreateFrame("Frame", nil, question, "DialogBorderTranslucentTemplate")
+	local border = CreateFrame("Frame", nil, question, "DialogBorderTemplate")
 	border:SetAllPoints()
-	local text = question:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	text:SetPoint("TOP", 0, -25)
-	text:SetText(QUESTION)
-	CreateButton("Save", "BOTTOMLEFT", 30, true)
-	CreateButton("Discard", "BOTTOMRIGHT", -30, false)
+	question.Title = question:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	question.Title:SetPoint("TOP", 0, -25)
+	question.Title:SetWidth(400)
+	question.Save = CreateButton("BOTTOMLEFT", 25, 160, true)
+	question.Discard = CreateButton("BOTTOMRIGHT", -25, 160, false)
+end
+
+-- In Blizzard's words: Edit Mode is still open after another layout was picked, and closed otherwise.
+local function ShowQuestion()
+	if not question then
+		CreateQuestion()
+	end
+	local switched = EditModeManagerFrame:IsShown()
+	question.Title:SetText(switched and HUD_EDIT_MODE_UNSAVED_CHANGES_LAYOUT_CHANGE_DIALOG_TITLE
+		or HUD_EDIT_MODE_UNSAVED_CHANGES_EXIT_DIALOG_TITLE)
+	question.Save:SetText(switched and HUD_EDIT_MODE_SAVE_AND_SWITCH or HUD_EDIT_MODE_SAVE_AND_EXIT)
+	question.Discard:SetText(switched and HUD_EDIT_MODE_SWITCH or HUD_EDIT_MODE_EXIT)
+	question:Show()
 end
 
 -- Edit Mode is done with the draft's layout without saving it. Asks about it, unless Blizzard has just asked.
@@ -122,10 +135,7 @@ local function LeaveDraft()
 		return
 	end
 	asked = left
-	if not question then
-		CreateQuestion()
-	end
-	question:Show()
+	ShowQuestion()
 end
 
 -- Following Edit Mode ----------------------------------------------------------------------------

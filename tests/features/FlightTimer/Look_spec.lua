@@ -4,7 +4,6 @@ local wow = require("emulator.wow")
 local A = require("support.assert")
 local H = require("features.FlightTimer.helpers")
 
-local QUESTION = "The flight timer has unsaved changes."
 
 local function stored(world, layout)
 	local data = world:saved().layouts[layout or "1:Main"]
@@ -41,8 +40,12 @@ end
 -- TinyTweaks' own question, while it shows.
 local function isAsking(world)
 	for _, frame in ipairs(world.created) do
-		if frame:IsVisible() and world:state(frame).parent == world.UIParent and world:findText(frame, QUESTION) then
-			return true
+		if frame:IsVisible() and world:state(frame).parent == world.UIParent then
+			for _, title in ipairs({ "Unsaved changes. Exit?", "Unsaved changes. Switch?" }) do
+				if world:findText(frame, title) then
+					return true, title
+				end
+			end
 		end
 	end
 	return false
@@ -103,7 +106,7 @@ test("given_saved_changes_when_more_are_reverted_from_the_options_then_the_saved
 end)
 
 test("given_unsaved_changes_when_edit_mode_closes_then_it_asks_and_keeps_them_only_if_told_to", function()
-	for _, case in ipairs({ { "Save", true }, { "Discard", false } }) do
+	for _, case in ipairs({ { "Save and Exit", true }, { "Exit", false } }) do
 		-- Given
 		local world, before, there = dragged()
 		-- When
@@ -161,7 +164,8 @@ test("given_unsaved_changes_when_another_layout_is_picked_then_they_are_kept_for
 	-- Then
 	A.eq(place(world), before, "the other layout's place")
 	A.truthy(isAsking(world))
-	world:click(button(world, "Save"))
+	A.eq(select(2, isAsking(world)), "Unsaved changes. Switch?")
+	world:click(button(world, "Save and Switch"))
 	A.isNil(stored(world, "1:Other"))
 	world:switchLayout("Main")
 	A.eq(place(world), there)
