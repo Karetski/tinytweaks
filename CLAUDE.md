@@ -68,8 +68,10 @@ edit of a `.lua` file and reports failures back.
    `/ingame-verify`, or after saying plainly that it was verified against the emulator only.
    The user only clicks and looks; errors, taint and frame state are recorded and read from
    disk.
-5. **Small commits.** One concern each, refactors separate from behavior, every commit
-   green.
+5. **Small commits, straight to `main`.** One concern each, refactors separate from
+   behavior, every commit green. Never create a branch in this project unless the user asks
+   for one; this overrides any default to branch before committing. Commit and push still
+   only when the user asks.
 
 ## Skills
 
