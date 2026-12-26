@@ -7,11 +7,27 @@ local World = wow.World
 
 -- Templates that add nothing the addon or a test looks at.
 local PLAIN = { InputBoxTemplate = true, UIPanelButtonTemplate = true, UIPanelCloseButtonNoScripts = true,
-	DialogBorderTranslucentTemplate = true }
+	DialogBorderTemplate = true, DialogBorderTranslucentTemplate = true }
 
-function World:applyTemplate(obj, template)
+function World:applyTemplate(obj, templates)
+	for template in (templates or ""):gmatch("[^,%s]+") do
+		self:applyOneTemplate(obj, template)
+	end
+end
+
+function World:applyOneTemplate(obj, template)
 	local world = self
-	if template == nil or PLAIN[template] then
+	if PLAIN[template] then
+		return
+	end
+	-- Blizzard_FrameXML/SecureTemplates.xml:13: a click does the button's secure action, outside combat only; see world:click.
+	-- Addon code may set its attributes.
+	if template == "InsecureActionButtonTemplate" then
+		local attributes = {}
+		self.ws[obj].attributes = attributes
+		function obj.SetAttribute(_, name, value)
+			attributes[name] = value
+		end
 		return
 	end
 	-- Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3: fills its parent, hidden until it runs.

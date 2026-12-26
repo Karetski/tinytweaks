@@ -248,7 +248,7 @@ A module has the same order everywhere, so a reader always knows where to look:
 1. **Doc block**: what the feature does, the model (what is stored, when it applies, when
    it invalidates), **Taint notes** (which Blizzard code it touches and why that is safe).
 2. **Registration**: `local M = {}; table.insert(ns.modules, M)`.
-3. **Constants and storage access** (`Get…(create)` accessors over `ns:GetLayoutDB`).
+3. **Constants and storage access** (`Get…` accessors over `ns:GetLayoutDB`, `Store…` functions for `ns:ChangeLayout`).
 4. **Compute**: pure helpers (P4).
 5. **Apply**: widget calls, combat guards, deferral.
 6. **Blizzard hooks**: the post-hook bodies.
@@ -266,7 +266,8 @@ ADDON_LOADED(TinyTweaks)  → TinyTweaksDB initialized → each module:Init() in
     → create panels (parented to UIParent), hook the settings dialog
 Blizzard runs its own code   → our post-hook reads state → compute → apply
 In combat, protected frame   → mark pending → PLAYER_REGEN_ENABLED → apply
-Layout switch / revert       → UpdateSystems post-hook → re-validate every delta
+Change in Edit Mode          → ns:ChangeLayout → draft → shown at once, stored when Edit Mode saves
+Layout switch / revert       → draft dropped → UpdateSystems post-hook → re-validate every delta
 ```
 
 ### Storage
@@ -275,7 +276,7 @@ Layout switch / revert       → UpdateSystems post-hook → re-validate every d
 TinyTweaksDB = {
 	layouts = {
 		-- "<layoutType>:<layoutName>", plus ":<character>-<realm>" for character layouts
-		[layoutKey] = { [key] = ... }, -- per Edit Mode layout: ns:GetLayoutDB
+		[layoutKey] = { [key] = ... }, -- per Edit Mode layout: ns:GetLayoutDB to read, ns:ChangeLayout to change
 	},
 	[key] = { ... }, -- account-wide: ns.AccountSettings
 }
@@ -331,6 +332,7 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   taints the settings dialog, after which unit frame code fails on secret values until
   `/reload`. *One exception:* the flight timer calls the manager's `ClearSelectedSystem`, outside combat only, so
   that selecting it closes the options of a selected Blizzard frame, as selecting another Blizzard frame does.
+  The question about unsaved changes (D27) calls it too, as Blizzard does before its own.
   Blizzard does that function's work through a secure delegate then (`EditModeManager.lua`), which runs it
   untainted whoever calls it. In combat it would run tainted, so the timer's options don't open instead.
 - **D5. Storage is keyed per Edit Mode layout; character layouts include character and
@@ -380,7 +382,7 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   because it changes the order of the player's quests, not only how they look.
 - **D21. Per-layout data follows its layout.** Storage is keyed by the layout's name (D5), because Blizzard
   gives layouts no lasting ID. So a rename moves the data, a copy (saving changes to a preset included)
-  gets its own, a delete removes it, and an imported layout starts without any. `Layouts.lua` notes the layouts
+  gets its own, a delete removes it, and an imported layout starts without any. `LayoutSaves.lua` notes the layouts
   when Blizzard's manager opens the dialog for one of these, and compares them with the layouts at the next
   save, in a post-hook on `PrepareSystemsForSave`. *Why:* that is the save's first step, so the data is in
   place before the client applies the layouts; a post-hook on `RenameLayout` or `MakeNewLayout` runs after
@@ -391,6 +393,25 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   since a hard limit leads to bad splits, and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
   still above the cap. *Why:* with every file at the root, nothing showed what was shared and what belonged to one
   feature, and lists of files in the docs had to be edited with every feature.
+- **D27. Changes in Edit Mode are a draft, saved, reverted and asked about like Blizzard's.** TinyTweaks' offsets, typed sizes, raid
+  grid and flight timer sit among Blizzard's own settings, so players expect one Save and one Revert for all of them. Storing
+  at once also lost data: a drag drops a frame's offset, and reverting the drag didn't bring it back. So while Edit Mode is
+  open, `ns:ChangeLayout` changes a draft of the layout's data, and `ns:GetLayoutDB` reads it.
+  Blizzard's list of unsaved changes can't have ours: its `hasActiveChanges` flag is read by the code that saves, closes and
+  switches layouts, which would then run tainted (P2). Its buttons are enabled for a draft with `SetEnabled`, a widget call
+  whose scripts only change textures, and a click runs Blizzard's code. The draft is stored in `PrepareSystemsForSave`, the first step
+  of every save, and dropped in `InitSystemAnchors`, with which every layout Blizzard applies begins: after a revert, as Edit
+  Mode closes, on a switch. Its own unsaved changes are gone at that point too, and the features find the stored data as it goes
+  through its frames, so a revert needs no code of theirs. Only a single frame's revert does (`ns:AddFramePart`).
+  Blizzard asks about unsaved changes only when it has some; its answer then counts for ours. When only TinyTweaks has changes,
+  a button without looks lies over the X, with Escape bound to it, and asks in Blizzard's looks and words before anything closes.
+  The answers press Blizzard's own buttons through `InsecureActionButtonTemplate`, so its code closes and saves untainted.
+  Two differences remain. A layout picked in the list is switched before anything of ours can run, so the question comes
+  right after, and Cancel switches back. In combat bindings can't change and buttons can't be pressed for the player, so closing
+  keeps the changes. Rejected: setting Blizzard's flag; asking only after Edit Mode has closed, which has no way back; keeping
+  changes on closing without a question. All three were considered or tried for the flight timer. The button over the X has a global name
+  (`TinyTweaksEditModeClose`), because a binding needs one. *Why:* anything between storing at once and behaving like
+  Blizzard's settings was confusing in use.
 
 ## Sources
 

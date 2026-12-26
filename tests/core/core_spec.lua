@@ -118,18 +118,21 @@ test("given_no_storage_for_the_layout_when_reading_without_create_then_nothing_i
 	A.eq(world:saved().layouts, {})
 end)
 
-test("given_no_storage_for_the_layout_when_reading_with_create_then_one_table_per_layout_is_kept", function()
+test("given_no_storage_for_the_layout_when_it_is_changed_then_each_layout_keeps_its_own_data", function()
 	-- Given
-	local world, ns = loaded()
+	local world = wow.new()
+	local ns = world:loadAddon()
+	A.isNil(ns:GetLayoutDB(), "nothing yet")
+	local function set(data, value)
+		data.x = value
+	end
 	-- When
-	local first = ns:GetLayoutDB(true)
-	local second = ns:GetLayoutDB(true)
+	ns:ChangeLayout(set, 1)
 	world:switchLayout("Other")
-	local other = ns:GetLayoutDB(true)
 	-- Then
-	A.truthy(first == second, "same table for the same layout")
-	A.truthy(first ~= other, "a different table for another layout")
-	A.eq(world:saved().layouts, { [ns:GetLayoutKey()] = {}, ["1:Main"] = {} })
+	A.isNil(ns:GetLayoutDB())
+	ns:ChangeLayout(set, 2)
+	A.eq(world:saved().layouts, { ["1:Main"] = { x = 1 }, ["1:Other"] = { x = 2 } })
 end)
 
 test("given_the_addon_when_it_prints_then_the_message_has_the_addon_prefix", function()

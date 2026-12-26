@@ -52,10 +52,12 @@ test("given_tweaks_in_a_layout_when_they_are_looked_up_then_no_key_is_built_agai
 	local world = wow.new()
 	local ns = world:loadAddon()
 	local frame = world:addSystemFrame(wow.frames.target())
-	ns:GetLayoutDB(true)
+	ns:ChangeLayout(function(data)
+		data.x = 1
+	end)
 	-- When
 	local cost = measure.allocatedKB(function()
-		ns:GetLayoutDB(false)
+		ns:GetLayoutDB()
 		ns.SystemKey(frame)
 	end, 200)
 	-- Then

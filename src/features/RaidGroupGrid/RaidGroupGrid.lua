@@ -74,17 +74,18 @@ local function MigrateAll()
 	end
 end
 
-function M.GetConfig(create)
-	local layout = ns:GetLayoutDB(create)
-	if not layout then
-		return DEFAULTS
-	end
-	local cfg = layout.groupGrid
-	if not cfg and create then
-		cfg = CopyTable(DEFAULTS)
-		layout.groupGrid = cfg
-	end
-	return cfg or DEFAULTS
+function M.GetConfig()
+	local layout = ns:GetLayoutDB()
+	return layout and layout.groupGrid or DEFAULTS
+end
+
+local function StoreConfig(layout, key, value)
+	layout.groupGrid = layout.groupGrid or CopyTable(DEFAULTS)
+	layout.groupGrid[key] = value
+end
+
+function M.SetConfig(key, value)
+	ns:ChangeLayout(StoreConfig, key, value)
 end
 
 function M:IsActive()
@@ -193,6 +194,14 @@ function M:Init()
 			end)
 
 			M.CreatePanel(EditModeSystemSettingsDialog)
+			ns:AddFramePart(function(frame)
+				return frame == CompactRaidFrameContainer and "groupGrid" or nil
+			end, function(frame)
+				if frame == CompactRaidFrameContainer then
+					M:Refresh()
+					M:UpdatePanel()
+				end
+			end)
 			hooksecurefunc(EditModeSystemSettingsDialog, "UpdateSettings", function()
 				M:UpdatePanel()
 			end)

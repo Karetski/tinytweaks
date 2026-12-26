@@ -118,7 +118,8 @@ coding conduct named above comes from the same place.
 ## Conventions
 
 - Lua 5.1. Tabs. Everything `local`; the only globals are `TinyTweaksDB`, the settings
-  window's frame name (decision D14), and `SLASH_TINYTWEAKS_WAY1` and `TomTom` (decision D22).
+  window's frame name (decision D14), the name of the button over Edit Mode's X (decision D27), and
+  `SLASH_TINYTWEAKS_WAY1` and `TomTom` (decision D22).
 - Each module: `local M = {}; table.insert(ns.modules, M)` and an `M:Init()`.
 - Blizzard API: probe before use (`Enum.X and Enum.X.Y`, `type(obj.Method) == "function"`).
 - Player-facing text: short, plain, Blizzard's tone; numbers without trailing zeros;

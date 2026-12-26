@@ -117,10 +117,28 @@ function World:createEditModeGlobals()
 	end)
 end
 
+-- What Blizzard has saved for a frame, which a revert brings back.
+local function saveFrame(world, frame)
+	local s = world.ws[frame]
+	local raw = {}
+	for setting, def in pairs(s.settings) do
+		raw[setting] = def.raw
+	end
+	s.saved = { anchorInfo = wow.deepcopy(frame.systemInfo.anchorInfo),
+		isInDefaultPosition = frame.systemInfo.isInDefaultPosition, raw = raw }
+	s.changed = false
+end
+
+local function queueRevert(world, frame)
+	local s = world.ws[frame]
+	s.nextChange, s.changed = wow.deepcopy(s.saved), false
+end
+
 -- Saving and reverting: the manager's two buttons, enabled while a frame has changes that aren't saved
 -- (hasActiveChanges, EM:272-297), and the question Blizzard asks before they would be lost (ED:408-478). A button calls the
--- function it was given at load (EM:57), so a hook on the manager's field misses a click on Revert All Changes. Closing Edit
--- Mode always reverts (EM:119). What Blizzard's own frames go back to isn't modelled.
+-- function it was given at load (EM:57), so a hook on the manager's field misses a click on Revert All Changes; what
+-- that calls on the manager itself is hooked. Closing Edit Mode always reverts (EM:119). The X and Escape run the same
+-- function (EM:12, EM:47).
 function World:createUnsavedChanges(manager)
 	local world = self
 	local function button(parent, key, text, onClick)
@@ -142,7 +160,22 @@ function World:createUnsavedChanges(manager)
 	end, true)
 	self:defineMethod(manager, "RevertAllChanges", function(this)
 		this:ClearSelectedSystem()
-		world:applyLayoutData({})
+		for _, frame in ipairs(this.registeredSystemFrames) do
+			queueRevert(world, frame)
+		end
+		world:applyLayoutData()
+	end, true)
+	-- EM:407: one frame's; EM:283 then counts the others' changes again.
+	self:defineMethod(manager, "RevertSystemChanges", function(this, frame)
+		if world.ws[frame].settings then -- the emulator's raid container isn't a system frame
+			queueRevert(world, frame)
+			frame:UpdateSystem(world:nextSystemInfo(frame))
+		end
+		local has = false
+		for _, other in ipairs(this.registeredSystemFrames) do
+			has = has or world.ws[other].changed or false
+		end
+		this:SetHasActiveChanges(has)
 	end, true)
 	self:defineMethod(manager, "SaveLayoutChanges", function(this)
 		if world.layout.layoutType == world.Enum.EditModeLayoutType.Preset then
@@ -165,6 +198,16 @@ function World:createUnsavedChanges(manager)
 			world.unsavedDialog:Hide() -- OnEditModeExit (ED:426)
 		end)
 	end
+	self:bset(manager, "onCloseCallback", function()
+		if manager:HasActiveChanges() then
+			manager:ShowRevertWarningDialog()
+		else
+			manager:Hide()
+		end
+	end)
+	button(manager, "CloseButton", "", function()
+		manager.onCloseCallback()
+	end)
 
 	local dialog = self:newWidget("Frame", "EditModeUnsavedChangesDialog", self.UIParent, true)
 	self.unsavedDialog = dialog
@@ -190,6 +233,17 @@ function World:createUnsavedChanges(manager)
 	button(dialog, "CancelButton", "Cancel", function()
 		dialog:Hide()
 	end)
+	self:newWidget("Frame", "EditModeLayoutDialog", self.UIParent, true)
+	self.ws[self.G.EditModeLayoutDialog].shown = false
+	-- The client switches layouts and reports it with EDIT_MODE_LAYOUTS_UPDATED (assumed: a moment later).
+	rawset(self.G, "C_EditMode", {
+		SetActiveLayout = function(index)
+			world:runNextFrame(function()
+				world.layout = world.layouts[index]
+				world:applyLayoutData()
+			end)
+		end,
+	})
 end
 
 function World:createEditMode()
@@ -224,9 +278,20 @@ function World:createEditMode()
 	-- EM:1655-1668: the manager prepares its frames, then hands the layouts to the client, which reports
 	-- them back with EDIT_MODE_LAYOUTS_UPDATED. Whether that comes before SaveLayouts returns isn't known;
 	-- here it does, which leaves an addon the least time.
-	self:defineMethod(manager, "PrepareSystemsForSave", function() end, true)
+	-- ET:107: a frame that isn't in its default position and always uses a top left anchor (the party and raid frames) is
+	-- pinned to where it is on screen.
+	self:defineMethod(manager, "PrepareSystemsForSave", function(this)
+		for _, frame in ipairs(this.registeredSystemFrames) do
+			if frame.alwaysUseTopLeftAnchor and not frame:IsInDefaultPosition() then
+				frame:BreakFrameSnap()
+			end
+		end
+	end, true)
 	self:defineMethod(manager, "SaveLayouts", function(this)
 		this:PrepareSystemsForSave()
+		for _, frame in ipairs(this.registeredSystemFrames) do
+			saveFrame(world, frame)
+		end
 		world:applyLayoutData({})
 		if world.unsavedDialog:IsShown() then
 			world.unsavedDialog.Proceed() -- on "EditMode.SavedLayouts" (ED:418)
@@ -266,7 +331,7 @@ function World:createEditMode()
 	-- EM:770: outside combat a secure delegate does the work, so an addon's call doesn't taint it; in
 	-- combat it would run tainted.
 	self:defineMethod(manager, "ClearSelectedSystem", function()
-		if world.combat then
+		if world.combat and world.depth == 1 then -- called by addon code: this runs one level deep
 			world:violation("taint: addon called ClearSelectedSystem in combat")
 		end
 		world.dialog:Hide()
@@ -323,6 +388,7 @@ function World:createEditMode()
 			end
 		end
 		if changed then
+			world.ws[frame].changed = true
 			this:SetHasActiveChanges(true)
 			info.isInDefaultPosition = false
 			if world.dialog then
@@ -422,6 +488,21 @@ function World:createEditMode()
 	-- ED:556: UpdateSettings, UpdateButtons, UpdateExtraButtons, UpdateSizeAndAnchors.
 	self:defineMethod(dialog, "UpdateDialog", function(this, frame)
 		this:UpdateSettings(frame)
+		this:UpdateButtons(frame)
+	end, true)
+	-- ED:645, ED:683.
+	local revert = self:newWidget("Button", nil, dialog, true)
+	revert:SetText("Revert Changes")
+	self.ws[revert].scripts.OnClick = function()
+		world:blizzard(function()
+			manager:RevertSystemChanges(dialog.attachedToSystem)
+		end)
+	end
+	self:bset(dialog, "Buttons", { RevertChangesButton = revert })
+	self:defineMethod(dialog, "UpdateButtons", function(this, frame)
+		if frame == this.attachedToSystem then
+			revert:SetEnabled(world.ws[frame].changed or false)
+		end
 	end, true)
 	-- ED:537: attach, update, then show.
 	self:defineMethod(dialog, "AttachToSystemFrame", function(this, frame)
@@ -462,6 +543,9 @@ function World:nextSystemInfo(frame)
 	end
 	for setting, def in pairs(s.settings) do
 		info.settings[setting] = def.raw
+	end
+	for setting, raw in pairs(change.raw or {}) do
+		info.settings[setting] = raw
 	end
 	for key, value in pairs(change.settings or {}) do
 		local setting = self:settingId(frame, key)
@@ -514,6 +598,7 @@ function World:addSystemFrame(spec)
 		frame.systemNameString = spec.systemName or spec.name
 		frame.isLocked = spec.locked or nil
 		frame.isManagedFrame = spec.managed or nil
+		frame.alwaysUseTopLeftAnchor = spec.alwaysTopLeft or nil
 		frame.systemInfo = {
 			-- ResetToDefaultPosition stores the default anchor in anchorInfo (ET:310).
 			anchorInfo = wow.deepcopy(spec.anchorInfo or s.defaultPoint),
@@ -698,6 +783,7 @@ function World:addSystemFrame(spec)
 		end
 		if def.raw ~= raw then
 			def.raw = raw
+			s.changed = true
 			if world.manager then
 				world.manager:SetHasActiveChanges(true) -- ET:412
 			end
@@ -779,6 +865,9 @@ function World:addSystemFrame(spec)
 		this:SetPoint(info.point, info.frame, info.relativePoint, 0, 0)
 	end, true)
 	-- ET:737 BreakFrameSnap: TOPLEFT of UIParent from the current rect, plus the nudge.
+	self:defineMethod(frame, "HasActiveChanges", function(this) -- ET:445
+		return world.ws[this].changed
+	end, false)
 	self:defineMethod(frame, "BreakFrameSnap", function(this, dx, dy)
 		local scale = this:GetScale()
 		local x = this:GetLeft() + (dx or 0)
@@ -806,6 +895,7 @@ function World:addSystemFrame(spec)
 			self.manager:RegisterSystemFrame(frame)
 		end
 	end)
+	saveFrame(self, frame)
 	return frame
 end
 

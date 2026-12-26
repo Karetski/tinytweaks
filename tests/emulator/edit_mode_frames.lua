@@ -65,6 +65,7 @@ wow.frames = {
 	party = function(extra)
 		local spec = unitFrame("PartyFrame", "Party", extra)
 		table.insert(spec.settings, opacitySetting())
+		spec.alwaysTopLeft = true -- PartyFrame.xml:10
 		return spec
 	end,
 	-- A managed frame (laid out by Blizzard's right-side container while in its default position).

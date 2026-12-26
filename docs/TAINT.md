@@ -20,7 +20,7 @@ hooksecurefunc*, and the Patch 12.0.0 API notes on secret values.
 | Addon frames parented to `UIParent`, anchored to a Blizzard frame | Parenting an addon frame to a Blizzard layout frame (the settings dialog, raid container, `MinimapCluster`) whose layout code iterates children |
 | Addon state in local tables keyed by the Blizzard frame (`applied[frame]`, weak-keyed `inputs[slider]`) | Storing addon state as fields on Blizzard frames, including pooled ones |
 | Deferring protected-frame work to `PLAYER_REGEN_ENABLED` | Moving, scaling or showing a protected frame while `InCombatLockdown()` |
-| `local` everything; the only globals are `TinyTweaksDB`, the settings window's name, appended to `UISpecialFrames` for Escape (decision D14), and `SLASH_TINYTWEAKS_WAY1` and `TomTom`, with `/way` in `SlashCmdList` (decision D22). Those two table writes are the only recorded exceptions to "never write a Blizzard table" | Any other global (it can collide with, or be read by, secure code); any other write into a Blizzard list or registry |
+| `local` everything; the only globals are `TinyTweaksDB`, the settings window's name, appended to `UISpecialFrames` for Escape (decision D14), the name of the button over Edit Mode's X (decision D27), and `SLASH_TINYTWEAKS_WAY1` and `TomTom`, with `/way` in `SlashCmdList` (decision D22). Those two table writes are the only recorded exceptions to "never write a Blizzard table" | Any other global (it can collide with, or be read by, secure code); any other write into a Blizzard list or registry |
 
 When in doubt, the question is: *will Blizzard's secure code ever read something this
 line wrote, or run because this line called it?* If yes, it is forbidden.

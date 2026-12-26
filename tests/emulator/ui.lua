@@ -39,7 +39,15 @@ function World:click(button)
 	if s.kind == "CheckButton" then
 		s.checked = not s.checked
 	end
+	self:runScript(button, "PreClick", "LeftButton", false)
+	-- SecureTemplates.lua:557, 802: a click on another button, as Blizzard's code. A CVar of the player's makes it act on the
+	-- press instead of the release unless useOnKeyDown says no.
+	if s.attributes and s.attributes.type == "click" and not self.combat then
+		assert(s.attributes.useOnKeyDown == false, "a secure action that depends on the player's ActionButtonUseKeyDown")
+		self:runScript(s.attributes.clickbutton, "OnClick", "LeftButton", false)
+	end
 	self:runScript(button, "OnClick", "LeftButton", false)
+	self:runScript(button, "PostClick", "LeftButton", false)
 end
 
 -- Hovers a region and returns the tooltip lines it showed.
@@ -92,8 +100,18 @@ end
 -- (UIParentPanelManager.lua:1106-1167); when it hid nothing, the game menu opens. Other handlers
 -- (Edit Mode, popups) and Blizzard's own panels aren't modelled. Returns whether a frame was hidden.
 function World:pressEscape()
+	local override = self.overrideBindings.ESCAPE
+	if override then
+		self:click(self.G[override.button])
+		return true
+	end
 	local found = false
 	self:blizzard(function()
+		if self.manager and self.manager:IsShown() then -- EM:12
+			self.manager.onCloseCallback()
+			found = true
+			return
+		end
 		for _, name in pairs(self.G.UISpecialFrames) do
 			local frame = rawget(self.G, name)
 			if frame and frame:IsShown() then

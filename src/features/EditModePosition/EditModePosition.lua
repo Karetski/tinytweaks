@@ -11,8 +11,9 @@
 	  * Moving the frame in Edit Mode (drag, arrow keys) makes a new pin and resets the offset to 0.
 	  * The offset only applies while Blizzard's stored anchor still equals the pin it was made for;
 	    resetting or re-pinning the frame drops it.
-	  * The offset is saved right away (SavedVariables); Edit Mode's Save button isn't involved.
-	    Without TinyTweaks, the frame sits at its pin.
+	  * The offset is saved and reverted with Edit Mode's own changes. Without TinyTweaks, the frame sits at its
+	    pin. Saving pins the party and raid frames where they are on screen, unless they are in their default
+	    position (Blizzard's PrepareForSave), so there the offset becomes part of the pin.
 
 	Stored per Edit Mode layout: layout.positions["<system>:<systemIndex>"] = { x, y, pin = { point,
 	relativeTo, relativePoint, offsetX, offsetY } (a copy of Blizzard's anchorInfo), label (what the frame
@@ -39,15 +40,15 @@ local panel
 -- layout.positions[systemKey] = { x, y, pin = { point, relativeTo, relativePoint, offsetX, offsetY }, label }
 -- `pin` is a copy of Blizzard's anchorInfo the record was made for; `label` describes what it snapped to.
 
-local function GetRecords(create)
-	local layout = ns:GetLayoutDB(create)
-	if not layout then
-		return nil
-	end
-	if not layout.positions and create then
-		layout.positions = {}
-	end
-	return layout.positions
+local function GetRecords()
+	local layout = ns:GetLayoutDB()
+	return layout and layout.positions
+end
+
+local function StoreRecord(layout, key, record)
+	local records = layout.positions or {}
+	records[key] = record
+	layout.positions = next(records) and records or nil
 end
 
 -- Whether Blizzard places the frame by its stored anchor alone also in its default position (decision D26). It lines up
@@ -86,7 +87,7 @@ end
 
 -- The record for the frame's current pin, or nil.
 local function GetRecord(frame)
-	local records = GetRecords(false)
+	local records = GetRecords()
 	local record = records and records[ns.SystemKey(frame)]
 	if record and SamePin(record.pin, GetAnchorInfo(frame)) then
 		return record
@@ -95,6 +96,8 @@ local function GetRecord(frame)
 end
 
 -- Applying -------------------------------------------------------------------------------
+
+local moved = setmetatable({}, { __mode = "k" }) -- frames that are away from their pin now → true
 
 -- Puts the frame at its pin plus the offset. Blizzard's anchor (the pin) must already be applied.
 local function MoveToOffset(frame, anchorInfo, dx, dy)
@@ -109,6 +112,7 @@ local function MoveToOffset(frame, anchorInfo, dx, dy)
 	local scale = frame:GetScale()
 	local setPoint = frame.SetPointBase or frame.SetPoint
 	setPoint(frame, point, relativeTo, relativePoint, (anchorInfo.offsetX + dx) / scale, (anchorInfo.offsetY + dy) / scale)
+	moved[frame] = (dx ~= 0 or dy ~= 0) or nil
 end
 
 -- After Blizzard anchored the frame. Without an offset it is where it belongs: Blizzard doesn't always
@@ -125,19 +129,31 @@ local function ApplyOffset(frame)
 	MoveToOffset(frame, GetAnchorInfo(frame), record.x or 0, record.y or 0)
 end
 
+-- Puts the frame where the data now says, without Blizzard having anchored it again.
+local function Settle(frame)
+	local anchorInfo, record = GetAnchorInfo(frame), GetRecord(frame)
+	local x, y = record and record.x or 0, record and record.y or 0
+	if not anchorInfo or (x == 0 and y == 0 and not moved[frame]) then
+		return
+	end
+	if InCombatLockdown() and frame:IsProtected() then
+		ns:RunAfterCombat(Settle, frame)
+		return
+	end
+	MoveToOffset(frame, anchorInfo, x, y)
+end
+
 local function SetOffset(frame, axis, value)
 	local anchorInfo = GetAnchorInfo(frame)
 	if not anchorInfo then
 		return
 	end
-	local records = GetRecords(true)
-	if not records then
-		return
-	end
 	-- No record for the current pin yet (pinned before TinyTweaks saw it): start one.
-	local record = GetRecord(frame) or { x = 0, y = 0, pin = CopyPin(anchorInfo) }
+	local record = CopyTable(GetRecord(frame) or { x = 0, y = 0, pin = CopyPin(anchorInfo) })
 	record[axis] = value
-	records[ns.SystemKey(frame)] = record
+	-- At its pin, a record is only good for what the frame snapped to.
+	local isNeeded = record.x ~= 0 or record.y ~= 0 or record.label ~= nil
+	ns:ChangeLayout(StoreRecord, ns.SystemKey(frame), isNeeded and record or nil)
 	MoveToOffset(frame, anchorInfo, record.x, record.y)
 end
 
@@ -191,7 +207,7 @@ local function GuessLabel(anchorInfo)
 end
 
 local function GetPinLabel(frame, anchorInfo)
-	local records = GetRecords(false)
+	local records = GetRecords()
 	local record = records and records[ns.SystemKey(frame)]
 	if frame.systemInfo.isInDefaultPosition then
 		return "Default position"
@@ -218,15 +234,8 @@ local function OnSystemPositionChange(frame)
 	local labels = snapsDuringMove[frame] or {}
 	snapsDuringMove[frame] = nil
 	local anchorInfo = GetAnchorInfo(frame)
-	local records = GetRecords(anchorInfo ~= nil)
-	if records then
-		local key = ns.SystemKey(frame)
-		if anchorInfo then
-			records[key] = { x = 0, y = 0, pin = CopyPin(anchorInfo), label = ns:JoinSnapLabels(labels) }
-		else
-			records[key] = nil
-		end
-	end
+	ns:FollowLayoutChange(StoreRecord, ns.SystemKey(frame),
+		anchorInfo and { x = 0, y = 0, pin = CopyPin(anchorInfo), label = ns:JoinSnapLabels(labels) } or nil)
 	M:UpdatePanel()
 end
 
@@ -237,7 +246,10 @@ local function HookSystemFrame(frame)
 		return
 	end
 	hookedFrames[frame] = true
-	hooksecurefunc(frame, "ApplySystemAnchor", ApplyOffset)
+	hooksecurefunc(frame, "ApplySystemAnchor", function(self)
+		moved[self] = nil
+		ApplyOffset(self)
+	end)
 	if type(frame.SnapToFrame) == "function" then
 		hooksecurefunc(frame, "SnapToFrame", OnSnapToFrame)
 	end
@@ -306,6 +318,12 @@ end
 function M:Init()
 	ns:WhenLoaded("Blizzard_EditMode", function()
 		ns:ForEachSystemFrame(HookSystemFrame)
+		ns:AddFramePart(function(frame)
+			return "positions", ns.SystemKey(frame)
+		end, function(frame)
+			Settle(frame)
+			M:UpdatePanel()
+		end)
 
 		local dialog = EditModeSystemSettingsDialog
 		panel = ns:CreatePositionPanel(dialog, CommitOffset, function()

@@ -98,16 +98,25 @@ function World:saveEditMode(newName)
 	end
 end
 
--- Closes Edit Mode with its X, or picks another layout in its list: with unsaved changes Blizzard asks first (EM:47,
--- EM:1350); answer that with a click on a button of world.unsavedDialog.
-function World:leaveEditMode(otherLayout)
+-- Clicks the X of Edit Mode's window: whatever is on top of it gets the click.
+function World:closeEditMode()
+	local target = self.manager.CloseButton
+	for _, frame in ipairs(self.created) do
+		if frame:IsVisible() and frame:GetNumPoints() > 0 and select(2, frame:GetPoint(1)) == target then
+			target = frame
+		end
+	end
+	self:click(target)
+end
+
+-- Picks another layout in the list of Edit Mode's window. With unsaved changes Blizzard asks first (EM:1350); answer that with a
+-- click on a button of world.unsavedDialog.
+function World:pickLayout(name)
 	self:blizzard(function()
 		if self.manager:HasActiveChanges() then
-			self.manager:ShowRevertWarningDialog(otherLayout)
-		elseif otherLayout then
-			self:switchLayout(otherLayout)
+			self.manager:ShowRevertWarningDialog(name)
 		else
-			self.manager:Hide()
+			self:switchLayout(name)
 		end
 	end)
 end

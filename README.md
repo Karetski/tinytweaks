@@ -4,6 +4,9 @@ Small tweaks for the native UI of World of Warcraft Forever (Interface 16001).
 
 ## Features
 
+### Saving in Edit Mode
+Everything TinyTweaks adds to Edit Mode (typed sizes, offsets, the raid grid, the flight timer) is saved like the game's own settings: changes show at once and are kept when you click **Save**. **Revert All Changes** undoes them, and so does **Revert Changes** for a single frame. If you close Edit Mode or pick another layout with unsaved changes, you're asked first.
+
 ### Finer Edit Mode values
 Edit Mode sliders only move in fixed steps. TinyTweaks adds an input box to some size, scale and opacity sliders, so you can type any value and press Enter:
 
@@ -25,7 +28,8 @@ Move a frame away from where it's pinned. A **Position** panel under the selecte
 For example, drag a frame until it snaps to the screen center, then set Y Offset to `-220` to move it straight down while it stays centered.
 
 - Dragging or nudging the frame pins it again and resets the offset to 0.
-- Offsets are saved per Edit Mode layout as soon as you change them; Edit Mode's Save button isn't needed. Blizzard's layout keeps only the pin, so without TinyTweaks the frame sits at its pin.
+- Offsets are saved per Edit Mode layout. Blizzard's layout keeps only the pin, so without TinyTweaks the frame sits at its pin.
+- When you save, the game pins the party and raid frames to where they are on screen, unless they're in their default position. Their offset is then 0 again, and they stay where they are.
 - The party, raid, player, target and focus frames can be offset from their default position too. Other frames in their default position have no pin until you drag them once; the panel says so.
 
 ### Raid group grid
@@ -125,7 +129,7 @@ Shows a bar while you're on a flight path, with where you're flying to and the t
 - On any other new route the bar stays full and counts up. After that flight, it knows the time.
 - The Frequent Flier perk is taken into account.
 
-To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode, and red lines show where while you drag it. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout, with Edit Mode's **Save** and **Revert All Changes** buttons, like the game's own frames; **Revert Changes** undoes only the bar's. If only the bar has unsaved changes when you close Edit Mode or pick another layout, they're kept.
+To change it, open Edit Mode: the bar shows there with a sample, at the top of the screen until you move it. Drag it to move it, or click it for its options: **Show destination**, **Scale** and **Width**, and the same **Position** panel other frames have, with **X Offset** and **Y Offset** from where you dropped it. It snaps to the grid and the screen when snapping is on in Edit Mode, and red lines show where while you drag it. **Reset To Default Position** puts it back at the top. They're saved per Edit Mode layout.
 
 It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweaks** at the bottom of the Edit Mode window. The times it learned are kept.
 
@@ -170,6 +174,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
 - The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
 - The flight timer doesn't snap to other frames in Edit Mode.
+- When only TinyTweaks has unsaved changes and you pick another layout, the game switches first and the question comes right after; **Cancel** switches back. If you close Edit Mode in combat, they're kept without a question.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - **One price in tooltips** and TinyTweaks' own vendor price only take notice of addons that load before TinyTweaks, in alphabetical order, and that label their price in English or in the game's words.
 - Items in the profession windows, the item picked in the auction house, items shown inside another tooltip and the rewards for queueing in the group finder get no item details on their icons.

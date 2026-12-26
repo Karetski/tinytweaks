@@ -7,13 +7,15 @@ player can notice; development tooling and refactors don't belong here.
 
 - The new features below are on from the start, right after installing or updating. Turn off the ones
   you don't want in the TinyTweaks settings.
+- Typed sizes, offsets, the raid grid and the flight timer are now saved with Edit Mode's **Save** button, undone with its
+  Revert buttons, and you're asked before unsaved changes are lost, as with the game's own settings.
+- Reverting a drag or a slider in Edit Mode brings back the offset or typed size it had replaced.
 - Reset settings to their defaults: one section with **Reset** next to its title, a whole tab with
   the arrow next to the window's X, or everything with **Reset All** on the General tab. Each asks for a
   second click to confirm, and what you changed in Edit Mode stays.
 - Flight timer: an orange bar during flight paths with where you're flying to and the time left. It knows
   most routes from the start and learns the rest, and corrects wrong times, as you fly. Open Edit Mode
-  to drag it, with red lines that show what it snaps to, and click it there to set its scale, width and offset or hide the destination; Edit Mode's Save and
-  Revert buttons work for it too. Turn it off by
+  to drag it, with red lines that show what it snaps to, and click it there to set its scale, width and offset or hide the destination. Turn it off by
   unchecking **Flight Timer** under TinyTweaks at the bottom of the Edit Mode window.
 - Pet frame: your pet's buffs and debuffs, with their remaining time and stacks, and a cast bar for
   its casts and channels, right below the pet frame. Turn them off with **Show pet buffs/debuffs** and

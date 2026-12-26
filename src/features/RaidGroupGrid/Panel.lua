@@ -25,7 +25,7 @@ local function OnConfigChanged()
 end
 
 local function SetConfig(key, value)
-	M.GetConfig(true)[key] = value
+	M.SetConfig(key, value)
 	OnConfigChanged()
 end
 
@@ -56,7 +56,7 @@ local function CreateColumnsRow(parent)
 	rowsText:SetPoint("LEFT", plus, "RIGHT", 8, 0)
 
 	local function Step(delta)
-		local columns = M.GetGridSize(M.GetConfig(true).columns) + delta
+		local columns = M.GetGridSize(M.GetConfig().columns) + delta
 		if columns >= 1 and columns <= NUM_RAID_GROUPS then
 			SetConfig("columns", columns)
 		end

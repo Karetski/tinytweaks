@@ -15,7 +15,7 @@
 	    taken. A click counts as a flight only if the player takes off within TAKEOFF_LIMIT seconds.
 	  * Edit Mode: while it is open the bar shows, with a sample when not in flight, highlighted like
 	    Blizzard's frames. Drag it to move it; click it for its options. It isn't one of Blizzard's
-	    Edit Mode systems, but its changes are saved and reverted with theirs (decision D27). Dropped, it
+	    Edit Mode systems, but its look is saved and reverted like the rest of a layout's data (decision D27). Dropped, it
 	    snaps to the grid and the screen as they do, if Edit Mode's Snap is on, but not to other frames; lines
 	    show what to during the drag, as for them.
 	  * The check box is in a TinyTweaks section below Edit Mode's window, there also while the timer is off.
@@ -32,9 +32,7 @@
 	section is only anchored to the manager, whose layout code iterates its children. SetAlpha, a plain
 	widget call, hides the manager's border art behind the section's, which goes around both. Post-hooks on
 	TakeTaxiNode and TaxiRequestEarlyLanding, on the Edit Mode manager's UpdateSystems and the dialog's
-	AttachToSystemFrame, and HookScript on the manager's OnShow and OnHide; for saving (decision D27), post-hooks on
-	the manager's functions that save, revert and count changes, HookScript on two of Blizzard's buttons, and
-	SetEnabled, a widget call, on its Save and Revert All Changes buttons; otherwise only getters
+	AttachToSystemFrame, and HookScript on the manager's OnShow and OnHide; otherwise only getters
 	and one Edit Mode function: the manager's ClearSelectedSystem, outside combat, where Blizzard runs it
 	through a secure delegate (EditModeManager.lua), so its work isn't tainted (decision D3).
 	The bar is never registered as an Edit Mode system, which would write Blizzard's list.
@@ -46,7 +44,7 @@
 
 	Files: this one has what is stored and decides what shows; Routes.lua knows how long a route takes, Flight.lua
 	follows the flight, Bar.lua draws the bar, Snapping.lua finds and shows what a dragged bar snaps to, and
-	EditMode.lua is everything else in Edit Mode. Look.lua keeps where the bar is and how it looks.
+	EditMode.lua is everything else in Edit Mode.
 ]]
 
 local _, ns = ...
@@ -74,14 +72,36 @@ function M.IsOn()
 	return GetAccount("show")
 end
 
--- One value of the bar's look in the active layout. A change isn't stored until Edit Mode saves (Look.lua).
+local function GetLook(layout)
+	return layout and layout.flightTimer
+end
+
+-- One value of the bar's look in the active layout.
 function M.Get(spec)
-	local look = M.GetLook()
+	local look = GetLook(ns:GetLayoutDB())
 	return look and look[spec.key] or spec.default
 end
 
+local function StoreValue(layout, key, value)
+	local look = layout.flightTimer or {}
+	look[key] = value
+	layout.flightTimer = next(look) and look or nil
+end
+
+-- Changes one value; nothing is stored for a default.
 function M.Set(spec, value)
-	M.ChangeLook(spec.key, value ~= spec.default and value or nil)
+	ns:ChangeLayout(StoreValue, spec.key, value ~= spec.default and value or nil)
+	M.UpdateRevert()
+end
+
+function M.HasUnsavedLook()
+	return not ns.IsSameData(GetLook(ns:GetLayoutDB()), GetLook(ns:GetSavedLayoutDB()))
+end
+
+function M.RevertLook()
+	ns:RevertLayoutPart("flightTimer")
+	M.PlaceBar()
+	M.UpdateRevert()
 end
 
 function M.SetOn(on)
@@ -137,15 +157,15 @@ end
 -- Another layout may be active; the options show the old one's values.
 local function OnUpdateSystems()
 	M.Deselect()
-	M.OnLayoutApplied()
 	M.PlaceBar()
+	M.UpdateRevert()
 end
 
 local function Follow()
 	ns:On("TAXIMAP_OPENED", M.ReadTaxiMap)
 	M.FollowFlights()
 	ns:WhenLoaded("Blizzard_EditMode", function()
-		M.FollowSaves()
+		ns:OnCloseEditModeOptions(M.Deselect)
 		EditModeManagerFrame:HookScript("OnShow", M.Update)
 		EditModeManagerFrame:HookScript("OnHide", M.Update)
 		hooksecurefunc(EditModeManagerFrame, "UpdateSystems", OnUpdateSystems)

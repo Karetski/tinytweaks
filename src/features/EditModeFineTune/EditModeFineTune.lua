@@ -98,41 +98,28 @@ local function GetSpec(frame, setting)
 	return system and system[setting]
 end
 
-local function GetOverrides(frame, create)
-	local layout = ns:GetLayoutDB(create)
-	if not layout then
-		return nil
-	end
-	if not layout.overrides then
-		if not create then
-			return nil
-		end
-		layout.overrides = {}
-	end
-	local key = ns.SystemKey(frame)
-	local overrides = layout.overrides[key]
-	if not overrides and create then
-		overrides = {}
-		layout.overrides[key] = overrides
-	end
-	return overrides
+local function GetOverrides(frame)
+	local layout = ns:GetLayoutDB()
+	return layout and layout.overrides and layout.overrides[ns.SystemKey(frame)]
 end
 
--- Removes a typed value. Returns true if there was one. A frame without typed values keeps no
--- record, and a layout without any keeps no overrides table.
+-- Stores a typed value, or removes it when `override` is nil. A frame without typed values keeps no record, and a layout
+-- without any keeps no overrides table.
+local function StoreOverride(layout, key, setting, override)
+	local all = layout.overrides or {}
+	local overrides = all[key] or {}
+	overrides[setting] = override
+	all[key] = next(overrides) and overrides or nil
+	layout.overrides = next(all) and all or nil
+end
+
+-- Removes a typed value. Returns true if there was one.
 local function ClearOverride(frame, setting)
-	local overrides = GetOverrides(frame, false)
+	local overrides = GetOverrides(frame)
 	if not (overrides and overrides[setting]) then
 		return false
 	end
-	overrides[setting] = nil
-	if not next(overrides) then
-		local layout = ns:GetLayoutDB(false)
-		layout.overrides[ns.SystemKey(frame)] = nil
-		if not next(layout.overrides) then
-			layout.overrides = nil
-		end
-	end
+	ns:ChangeLayout(StoreOverride, ns.SystemKey(frame), setting, nil)
 	return true
 end
 
@@ -154,7 +141,7 @@ local EPSILON = 0.0001 -- the client rounds scales to single precision
 
 -- Returns the typed value for this setting if it's still valid (the slider hasn't moved since).
 local function GetActiveOverride(frame, setting)
-	local overrides = GetOverrides(frame, false)
+	local overrides = GetOverrides(frame)
 	local override = overrides and overrides[setting]
 	if not override then
 		return nil
@@ -337,7 +324,7 @@ function M:SetValue(frame, setting, value)
 		RestoreValue(frame, setting)
 	else
 		local useRawValue = true
-		GetOverrides(frame, true)[setting] = { value = value, raw = frame:GetSettingValue(setting, useRawValue) }
+		ns:ChangeLayout(StoreOverride, ns.SystemKey(frame), setting, { value = value, raw = frame:GetSettingValue(setting, useRawValue) })
 		ApplyOverride(frame, setting)
 	end
 end
@@ -465,6 +452,9 @@ function M:Init()
 			HookSystemFrame(frame)
 			ApplyAllOverrides(frame)
 		end)
+		ns:AddFramePart(function(frame)
+			return "overrides", ns.SystemKey(frame)
+		end, SettleFrame)
 
 		hooksecurefunc(EditModeSystemSettingsDialog, "UpdateSettings", DecorateDialog)
 		hooksecurefunc(EditModeManagerFrame, "UpdateSystems", RestoreApplied)

@@ -9,11 +9,13 @@ src\core\Values.lua
 src\core\Storage.lua
 src\core\EditMode.lua
 src\core\Layouts.lua
+src\core\LayoutSaves.lua
 src\core\Start.lua
 src\ui\Widgets.lua
 src\ui\CastBarArt.lua
 src\ui\Controls.lua
 src\ui\PositionPanel.lua
+src\ui\UnsavedChanges.lua
 src\settings\Registry.lua
 src\settings\Resets.lua
 src\settings\Window.lua
@@ -40,7 +42,6 @@ src\features\FlightTimer\FlightTimer.lua
 src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\Routes.lua
 src\features\FlightTimer\Flight.lua
-src\features\FlightTimer\Look.lua
 src\features\FlightTimer\Bar.lua
 src\features\FlightTimer\Snapping.lua
 src\features\FlightTimer\EditMode.lua

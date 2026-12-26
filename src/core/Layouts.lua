@@ -1,13 +1,12 @@
--- Storage per Edit Mode layout, and keeping it with its layout when the player renames, copies or deletes one.
+-- Storage per Edit Mode layout. While Edit Mode is open, changes go to a draft of the active layout's data, which is
+-- stored when Edit Mode saves and dropped when it reverts, like changes to Blizzard's frames (LayoutSaves.lua, decision
+-- D27). At other times they are stored at once.
 
 local _, ns = ...
 
-local M = {}
-table.insert(ns.modules, M)
-
--- Per Edit Mode layout storage. Character layouts are also keyed by character,
+-- A layout's key in storage, from Blizzard's info about it. Character layouts are also keyed by character,
 -- since different characters can have character layouts with the same name.
-local function LayoutKey(info)
+function ns.LayoutKey(info)
 	local key = tostring(info.layoutType) .. ":" .. tostring(info.layoutName)
 	if info.layoutType == Enum.EditModeLayoutType.Character then
 		key = key .. ":" .. (UnitName("player") or "?") .. "-" .. (GetNormalizedRealmName() or "?")
@@ -25,7 +24,7 @@ function ns:GetLayoutKey()
 		return nil
 	end
 	if not activeKey or info.layoutType ~= activeType or info.layoutName ~= activeName then
-		local key = LayoutKey(info)
+		local key = ns.LayoutKey(info)
 		if not GetNormalizedRealmName() then
 			return key
 		end
@@ -34,101 +33,119 @@ function ns:GetLayoutKey()
 	return activeKey
 end
 
--- A layout's data, the active one's unless `key` is another's; nil when there is none, unless `create`.
-function ns:GetLayoutDB(create, key)
-	key = key or self:GetLayoutKey()
+-- Whether two pieces of layout data store the same: nothing and an empty table are alike.
+local function IsSame(a, b)
+	if type(a) ~= "table" and type(b) ~= "table" then
+		return a == b
+	end
+	a, b = a == nil and {} or a, b == nil and {} or b
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return false
+	end
+	for key, value in pairs(a) do
+		if not IsSame(value, b[key]) then
+			return false
+		end
+	end
+	for key, value in pairs(b) do
+		if a[key] == nil and not IsSame(nil, value) then
+			return false
+		end
+	end
+	return true
+end
+ns.IsSameData = IsSame
+
+-- The draft --------------------------------------------------------------------------------------
+
+-- { key = the layout's, data = all its data as it would be stored, changed = whether there is something to save }, or nil.
+local draft
+local usesDrafts = false
+local listeners = {}
+
+local Draft = {} -- for LayoutSaves.lua and the question about unsaved changes
+ns.LayoutDraft = Draft
+
+-- Calls fn() after each change to the draft.
+function Draft.OnChanged(fn)
+	table.insert(listeners, fn)
+end
+
+function Draft.Enable()
+	usesDrafts = true
+end
+
+function Draft.Get()
+	return draft
+end
+
+local function Notify()
+	for _, fn in ipairs(listeners) do
+		ns.Try(fn)
+	end
+end
+
+function Draft.Set(value)
+	if draft ~= value then
+		draft = value
+		Notify()
+	end
+end
+
+function Draft.Store(value)
+	ns.db.layouts[value.key] = next(value.data) ~= nil and value.data or nil
+end
+
+-- Whether TinyTweaks has changes in the active layout that aren't saved.
+function ns:HasUnsavedLayout()
+	return draft ~= nil and draft.changed
+end
+
+-- The active layout's data as stored, whatever is in the draft; nil when there is none.
+function ns:GetSavedLayoutDB()
+	local key = self:GetLayoutKey()
+	return key and self.db.layouts[key]
+end
+
+-- The active layout's data, unsaved changes included; nil when there is none. To read only: ns:ChangeLayout changes it.
+function ns:GetLayoutDB()
+	local key = self:GetLayoutKey()
+	if draft and draft.key == key then
+		return draft.data
+	end
+	return key and self.db.layouts[key]
+end
+
+local function Change(isFollowUp, fn, ...)
+	local key = ns:GetLayoutKey()
 	if not key then
-		return nil
-	end
-	local layout = self.db.layouts[key]
-	if not layout and create then
-		layout = {}
-		self.db.layouts[key] = layout
-	end
-	return layout
-end
-
--- Stored data follows its layout: a rename moves it, a copy gets its own, a delete removes it, and an
--- imported layout starts without any. The player does each in a dialog that Blizzard's manager opens, so
--- the layouts there are then are compared with those at the next save. PrepareSystemsForSave is that
--- save's first step: the client applies the layouts after it, and finds the data in place.
-local movedListeners = {}
-
--- Calls fn(from, to, isCopy) after the data of the layout with the key `from` moved to `to`, was copied there, or was
--- removed with its layout, when `to` is nil.
-function ns:OnLayoutMoved(fn)
-	table.insert(movedListeners, fn)
-end
-
-local layoutsBefore -- set of layout keys when the dialog opened
-local copiedLayout -- the key of the layout that a new one is a copy of
-
-local function LayoutKeys()
-	local keys = {}
-	for _, info in ipairs(EditModeManagerFrame:GetLayouts()) do
-		keys[LayoutKey(info)] = true
-	end
-	return keys
-end
-
-local function NoteLayouts()
-	layoutsBefore, copiedLayout = LayoutKeys(), nil
-end
-
-local function NoteCopiedLayout(_, info)
-	NoteLayouts()
-	copiedLayout = info and LayoutKey(info) or ns:GetLayoutKey()
-end
-
--- The one key that is in `keys` but not in `others`, or nil.
-local function OnlyIn(keys, others)
-	for key in pairs(keys) do
-		if not others[key] then
-			return key
-		end
-	end
-end
-
-local function MoveLayoutData()
-	if not layoutsBefore then
 		return
 	end
-	local now = LayoutKeys()
-	local added, removed = OnlyIn(now, layoutsBefore), OnlyIn(layoutsBefore, now)
-	if not (added or removed) then
-		return -- another save, with the dialog open or cancelled
-	end
-	local layouts = ns.db.layouts
-	if added then
-		local copied = copiedLayout and layouts[copiedLayout]
-		layouts[added] = removed and layouts[removed] or copied and CopyTable(copied) or nil
-	end
-	if removed then
-		layouts[removed] = nil
-	end
-	layoutsBefore = nil
-	if removed or copiedLayout then
-		for _, fn in ipairs(movedListeners) do
-			ns.Try(fn, removed or copiedLayout, added, not removed)
+	local stored = ns.db.layouts[key]
+	if not (usesDrafts and EditModeManagerFrame:IsShown()) then
+		local data = stored or {}
+		fn(data, ...)
+		if stored or next(data) ~= nil then
+			ns.db.layouts[key] = data
 		end
-	end
-end
-
-local function FollowLayouts()
-	local manager = EditModeManagerFrame
-	local dialogs = { ShowRenameLayoutDialog = NoteLayouts, ShowDeleteLayoutDialog = NoteLayouts,
-		ShowImportLayoutDialog = NoteLayouts, ShowNewLayoutDialog = NoteCopiedLayout }
-	if type(manager.PrepareSystemsForSave) ~= "function" or type(manager.GetLayouts) ~= "function" then
 		return
 	end
-	hooksecurefunc(manager, "PrepareSystemsForSave", MoveLayoutData)
-	for method, note in pairs(dialogs) do
-		if type(manager[method]) == "function" then
-			hooksecurefunc(manager, method, note)
-		end
+	local current = draft and draft.key == key and draft or { key = key, data = CopyTable(stored or {}), changed = false }
+	fn(current.data, ...)
+	if not isFollowUp then
+		current.changed = not IsSame(current.data, stored)
 	end
+	draft = current
+	Notify()
 end
 
-function M:Init()
-	ns:WhenLoaded("Blizzard_EditMode", FollowLayouts)
+-- Changes the active layout's data with fn(data, ...).
+function ns:ChangeLayout(fn, ...)
+	Change(false, fn, ...)
+end
+
+-- The same for what only follows from a change Blizzard counts itself, such as where a frame was dragged to: it is saved
+-- and reverted with that, and is nothing to save on its own.
+function ns:FollowLayoutChange(fn, ...)
+	Change(true, fn, ...)
 end

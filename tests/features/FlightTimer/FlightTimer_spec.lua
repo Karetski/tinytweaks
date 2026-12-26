@@ -438,7 +438,7 @@ test("given_the_bar_selected_when_options_change_then_they_apply_at_once_and_sav
 	world:typeInto(numberBox(world, "Scale"), "100")
 	world:typeInto(numberBox(world, "Width"), "220")
 	world:saveEditMode()
-	A.isNil(world:saved().layouts["1:Main"].flightTimer)
+	A.eq(world:saved().layouts, {})
 end)
 
 test("given_the_bar_selected_when_typing_offsets_then_it_moves_from_its_pin", function()
@@ -467,7 +467,7 @@ test("given_the_bar_selected_when_typing_offsets_then_it_moves_from_its_pin", fu
 	world:typeInto(offsetBox(world, "Y Offset"), "0")
 	A.eq({ offset(world) }, { x, y })
 	world:saveEditMode()
-	A.isNil(world:saved().layouts["1:Main"].flightTimer)
+	A.eq(world:saved().layouts, {})
 end)
 
 test("given_an_offset_when_the_bar_is_dragged_then_it_is_pinned_there_and_the_offset_resets", function()

@@ -100,6 +100,32 @@ function World:buildGlobals()
 			return size
 		end,
 	})
+	-- Bindings that stand in for the player's own while they are set; refused in combat.
+	world.overrideBindings = {}
+	set("SetOverrideBindingClick", function(owner, _, key, button)
+		if world.combat then
+			world:violation("blocked: addon called SetOverrideBindingClick in combat")
+		end
+		world.overrideBindings[key] = { owner = owner, button = button }
+	end)
+	set("ClearOverrideBindings", function(owner)
+		if world.combat then
+			world:violation("blocked: addon called ClearOverrideBindings in combat")
+		end
+		for key, binding in pairs(world.overrideBindings) do
+			if binding.owner == owner then
+				world.overrideBindings[key] = nil
+			end
+		end
+	end)
+	-- Blizzard's question about unsaved changes (EditModeDialogs.lua:434); its wording here is made up.
+	set("HUD_EDIT_MODE_UNSAVED_CHANGES_EXIT_DIALOG_TITLE", "Unsaved changes. Exit?")
+	set("HUD_EDIT_MODE_SAVE_AND_EXIT", "Save and Exit")
+	set("HUD_EDIT_MODE_EXIT", "Exit")
+	set("HUD_EDIT_MODE_UNSAVED_CHANGES_LAYOUT_CHANGE_DIALOG_TITLE", "Unsaved changes. Switch?")
+	set("HUD_EDIT_MODE_SAVE_AND_SWITCH", "Save and Switch")
+	set("HUD_EDIT_MODE_SWITCH", "Switch")
+	set("CANCEL", "Cancel")
 	set("GetTime", function()
 		return world.time
 	end)
