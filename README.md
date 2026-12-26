@@ -145,7 +145,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
 - The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
-- If you reload the UI during a flight, the flight timer doesn't come back until the next one. A flight with a loading screen or an early landing isn't used to learn its time.
+- The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
 - The flight timer doesn't snap to other frames in Edit Mode, and shows no preview line while you drag it.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.

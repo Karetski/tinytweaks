@@ -312,6 +312,7 @@ TinyTweaksDB = {
 	flightTimes = { -- FlightTimer; account-wide, only where the player's time differs from FlightTimes.lua; resets keep it
 		[faction] = { [sourceNodeID] = { [destinationNodeID] = seconds } }, -- without the Frequent Flier perk
 	},
+	flightInProgress = { ... }, -- FlightTimer; the flight during a /reload, removed when the UI is back
 	itemGlow = { -- ItemGlow; account-wide, absent while on
 		show = false,
 	},
@@ -605,7 +606,10 @@ made; change an entry only by superseding it.
   window's controls through `ns:CreateControls`, which Options defines and modules call only after every file
   has loaded, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
   event of its own and the text counts seconds, so an `OnUpdate` (T3) runs from the click on the flight map
-  to the landing, throttled to 0.2 s; `tests/invariants/budget_spec.lua` pins that. *Why:* it gives a
+  to the landing, throttled to 0.2 s; `tests/invariants/budget_spec.lua` pins that. A `/reload` ends the
+  addon's state but not the flight, so the flight is stored at `PLAYER_LOGOUT` and taken up again if the next
+  `PLAYER_ENTERING_WORLD` is a reload's. `GetTime` goes on across a reload; after a logout nobody knows how
+  much of the flight is left, so it is dropped. *Why:* it gives a
   countdown from the first flight without touching Blizzard's Edit Mode state.
 
 ## Sources

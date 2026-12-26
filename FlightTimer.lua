@@ -7,7 +7,9 @@
 	    TOLERANCE seconds is stored and used instead. A route with neither is estimated from the known
 	    times of its legs, marked "~"; without those, the bar is full and counts the time flown.
 	  * Not learned: flights with a loading screen or an early landing, and flights the UI was reloaded
-	    during, whose bar doesn't come back.
+	    during.
+	  * A reload: the flight is stored while the UI is away, and its bar comes back once the client says the
+	    player is on a flight. Not after logging out and in, when the time flown is unknown.
 	  * Frequent Flier, a Legacy perk, makes flights PERK_SPEED times faster. Times are stored without it.
 	  * The flight map's nodes and routes are read when it opens, since they may be gone once a flight is
 	    taken. A click counts as a flight only if the player takes off within TAKEOFF_LIMIT seconds.
@@ -18,7 +20,8 @@
 	  * The check box is in a TinyTweaks section below Edit Mode's window, there also while the timer is off.
 
 	Stored, account-wide: TinyTweaksDB.flightTimer = { show = false }, absent while on;
-	TinyTweaksDB.flightTimes[faction][source node ID][destination node ID] = seconds.
+	TinyTweaksDB.flightTimes[faction][source node ID][destination node ID] = seconds;
+	TinyTweaksDB.flightInProgress = the flight, only from PLAYER_LOGOUT to the next PLAYER_ENTERING_WORLD.
 	Stored per Edit Mode layout: layout.flightTimer = { x, y, pin, offsetX, offsetY, scale, width,
 	hideDestination = true }, each key absent at its default and the table absent while all are. x and y
 	are the pin: where the bar's center was dropped, from the screen's center at UIParent's scale; by
@@ -35,7 +38,7 @@
 	NineSliceUtil.ApplyLayout writes only on the frame it is given, which is TinyTweaks' own.
 
 	Performance: an OnUpdate, throttled to TICK seconds, runs only between a click on the flight map and
-	the landing (decision D20). It sets the text only when the shown second changes.
+	the landing, and after a reload during a flight (decision D20). It sets the text only when the shown second changes.
 ]]
 
 local _, ns = ...
@@ -84,7 +87,8 @@ local selected = false
 local watcher -- its OnUpdate runs while there is a flight
 local taxiMap -- the last opened flight map: { source?, ids, names, stops }, the last three by slot
 -- The flight taken: { faction, source, destination, name, factor, duration?, estimated, requested,
--- start? (once in the air), interrupted? }; or nil.
+-- start? (once in the air), startBefore? (its start, until a reloaded UI sees it in the air), interrupted? };
+-- or nil.
 local flight
 
 -- Storage ---------------------------------------------------------------------------------------
@@ -662,7 +666,7 @@ local function OnUpdate(_, elapsed)
 			Land()
 		end
 	elseif onTaxi then
-		flight.start = GetTime()
+		flight.start = flight.startBefore or GetTime()
 		Update()
 	elseif GetTime() - flight.requested > TAKEOFF_LIMIT then
 		EndFlight()
@@ -674,6 +678,25 @@ local function Interrupt()
 	if flight then
 		flight.interrupted = true
 	end
+end
+
+local function SaveFlight()
+	ns.db.flightInProgress = flight
+end
+
+-- Waits for the client to report the flight, as after a click on the flight map. GetTime goes on across
+-- a reload.
+local function RestoreFlight(_, _, isReload)
+	local saved = ns.db.flightInProgress
+	ns.db.flightInProgress = nil
+	if not saved or not isReload then
+		return
+	end
+	flight = saved
+	flight.startBefore, flight.start = flight.start or flight.startBefore, nil
+	flight.requested = GetTime()
+	flight.interrupted = true
+	watcher:Show()
 end
 
 -- The bird lands at a stop on the way, at a time nobody knows.
@@ -698,6 +721,8 @@ local function Follow()
 	watcher:SetScript("OnUpdate", OnUpdate)
 	ns:On("TAXIMAP_OPENED", ReadTaxiMap)
 	ns:On("PLAYER_LEAVING_WORLD", Interrupt)
+	ns:On("PLAYER_LOGOUT", SaveFlight)
+	ns:On("PLAYER_ENTERING_WORLD", RestoreFlight)
 	hooksecurefunc("TakeTaxiNode", OnTakeTaxiNode)
 	if type(TaxiRequestEarlyLanding) == "function" then
 		hooksecurefunc("TaxiRequestEarlyLanding", OnEarlyLanding)

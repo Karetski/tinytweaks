@@ -273,7 +273,8 @@
 	     hops are GetNumRoutes(slot) legs, TaxiGetNodeSlot(slot, leg, isSource) each end (F:74-76). The
 	     client has no flight time API (TaxiMapDocumentation.lua). TaxiRequestEarlyLanding lands at a
 	     stop on the way (VehicleLeaveButton.lua:56). Assumed, not measured: takeoff comes a moment after
-	     the click, UnitOnTaxi is true from takeoff to landing, and the map's data can't be read once a
+	     the click, UnitOnTaxi is true from takeoff to landing (after a /reload perhaps only a moment
+	     after PLAYER_ENTERING_WORLD), GetTime goes on across a /reload, and the map's data can't be read once a
 	     flight is taken. The Frequent Flier perk (node 110300 of the Adventure Legacy tree, flights 20%
 	     faster) is from InFlight's source, not Blizzard's.
 	 24. Edit Mode is open while EditModeManagerFrame is shown (Blizzard_EditMode/Shared/
@@ -3796,6 +3797,12 @@ function World:setEditModeGrid(spacing, snap)
 	self:bset(self.manager.Grid, "gridSpacing", spacing or 100)
 	self.ws[self.manager.Grid].shown = spacing ~= nil
 	self:bset(self.manager, "snapEnabled", snap ~= false)
+end
+
+-- The UI goes away, on /reload and on logout: the client then writes the SavedVariables.
+function World:leaveUI()
+	self:fire("PLAYER_LEAVING_WORLD")
+	self:fire("PLAYER_LOGOUT")
 end
 
 -- Opens or closes Edit Mode (header, 24).

@@ -68,6 +68,16 @@ local function takeOff(world, slot, map)
 	world:renderFrames(1, 0.25)
 end
 
+-- The UI comes back `seconds` after it went away, by /reload or, with login, by logging out and in.
+local function comeBack(world, seconds, login)
+	world:leaveUI()
+	local again = wow.new({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
+	again.time = world.time + seconds
+	again:loadAddon()
+	again:fire("PLAYER_ENTERING_WORLD", login == true, not login)
+	return again
+end
+
 local function land(world)
 	world:setOnTaxi(false)
 	world:renderFrames(1, 0.25)
@@ -266,6 +276,81 @@ test("given_a_loading_screen_during_a_flight_when_it_ends_then_the_time_isnt_lea
 	-- Then
 	A.isNil(world:saved().flightTimes)
 	A.isNil(bar(world))
+end)
+
+test("given_a_flight_when_the_ui_is_reloaded_then_the_bar_comes_back_with_the_time_left", function()
+	-- Given
+	local world = setup()
+	takeOff(world, CROSSROADS)
+	wait(world, 20)
+	-- When: the client reports the flight a moment after the UI is back
+	local again = comeBack(world, 5)
+	wait(again, 2)
+	again:setOnTaxi(true)
+	wait(again, 1)
+	-- Then
+	A.eq(texts(again), { "Crossroads", clock(TO_CROSSROADS - 28) })
+	land(again)
+	A.isNil(bar(again), "bar after landing")
+end)
+
+test("given_a_flight_on_a_new_route_when_the_ui_is_reloaded_then_it_counts_on_and_isnt_learned", function()
+	-- Given
+	local world = setup()
+	takeOff(world, UNKNOWN)
+	wait(world, 20)
+	-- When
+	local again = comeBack(world, 5)
+	again:setOnTaxi(true)
+	wait(again, 1)
+	-- Then
+	A.eq(texts(again), { "New Town", "0:26" })
+	land(again)
+	A.isNil(again:saved().flightTimes)
+end)
+
+test("given_a_flight_when_the_ui_is_reloaded_twice_then_the_bar_still_shows", function()
+	-- Given
+	local world = setup()
+	takeOff(world, CROSSROADS)
+	-- When
+	for _ = 1, 2 do
+		world = comeBack(world, 5)
+		world:setOnTaxi(true)
+		wait(world, 1)
+	end
+	-- Then
+	A.eq(texts(world), { "Crossroads", clock(TO_CROSSROADS - 12) })
+end)
+
+test("given_a_reload_when_the_flight_ended_meanwhile_then_no_bar_shows_and_nothing_is_kept", function()
+	-- Given
+	local world = setup()
+	takeOff(world, UNKNOWN)
+	-- When
+	local again = comeBack(world, 5)
+	wait(again, 15)
+	-- Then
+	A.isNil(bar(again))
+	again:setOnTaxi(true)
+	wait(again, 1)
+	A.isNil(bar(again), "bar on a later flight")
+	again:leaveUI()
+	A.isNil(again:saved().flightInProgress)
+	A.isNil(again:saved().flightTimes)
+end)
+
+test("given_a_flight_when_logging_out_and_in_then_its_old_time_isnt_shown", function()
+	-- Given
+	local world = setup()
+	takeOff(world, CROSSROADS)
+	-- When
+	local again = comeBack(world, 60, true)
+	again:setOnTaxi(true)
+	wait(again, 1)
+	-- Then
+	A.isNil(bar(again))
+	A.isNil(again:saved().flightInProgress)
 end)
 
 test("given_a_click_that_starts_no_flight_when_a_later_flight_starts_otherwise_then_no_bar_shows", function()
