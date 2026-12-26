@@ -74,7 +74,7 @@ check, not a comment.
 *Inspiration: LLVM "was designed as a set of reusable libraries with well-defined
 interfaces" (Lattner, AOSA). Tools are assembled from the libraries they need.*
 
-`Core.lua` is a small library (events, error isolation, Blizzard-addon load gating, per-layout storage,
+`Core.lua` is a small library (events, error isolation, Blizzard-addon load gating, account-wide and per-layout storage,
 work deferred until combat ends, visiting every Edit Mode system frame, the Position panel and
 its pin labels, output). Each feature is one module file that depends only on `Core`. Modules never
 reference each other: the only shared state is the `ns` namespace that `Core` defines.
@@ -158,7 +158,10 @@ Blizzard hook runs through `ns.Try`, which reports an error through `geterrorhan
 TinyTweaks bug shows an error instead of aborting Blizzard's flow halfway (the raid reflow is the
 model). Re-entrancy is guarded explicitly (`reflowing`). The same goes between modules: `Core` runs
 each module's `Init`, each event handler and each piece of work queued for the end of combat through
-`ns.Try`, so one that fails doesn't stop the next.
+`ns.Try`, so one that fails doesn't stop the next. Whether an error in a `hooksecurefunc` hook would stop
+the Blizzard code that called the hooked function isn't established for this client: the emulator records
+it and carries on. So don't rely on it either way: a hook that does more than a few calls uses `ns.Try`. Script
+hooks (`HookScript`) run after Blizzard's handler and need none.
 
 ### P9. Explicit, versioned storage
 
@@ -210,7 +213,7 @@ never rejected silently.
 
 ```
 TinyTweaks.toc          load order: Core first, then one file per feature
-Core.lua                the library: ns, events, WhenLoaded, Try, layout storage, IsSecret, ParseNumber, RunAfterCombat, ForEachSystemFrame, SystemKey, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
+Core.lua                the library: ns, events, WhenLoaded, Try, AccountSettings, layout storage, IsSecret, ParseNumber, RunAfterCombat, ForEachSystemFrame, SystemKey, AddSettings, IsSettingsShown, CreateCheckbox, Print, ShowTooltip
 EditModeFineTune.lua    feature: typed values for safe Edit Mode sliders
 EditModePosition.lua    feature: X/Y offsets from a frame's Edit Mode pin
 RaidGroupGrid.lua       feature: raid groups arranged in a grid
@@ -400,7 +403,9 @@ made; change an entry only by superseding it.
   one-commit reformat to decide separately. *Why:* a formatter that rewrites every file
   is a gestalt change, not a side effect of tooling setup.
 - **D8. No schema version yet.** Every migration so far is idempotent and runs at each
-  load, which costs a pass over the saved layouts and needs no bookkeeping. *Why:* a
+  load, which costs a pass over the saved layouts and needs no bookkeeping. Account-wide values that equal
+  their default are dropped at load too (`ns.AccountSettings`), so data saved while a default was another
+  one doesn't pin it. *Why:* a
   version number earns its place only when a migration can't safely run twice; add
   `TinyTweaksDB.version` with that migration.
 - **D9. Addon-wide settings live on one page in the game's settings.** *(Superseded in part

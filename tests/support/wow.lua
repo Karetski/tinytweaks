@@ -12,8 +12,9 @@
 
 	The emulator is a MODEL, not ground truth. The Blizzard behavior below was checked against
 	Blizzard's UI source for the Forever client, build 1.60.1 (70959), from the forever branch of
-	Gethe/wow-ui-source; paths are under Interface/AddOns/. When the client changes, re-check the cited
-	functions first (the blizzard-source skill does this).
+	Gethe/wow-ui-source; paths are under Interface/AddOns/, line numbers are that build's. The changes up to
+	71619 in the folders cited here touch none of it, but move EditModeManager.lua's lines down by 8.
+	When the client changes, re-check the cited functions first (the blizzard-source skill does this).
 
 	Taint contract enforcement
 	--------------------------
