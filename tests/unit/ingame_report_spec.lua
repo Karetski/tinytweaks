@@ -136,11 +136,11 @@ test("given_two_sessions_since_the_watch_when_reported_then_both_trails_and_erro
 	local dir = os.getenv("TMPDIR") or "/tmp"
 	local devPath = dir .. "/ingame_report_spec_dev.lua"
 	local f = assert(io.open(devPath, "w"))
-	f:write([[TinyTweaksDevLog = { sessions = {
-		{ started = "2026-11-18 20:00:00", endedAt = "2026-11-18 20:05:00", ended = "reload", taintLog = "1",
-		  entries = { { at = "20:01:00", event = "blocked", addon = "TinyTweaks", func = "OpenSettingsPanel()" } } },
-		{ started = "2026-11-18 20:05:05", endedAt = "2026-11-18 20:09:00", ended = "reload", taintLog = "1",
-		  entries = { { at = "20:06:00", reason = "combat started" } } },
+	f:write([[TinyTweaksDevLog = { ["sessions"] = {
+		{ ["started"] = "2026-11-18 20:00:00", ["endedAt"] = "2026-11-18 20:05:00", ["ended"] = "reload", ["taintLog"] = "1",
+		  ["entries"] = { { ["at"] = "20:01:00", ["event"] = "blocked", ["addon"] = "TinyTweaks", ["func"] = "OpenSettingsPanel()" } } },
+		{ ["started"] = "2026-11-18 20:05:05", ["endedAt"] = "2026-11-18 20:09:00", ["ended"] = "reload", ["taintLog"] = "1",
+		  ["entries"] = { { ["at"] = "20:06:00", ["reason"] = "combat started" } } },
 	} }]])
 	f:close()
 	-- When
@@ -151,4 +151,58 @@ test("given_two_sessions_since_the_watch_when_reported_then_both_trails_and_erro
 	A.contains(text, "TinyTweaks blocked x1 at 20:01:00: OpenSettingsPanel()")
 	A.contains(text, "20:06:00  combat started")
 	A.contains(text, "### session 2: 2026-11-18 20:05:05 to 2026-11-18 20:09:00 (reload)")
+end)
+
+-- Runs fn with the path of a SavedVariables file holding this text.
+local function withSavedFile(text, fn)
+	local path = (os.getenv("TMPDIR") or "/tmp") .. "/ingame_report_spec_saved.lua"
+	local file = assert(io.open(path, "wb"))
+	file:write(text)
+	file:close()
+	local ok, err = pcall(fn, path)
+	os.remove(path)
+	if not ok then
+		error(err, 0)
+	end
+end
+
+test("given_a_saved_variables_file_when_loaded_then_it_reads_every_kind_of_value", function()
+	-- Given
+	local text = '\nOther = 1\nLog = {\n["a \\"b\\"\\n"] = "c\\\\",\n[3] = -1.5e-05,\n["on"] = true,\n["off"] = false,\n'
+		.. '{\n"first", -- [1]\nnil, -- [2]\n"third -- not a comment", -- [3]\n},\n["empty"] = {\n},\n}\n'
+	withSavedFile(text, function(path)
+		-- When
+		local log = R.loadSaved(path, "Log")
+		-- Then
+		A.eq(log, { ['a "b"\n'] = "c\\", [3] = -1.5e-05, on = true, off = false,
+			{ "first", nil, "third -- not a comment" }, empty = {} })
+		A.isNil(R.loadSaved(path, "Missing"))
+	end)
+end)
+
+test("given_a_log_with_more_values_than_luajit_runs_as_code_when_loaded_then_it_is_read", function()
+	-- Given
+	local lines = {}
+	for i = 1, 70000 do
+		lines[i] = string.format('"entry %d",', i)
+	end
+	withSavedFile("Log = {\n" .. table.concat(lines, "\n") .. "\n}\n", function(path)
+		-- When
+		local log = R.loadSaved(path, "Log")
+		-- Then
+		A.eq(#log, 70000)
+		A.eq(log[70000], "entry 70000")
+	end)
+end)
+
+test("given_a_file_cut_short_when_loaded_then_it_says_so_instead_of_reading_as_empty", function()
+	withSavedFile('Log = {\n["a"] = 1,\n', function(path)
+		A.errors(function()
+			R.loadSaved(path, "Log")
+		end, "can't read")
+	end)
+end)
+
+test("given_no_file_when_loaded_then_there_is_nothing", function()
+	A.isNil(R.loadSaved("/nonexistent/TinyTweaks.lua", "Log"))
 end)

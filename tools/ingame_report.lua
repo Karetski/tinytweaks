@@ -34,18 +34,119 @@ local function fmt(n)
 	return s
 end
 
--- The global `name` defined by a SavedVariables file, or nil.
+-- The globals a SavedVariables file defines, { [name] = value }. Read as data rather than run as Lua:
+-- LuaJIT refuses a file with more than 65536 constants, which a few long recorder sessions exceed.
+local function parseSaved(text)
+	local pos = 1
+
+	local function fail(expected)
+		error(string.format("expected %s at byte %d", expected, pos), 0)
+	end
+
+	-- Moves past spaces and comments; returns the character there.
+	local function peek()
+		pos = text:find("%S", pos) or #text + 1
+		while text:sub(pos, pos + 1) == "--" do
+			pos = text:find("\n", pos, true) or #text + 1
+			pos = text:find("%S", pos) or #text + 1
+		end
+		return text:sub(pos, pos)
+	end
+
+	local function expect(char)
+		if peek() ~= char then
+			fail("'" .. char .. "'")
+		end
+		pos = pos + 1
+	end
+
+	local function readString()
+		local first, last = pos, pos
+		repeat
+			last = text:find('["\\]', last + 1) or fail("a closing quote")
+			local escaped = text:sub(last, last) == "\\"
+			if escaped then
+				last = last + 1
+			end
+		until not escaped
+		pos = last + 1
+		local literal = text:sub(first, last)
+		if literal:find("\\", 1, true) then
+			return assert(loadstring("return " .. literal))()
+		end
+		return literal:sub(2, -2)
+	end
+
+	local readValue
+
+	local function readTable()
+		local result, index = {}, 0
+		expect("{")
+		while peek() ~= "}" do
+			local key
+			if peek() == "[" then
+				pos = pos + 1
+				key = readValue()
+				expect("]")
+				expect("=")
+			else
+				index = index + 1
+				key = index
+			end
+			result[key] = readValue()
+			if peek() ~= "}" then
+				expect(",")
+			end
+		end
+		pos = pos + 1
+		return result
+	end
+
+	local WORDS = { ["true"] = true, ["false"] = false }
+
+	function readValue()
+		local char = peek()
+		if char == "{" then
+			return readTable()
+		elseif char == '"' then
+			return readString()
+		end
+		local word = text:match("^[%w.+-]+", pos) or fail("a value")
+		local value = WORDS[word]
+		if value == nil then
+			value = tonumber(word)
+		end
+		if value == nil and word ~= "nil" then
+			fail("a value")
+		end
+		pos = pos + #word
+		return value
+	end
+
+	local globals = {}
+	while peek() ~= "" do
+		local name = text:match("^[%a_][%w_]*", pos) or fail("a name")
+		pos = pos + #name
+		expect("=")
+		globals[name] = readValue()
+	end
+	return globals
+end
+
+-- The global `name` defined by a SavedVariables file, or nil when there is no such file or global. A
+-- file that can't be read is an error, so that it is never taken for one without sessions.
 function R.loadSaved(path, name)
-	local chunk = path and loadfile(path)
-	if not chunk then
+	local file = path and io.open(path, "rb")
+	if not file then
 		return nil
 	end
-	local env = {}
-	setfenv(chunk, env)
-	if not pcall(chunk) then
-		return nil
+	local text = file:read("*a")
+	file:close()
+	local ok, result = pcall(parseSaved, text)
+	if not ok then
+		error(string.format("can't read %s: %s", path, result), 0)
 	end
-	return env[name]
+	return result[name]
 end
 
 -- Whether an error, warning or blocked action came from TinyTweaks (not the dev recorder).
