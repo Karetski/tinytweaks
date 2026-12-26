@@ -65,7 +65,7 @@ must fail because the feature is missing, not because of a harness error.
   with model and **Taint notes**, storage accessors, pure compute, apply, hooks, panel,
   `Init`.
 - Add its files to `TinyTweaks.toc`, with the other features.
-- Depend only on `Core` (P3). A helper that would be the third copy moves to `Core` in a
+- Use only `src/core/`, `src/ui/` and `src/settings/` (P3). A helper that would be the third copy moves there in a
   separate commit first.
 - Follow `docs/TAINT.md` line by line.
 

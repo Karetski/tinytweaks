@@ -43,8 +43,8 @@ Run each pass. Report only findings that hold up after you re-read the code.
 6. **Storage and docs.** What the opening comment says is stored matches the code; README feature
    text matches behavior; CHANGELOG entry present for user-visible changes; module doc
    block and taint notes updated.
-7. **Shape.** Module anatomy order; dependency direction (modules depend only on Core);
-   duplicated helpers (third copy → Core); commits that mix refactor and behavior;
+7. **Shape.** Module anatomy order; dependency direction (P3);
+   duplicated helpers (third copy → `src/core/` or `src/ui/`); commits that mix refactor and behavior;
    what a script can't see: a module taking on a second job, a fact written down twice, a change to
    one feature that edits an unrelated one.
 

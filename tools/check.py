@@ -2,7 +2,7 @@
 """Mechanical repository checks. Stdlib only. Run from anywhere:
 
     python3 tools/check.py                 all checks
-    python3 tools/check.py --only taint    one check: agents | toc | tests | decisions | taint | skills
+    python3 tools/check.py --only taint    one check: agents | toc | layers | tests | decisions | taint | skills
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
@@ -13,6 +13,9 @@ agents  Agent files are written once, for every coding agent, and Claude Code re
 toc     The TOC is the addon's manifest: every listed file exists, every *.lua under src/ is
         listed (a file missing from the TOC silently never loads), and the
         Interface and Version fields are present. Addon code lives in src/, none of it at the root.
+
+layers  Files share code through the namespace, ns. What a folder of src/ adds to it may be used by the
+        folder itself and by the layers above: core, ui, settings, features. What a feature adds is its own.
 
 tests   Each feature in src/features/ has a spec in tests/features/<Name>/, no folder there is left
         without its feature, and a feature's tests use no other feature's helpers.
@@ -140,6 +143,37 @@ def check_toc():
                 error(path, "addon file is not listed in TinyTweaks.toc (it would never load)")
     if len(listed) != len(files):
         error("TinyTweaks.toc", "lists a file twice")
+
+# Layers ----------------------------------------------------------------------------------------
+
+LAYERS = ["core", "ui", "settings", "features"]
+NS_DEFINITION = re.compile(r"\bfunction\s+ns[.:](\w+)|(?<![\w.])ns\.(\w+)\s*=(?!=)")
+
+
+def check_layers():
+    sources, owners = [], {}  # owners: name -> the folder that adds it to ns
+    for file in toc_files()[0]:
+        parts = file.split("/")
+        if len(parts) < 3 or parts[1] not in LAYERS or not os.path.isfile(os.path.join(ROOT, file)):
+            error(file, f"isn't in a folder of src/ for its layer: {', '.join(LAYERS)}")
+            continue
+        folder = "/".join(parts[1:-1])
+        with open(os.path.join(ROOT, file), encoding="utf-8") as f:
+            code = strip_comments_and_strings(f.read())
+        sources.append((file, folder, LAYERS.index(parts[1]), code))
+        for m in NS_DEFINITION.finditer(code):
+            name = m.group(1) or m.group(2)
+            if owners.setdefault(name, folder) != folder:
+                error(file, f"adds ns.{name}, which {owners[name]} adds too")
+    for file, folder, layer, code in sources:
+        for number, line in enumerate(code.split("\n"), 1):
+            for name in re.findall(r"(?<![\w.])ns[.:](\w+)", line):
+                owner = owners.get(name)
+                if owner is None:
+                    error(f"{file}:{number}", f"uses ns.{name}, which no file adds")
+                elif owner != folder and (owner.startswith("features/") or LAYERS.index(owner) >= layer):
+                    error(f"{file}:{number}", f"uses ns.{name} of {owner}, which {folder} can't depend on")
+
 
 # Tests -----------------------------------------------------------------------------------------
 
@@ -404,7 +438,7 @@ def check_skills():
 
 # Main --------------------------------------------------------------------------------------------
 
-CHECKS = {"agents": check_agents, "toc": check_toc, "tests": check_tests, "decisions": check_decisions, "taint": check_taint, "skills": check_skills}
+CHECKS = {"agents": check_agents, "toc": check_toc, "layers": check_layers, "tests": check_tests, "decisions": check_decisions, "taint": check_taint, "skills": check_skills}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])

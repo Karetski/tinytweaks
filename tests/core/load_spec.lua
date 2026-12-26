@@ -62,7 +62,7 @@ test("given_the_toc_when_read_then_it_lists_the_core_first", function()
 	-- Given / When
 	local files = wow.tocFiles()
 	-- Then
-	A.eq(files[1], "src/core/Core.lua")
+	A.eq(files[1], "src/core/Events.lua")
 end)
 
 -- The emulator's own guards: these prove a violation would be caught, so a green run means something.

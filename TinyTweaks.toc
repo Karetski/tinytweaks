@@ -4,7 +4,22 @@
 ## Version: 0.1.0
 ## SavedVariables: TinyTweaksDB
 
-src\core\Core.lua
+src\core\Events.lua
+src\core\Values.lua
+src\core\Storage.lua
+src\core\EditMode.lua
+src\core\Layouts.lua
+src\core\Start.lua
+src\ui\Widgets.lua
+src\ui\Controls.lua
+src\ui\PositionPanel.lua
+src\settings\Registry.lua
+src\settings\Resets.lua
+src\settings\Window.lua
+src\settings\MinimapButton.lua
+src\settings\General.lua
+src\settings\OptionsPage.lua
+src\settings\Debug.lua
 src\features\EditModeFineTune\EditModeFineTune.lua
 src\features\EditModePosition\EditModePosition.lua
 src\features\RaidGroupGrid\RaidGroupGrid.lua
@@ -17,4 +32,3 @@ src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\FlightTimer.lua
 src\features\ItemGlow\ItemGlow.lua
 src\features\LootInfo\LootInfo.lua
-src\settings\Options.lua

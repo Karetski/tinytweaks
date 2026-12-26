@@ -21,7 +21,7 @@ handler, timer, script) belongs to one tier, and the tier sets the budget.
 | **T0 Load** | once per session or per Blizzard addon load | `ADDON_LOADED`, `Init`, panel creation, migrations | < 5 ms total for the addon | free |
 | **T1 Interaction** | per player action, a few per second at most | typing a value, clicking Columns/Order/Start, selecting a frame | < 1 ms | modest |
 | **T2 Warm** | driven by Blizzard, bursty: many per second during slider drags, layout passes, roster changes | `UpdateSystemSetting*`, `ApplySystemAnchor`, `LayoutFrames`, `updateLayoutFunc`, `UpdateSystems`, `UpdateSettings` post-hooks; the threat meter's threat and roster events in combat (throttled to one update per 0.2 s, each querying up to 40 players and their pets); the quality glow's item border post-hooks (`ItemGlow.lua`) and the icon texts' item post-hooks (`LootInfo.lua`), once per button a window refreshes; the waypoint marker's lookup of where its target is, on tracking, quest and zone events; the quest tracker's layout post-hooks (`QuestTracker.lua`, D12, D23) and its count, on quest log events | < 0.1 ms when the feature is off; < 0.5 ms when it acts | none when off; bounded and small when on |
-| **T3 Hot** | every frame or per high-frequency event (`OnUpdate`, `COMBAT_LOG_EVENT_UNFILTERED`, `UNIT_AURA`) | the minimap button's drag (`Options.lua`, D9); the waypoint marker's `UpdateAlpha` post-hook (`WaypointMarker.lua`, D13); the flight timer's `OnUpdate` during a flight, throttled to 0.2 s (`FlightTimer.lua`, D20); the quest tracker's `SetHeight` post-hook while a section slides (`QuestTracker.lua`, D12, D23) | design review required | none |
+| **T3 Hot** | every frame or per high-frequency event (`OnUpdate`, `COMBAT_LOG_EVENT_UNFILTERED`, `UNIT_AURA`) | the minimap button's drag (`MinimapButton.lua`, D9); the waypoint marker's `UpdateAlpha` post-hook (`WaypointMarker.lua`, D13); the flight timer's `OnUpdate` during a flight, throttled to 0.2 s (`FlightTimer.lua`, D20); the quest tracker's `SetHeight` post-hook while a section slides (`QuestTracker.lua`, D12, D23) | design review required | none |
 
 Budgets are targets for the in-game measurement below; the offline bench reports trends,
 not client numbers.
@@ -123,5 +123,5 @@ measurement shows it matters.
   `UpdateSystems`; bounded by the number of supported frames, so acceptable.
 - `EditModeFineTune` post-hooks `ApplySystemAnchor` (which runs per frame on each layout update,
   reset or revert, not per slider step). Each call looks up the frame's typed values by the layout's
-  and the frame's key. `Core` keeps both, so a lookup builds no string, and a frame without typed values
+  and the frame's key. `src/core/` keeps both, so a lookup builds no string, and a frame without typed values
   or an offset costs nothing more (pinned in their budgets).

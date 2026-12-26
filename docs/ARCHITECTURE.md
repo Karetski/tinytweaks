@@ -75,17 +75,16 @@ check, not a comment.
 *Inspiration: LLVM "was designed as a set of reusable libraries with well-defined
 interfaces" (Lattner, AOSA). Tools are assembled from the libraries they need.*
 
-`src/core/` is a small library (events, error isolation, Blizzard-addon load gating, account-wide and per-layout storage,
-work deferred until combat ends, visiting every Edit Mode system frame, the Position panel and
-its pin labels, output). Each feature is one folder in `src/features/` that depends only on `Core`. Features
-never reference each other: the only shared state is the `ns` namespace that `Core` defines.
-This keeps every feature independently removable and testable, and is why disabling
-a feature can never break another. One exception: `Options.lua` also provides the settings controls
-(`ns:CreateControls`, `ns:RefreshControls`) to a feature that needs them in its Edit Mode panel (D20).
+The addon is layers of small files. `src/core/` handles events, errors, storage and Edit Mode; `src/ui/`, on top of
+it, has the controls, panels and art several places use; `src/settings/` the settings window. Each feature is one
+folder in `src/features/` that uses those three. Features never reference each other. Files share code only through
+the `ns` namespace, so what a folder adds to it is its interface. This keeps every feature independently
+removable and testable, and is why disabling a feature can never break another. `tools/check.py` checks each
+use of `ns` against the layers.
 
-- **Forbids:** module → module references; feature logic in `Core`; a helper copied into
-  a third module (the third copy moves into `Core`, see the backlog).
-- **Red flag:** `ns.<OtherModule>` used inside a module.
+- **Forbids:** feature → feature references; a layer using one above it; feature logic outside
+  `src/features/`; a helper copied into a third place (the third copy moves into `src/core/` or `src/ui/`).
+- **Red flag:** a feature's name anywhere in `src/core/`, `src/ui/` or `src/settings/`.
 
 ### P4. Read, compute, apply: separate the levels
 
@@ -157,7 +156,7 @@ process.*
 TinyTweaks code runs inside Blizzard's call stacks. Non-trivial work triggered from a
 Blizzard hook runs through `ns.Try`, which reports an error through `geterrorhandler()`, so a
 TinyTweaks bug shows an error instead of aborting Blizzard's flow halfway (the raid reflow is the
-model). Re-entrancy is guarded explicitly (`reflowing`). The same goes between modules: `Core` runs
+model). Re-entrancy is guarded explicitly (`reflowing`). The same goes between modules: `src/core/` runs
 each module's `Init`, each event handler and each piece of work queued for the end of combat through
 `ns.Try`, so one that fails doesn't stop the next. Whether an error in a `hooksecurefunc` hook would stop
 the Blizzard code that called the hooked function isn't established for this client: the emulator records
@@ -213,10 +212,11 @@ never rejected silently.
 ## Code shape
 
 ```
-TinyTweaks.toc          load order: core, features, settings
-src/core/               the library
+TinyTweaks.toc          load order: core, ui, settings, features
+src/core/               events, errors, values, storage, layouts, Edit Mode
+src/ui/                 the controls, panels and art that several places use
 src/features/<Name>/    one feature each: <Name>.lua, its data, and DESIGN.md for its decisions
-src/settings/           the settings window and its controls, the minimap button, the page under Options → AddOns
+src/settings/           the settings window, its tabs of its own, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator/ (one file per area of Blizzard's UI), and specs laid out like src/
 tools/check.py          layout, TOC parity, taint-contract lint, agent setup
 docs/                   this rubric, taint, testing, performance
@@ -276,12 +276,11 @@ with nothing in it.
 ```
 Blizzard UI (read-only, post-hooked)
         ↑ reads / hooks
-src/core/  ←  src/settings/
-           ←  src/features/<Name>/
+src/core/  ←  src/ui/  ←  src/settings/  ←  src/features/<Name>/
 ```
 
-Arrows point at what a folder depends on. Nothing depends on a feature. `FlightTimer` also uses
-the settings controls that `Options.lua` provides (P3, D20).
+Arrows point at what a folder depends on; it may skip layers. Nothing depends on a feature. The TOC loads files
+in the same order.
 
 ## Conformance backlog
 
@@ -369,14 +368,14 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   because it changes the order of the player's quests, not only how they look.
 - **D21. Per-layout data follows its layout.** Storage is keyed by the layout's name (D5), because Blizzard
   gives layouts no lasting ID. So a rename moves the data, a copy (saving changes to a preset included)
-  gets its own, a delete removes it, and an imported layout starts without any. `Core` notes the layouts
+  gets its own, a delete removes it, and an imported layout starts without any. `Layouts.lua` notes the layouts
   when Blizzard's manager opens the dialog for one of these, and compares them with the layouts at the next
   save, in a post-hook on `PrepareSystemsForSave`. *Why:* that is the save's first step, so the data is in
   place before the client applies the layouts; a post-hook on `RenameLayout` or `MakeNewLayout` runs after
   the save, and could be too late.
 - **D24. Code is laid out by feature, and layers under it.** Each feature has a folder of its own in
-  `src/features/`; what several need is in `src/core/`. `tools/check.py` keeps addon code in `src/` and every file
-  there in the TOC, and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
+  `src/features/`; what several need is in `src/core/` or `src/ui/`. `tools/check.py` keeps addon code in `src/`,
+  every file there in the TOC, and each folder's use of `ns` within the layers (P3), and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is
   still above the cap. *Why:* with every file at the root, nothing showed what was shared and what belonged to one
   feature, and lists of files in the docs had to be edited with every feature.
 

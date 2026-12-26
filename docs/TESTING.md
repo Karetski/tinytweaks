@@ -6,7 +6,7 @@ the one before it can't. A change is done when every layer that applies to it ha
 | Tier | Command | What it proves | Where |
 |---|---|---|---|
 | Static | `make lint`, `make static` | Lua 5.1 syntax, no stray globals and no oversized functions (luacheck); addon layout and TOC, taint-contract lint, test layout, agent setup | `.luacheckrc`, `tools/check.py` |
-| Specs | `make test` | Whole features, driven like a player through the simulated client, with the taint contract enforced; `Core` | `*_spec.lua` |
+| Specs | `make test` | Whole features, driven like a player through the simulated client, with the taint contract enforced; the shared code | `*_spec.lua` |
 | Budgets | `make test-budgets` (part of `make test`) | Performance properties: skipped work, allocation ceilings | `*_budget_spec.lua` |
 | Bench | `make bench` | Time and KB per op on warm paths, compared across commits (never fails the build) | `*_bench.lua` |
 | In game | `/ingame-verify` | Agreement with the real client: look, taint.log, SavedVariables | the user's client |

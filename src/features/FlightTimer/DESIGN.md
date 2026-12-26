@@ -18,8 +18,7 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   Blizzard's layout code iterates those (D2). One border goes around both, and `SetAlpha` hides the window's
   own meanwhile, so the two look like one window. The settings window has no switch for it, unlike other account-wide settings
   (D15): a player looks for it where its place and look are changed, and two switches would be one too many. Its options panel uses the settings
-  window's controls through `ns:CreateControls`, which Options defines and modules call only after every file
-  has loaded, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
+  window's controls through `ns:CreateControls`, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
   event of its own and the text counts seconds, so an `OnUpdate` (T3) runs from the click on the flight map
   to the landing, throttled to 0.2 s; its budgets pin that. A `/reload` ends the
   addon's state but not the flight, so the flight is stored at `PLAYER_LOGOUT` and taken up again if the next

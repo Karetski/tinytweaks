@@ -53,10 +53,10 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
 - **D15. Settings are declared as data, with a fixed set of controls.** Supersedes D10. A module
   adds a section with `ns:AddSettings({ tab, title, controls, onShow?, onHide? })`; each control
   is one of four kinds (toggle, number, choice, button) with a label, a tooltip and get/set or run;
-  Options builds, lays out and refreshes every control, so a module writes no settings UI. A
+  The window builds, lays out and refreshes every control, so a module writes no settings UI. A
   control can depend on a toggle (`dependsOn`: indented, disabled while it is off) or carry its
   own reason to be disabled (`disabled`), which its tooltip shows (P12). Tabs are a fixed list in
-  Options (General, Combat, Map & Quests, Items, Debug); a tab with no section isn't shown. When to use
+  `Window.lua` (General, Combat, Map & Quests, Items, Debug); a tab with no section isn't shown. When to use
   which control, and how to split tabs and sections, is the `settings` skill. *Why:* settings had
   grown into a mix of steppers, lone number boxes, sliders with text and button rows, each built
   by hand; one set of controls built in one place keeps them consistent, and keeps each module's

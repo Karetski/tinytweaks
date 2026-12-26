@@ -5,9 +5,9 @@ description: How to add, change, move or remove a setting in the TinyTweaks sett
 
 # settings
 
-TinyTweaks has one place for addon-wide settings: the settings window (`Options.lua`,
+TinyTweaks has one place for addon-wide settings: the settings window (`src/settings/`,
 decisions D14 and D15 in `docs/ARCHITECTURE.md`). Modules declare their settings as data;
-Options builds every control. A module never creates settings widgets itself.
+`src/ui/Controls.lua` builds every control. A module never creates settings widgets itself.
 
 ## 1. Does it belong in the window?
 
@@ -23,7 +23,7 @@ toggle, a number, a choice nor a button, stop and ask the user (section 4).
 
 ## 2. Tabs and sections
 
-**Tabs** are a fixed list in `Options.lua` (`TABS`), shown in that order; a tab with no
+**Tabs** are a fixed list in `src/settings/Window.lua` (`TABS`), shown in that order; a tab with no
 section is hidden.
 
 | Tab | Holds |
@@ -43,7 +43,7 @@ section is hidden.
   tab (ask first) rather than shrinking rows.
 
 **Sections**: one per feature, titled with the feature's name in Title Case ("Threat
-Meter"). Only Options' own sections (General, Debug) go untitled. Sections appear in TOC
+Meter"). Only the window's own sections (General, Debug) go untitled. Sections appear in TOC
 order of the modules that add them.
 
 Inside a section, order controls as:
@@ -132,7 +132,7 @@ Disabled states (P12, "disabled controls say why"):
   control without a reason.
 
 Adding a fifth control kind, or changing how one looks, is a gestalt change: ask the user,
-then change `Options.lua` (Controls), the emulator, `settings_spec.lua`, this table, and D15.
+then change `src/ui/Controls.lua`, the emulator, `settings_spec.lua`, this table, and D15.
 
 ## 5. Behavior contract for get, set and run
 

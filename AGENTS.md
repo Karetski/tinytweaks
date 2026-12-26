@@ -25,7 +25,8 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Rea
 | Path | What |
 |---|---|
 | `TinyTweaks.toc` | Load order and metadata. The list of the addon's files. |
-| `src/core/` | The shared library every other folder may use: events, error isolation, storage |
+| `src/core/` | What everything else may use: events, error isolation, storage, layouts |
+| `src/ui/` | Controls, panels and art that several places use |
 | `src/settings/` | The settings window, the minimap button, the page under Options → AddOns |
 | `src/features/<Name>/` | One feature each. The comment at the top of `<Name>.lua` says what it does, stores and touches; `DESIGN.md` says why. |
 | `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage, backlog, decisions about the whole addon |
@@ -44,13 +45,14 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Rea
 | Anything only one feature needs | that feature's folder, even if another feature might want it one day |
 | A feature's tests and test helpers | `tests/features/<Name>/` |
 | How Blizzard's UI behaves in tests | the area's file in `tests/emulator/` |
-| Code that several features need | `src/core/`, in a commit of its own |
+| Code that several features need | `src/core/`, or `src/ui/` if it draws something, in a commit of its own |
 | A new addon file | under `src/`, and in `TinyTweaks.toc` |
 | Why something works the way it does | the feature's `DESIGN.md`, or the decision log in `docs/ARCHITECTURE.md` when it is about the whole addon |
 | A new Blizzard global | `.luacheckrc` |
 | A change the player notices | `README.md`, and *Unreleased* in `CHANGELOG.md` |
 
-A feature never uses another feature. A change to one feature that has to touch another one, or a list of
+Folders depend on each other in one direction, `src/core/` ← `src/ui/` ← `src/settings/` ← `src/features/<Name>/`,
+and a feature never uses another feature; `tools/check.py` checks both. A change to one feature that has to touch another one, or a list of
 features anywhere, is a sign that something is in the wrong place: say so before going on.
 
 ## Commands

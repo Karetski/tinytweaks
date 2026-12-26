@@ -96,7 +96,7 @@ and `:OpenToCategory` run `ShowUIPanel` and the whole panel as addon code (the e
 lint flag them). Don't set `OnRefresh`, `OnCommit` or `OnDefault` on the page (the panel calls
 them), and don't add `StaticPopupDialogs` entries (a Blizzard table). `MinimapCluster` is an
 Edit Mode system and a resize-layout frame that walks its direct children. Live example:
-`Options.lua`.
+`src/settings/`.
 
 ## Decorate a Blizzard pooled widget
 
