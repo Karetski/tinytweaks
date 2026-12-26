@@ -192,7 +192,13 @@
 	     the manager adds them and lays out only after PLAYER_ENTERING_WORLD and VARIABLES_LOADED
 	     (ObjectiveTrackerManager.lua:190-235), modelled by world:enterWorld(). The quest log's count
 	     and limit are what Blizzard's quest log shows (Camelot/QuestMapFrameUtils.lua:16-21):
-	     world.questLogCount and Constants.QuestLogConsts, changed by world:setQuestLogCount().
+	     world.questLogCount and Constants.QuestLogConsts, changed by world:setQuestLogCount(). A block is
+	     anchored when Blizzard takes it, before it is filled, and again when it is added, each time after
+	     ClearAllPoints and only to a block already added in the same layout (OM:276-281, OM:422). Popups of
+	     automatic quests come before the quests and are blocks of another kind, without SetPOIInfo
+	     (Blizzard_AutoQuestPopUpTracker.lua:16-81). A quest's header in the quest log
+	     (GetHeaderIndexForQuest, then GetInfo's title; QuestMapFrame.lua:1273) names its zone or
+	     category. Assumed, not measured: that name equals GetRealZoneText() in the quest's zone.
 	 17. In-world navigation marker (Blizzard_QuestNavigation/SuperTrackedFrame.lua, QN). SuperTrackedFrame
 	     is a plain frame on UIParent, not protected. Its OnUpdate sets its alpha every frame while the
 	     client has a navigation frame (QN:31-40): FrameDeltaLerp from the current alpha toward a
@@ -740,6 +746,20 @@ function World:buildMethods()
 		return rel
 	end
 
+	-- Whether a frame's place comes, through any of its anchors, from another frame. The client raises on an
+	-- anchor that would close such a circle.
+	local function dependsOn(o, other)
+		if o == other then
+			return true
+		end
+		for _, p in ipairs(o and st(o).points or {}) do
+			if dependsOn(p[2], other) then
+				return true
+			end
+		end
+		return false
+	end
+
 	local region = {}
 	function region.SetPoint(o, point, a, b, c, d)
 		local target = world.ws[resolve(a)]
@@ -756,6 +776,7 @@ function World:buildMethods()
 		else
 			relTo, relPoint, x, y = resolve(a), point, b or 0, c or 0
 		end
+		assert(not dependsOn(relTo, o), "SetPoint: cannot anchor to a region dependent on it")
 		for _, p in ipairs(s.points) do
 			if p[1] == point then
 				p[2], p[3], p[4], p[5] = relTo, relPoint, x, y
@@ -1713,7 +1734,33 @@ function World:buildGlobals()
 		GetNumQuestLogEntries = function() -- the rows shown (quests and headers), then the quests
 			return world.questLogCount + 1, world.questLogCount
 		end,
+		-- The quest log's rows are headers (zones and categories) and the quests under them. Only the
+		-- headers are modelled, each at an index of its own.
+		GetHeaderIndexForQuest = function(questID)
+			local zone = world.questZones[questID]
+			for i, header in ipairs(world.questHeaders) do
+				if header == zone then
+					return i
+				end
+			end
+			if zone then
+				table.insert(world.questHeaders, zone)
+				return #world.questHeaders
+			end
+		end,
+		GetInfo = function(index)
+			local title = world.questHeaders[index]
+			return title and { title = title, isHeader = true, questLogIndex = index }
+		end,
 	})
+	world.questZones, world.questHeaders = {}, {} -- questZones: quest -> its header
+	world.zone = "Elwynn Forest" -- where the player is
+	set("GetRealZoneText", function()
+		return world.zone
+	end)
+	set("OTHER", "Other") -- GlobalStrings
+	set("SOUNDKIT", { IG_MAINMENU_OPTION_CHECKBOX_ON = 856 })
+	set("PlaySound", function() end)
 	set("Constants", { QuestLogConsts = { MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT = 40 } })
 	set("C_CVar", {
 		GetCVar = function(name)
@@ -4256,10 +4303,12 @@ local QUEST_LINE_SPACING = 4 -- OM lineSpacing
 
 -- A tracked quest from { title, height, complete =, lines =, itemButton = }: lines are { key, text,
 -- height }, objectives keyed by number. Without lines it has one objective that fills the height.
--- itemButton is the height of a button at the block's right edge (OB:293).
-local function trackerQuest(spec)
+-- itemButton is the height of a button at the block's right edge (OB:293). zone is the quest log header
+-- the quest is under. The title stands in for the quest's ID.
+function World:trackerQuest(spec)
 	local lines = spec.lines
 		or { { 1, "0/1 objective", (spec[2] or 30) - QUEST_TITLE_HEIGHT - QUEST_LINE_SPACING } }
+	self.questZones[spec[1]] = spec.zone
 	return { title = spec[1], complete = spec.complete or false, lines = lines, itemButton = spec.itemButton }
 end
 
@@ -4288,6 +4337,7 @@ function World:createObjectiveTracker()
 	ts.points = { { "TOPRIGHT", self.UIParent, "TOPRIGHT", -100, -200 } }
 	self.tracker = tracker
 	self.cvars.questPOI = "1" -- ObjectiveTrackerManager.lua:163
+	self.trackerFreeBlocks = {} -- quest blocks not in use
 	self.trackerTopPadding = 0 -- the sum of the top padding providers (maw buffs, delve traits)
 
 	local header = self:createTrackerHeader(tracker, "All Objectives", 32)
@@ -4404,10 +4454,23 @@ function World:createTrackerModule(spec)
 	self:bset(module, "isCollapsed", false)
 	self:bset(module, "isDirty", false)
 	self:bset(module, "quests", {})
+	self:bset(module, "heightModifier", 0) -- of a popup sliding in
+	self:bset(module, "popups", {}) -- titles of automatic quests offered or completed (GetNumAutoQuestPopUps)
 	self:bset(module, "blocks", {})
 
-	-- OM:254 GetBlock: the quest's block, kept while the quest is shown, or one from the module's pool.
-	local used, free = {}, {}
+	-- OM:422 AnchorBlock: below the last block added in this layout, or at the top of the contents.
+	local function anchorBlock(b)
+		local anchor, offsetY, relPoint = module.ContentsFrame, module.fromHeaderOffsetY, "TOP"
+		if module.lastBlock then
+			anchor, offsetY, relPoint = module.lastBlock, module.fromBlockOffsetY, "BOTTOM"
+		end
+		b:ClearAllPoints()
+		b:SetPoint("TOP", anchor, relPoint, 0, offsetY)
+	end
+
+	-- OM:254 GetBlock: the quest's block, kept while the quest is shown, or one from the pool that all modules
+	-- share (ObjectiveTrackerManager.lua:61-84), reset and anchored before it is filled.
+	local used, free = {}, self.trackerFreeBlocks
 	self:defineMethod(module, "GetExistingBlock", function(_, id) -- OM:287
 		return used[id]
 	end)
@@ -4417,7 +4480,7 @@ function World:createTrackerModule(spec)
 			b = world:newWidget("Frame", nil, this.ContentsFrame, true)
 			world.ws[b].width = 240
 			local title = world:newWidget("FontString", nil, b, true)
-			world.ws[title].height = QUEST_TITLE_HEIGHT
+			world.ws[title].height, world.ws[title].textHeight = 0, QUEST_TITLE_HEIGHT
 			world.ws[title].points = { { "TOPLEFT", b, "TOPLEFT", 0, 0 } }
 			world:bset(b, "HeaderText", title)
 			world:bset(b, "usedLines", {})
@@ -4440,8 +4503,23 @@ function World:createTrackerModule(spec)
 				block.poiIsComplete = isComplete
 			end, true)
 			this.blocks[#this.blocks + 1] = b
+		elseif b.parentModule ~= this then
+			for i, other in ipairs(b.parentModule.blocks) do
+				if other == b then
+					table.remove(b.parentModule.blocks, i)
+					break
+				end
+			end
+			b:SetParent(this.ContentsFrame)
+			this.blocks[#this.blocks + 1] = b
 		end
 		used[id] = b
+		b.id, b.parentModule = id, this
+		b.used, b.nextBlock, b.rightEdgeFrame = false, nil, nil -- OB:24 Reset
+		for _, line in pairs(b.usedLines) do
+			line.used = nil
+		end
+		anchorBlock(b)
 		return b
 	end, true)
 
@@ -4458,6 +4536,7 @@ function World:createTrackerModule(spec)
 		for key in pairs(b.usedLines) do
 			freeLine(b, key)
 		end
+		b.HeaderText:SetText("")
 		b.poiButton, b.poiIsComplete = nil, nil
 		b:Hide()
 		table.insert(free, b)
@@ -4465,17 +4544,14 @@ function World:createTrackerModule(spec)
 
 	-- OQ:285 UpdateSingle up to LayoutBlock: the title, then each line below the one before (OB:176).
 	local function fillBlock(b, quest)
-		b.used, b.nextBlock, b.rightEdgeFrame = false, nil, nil -- OB:26 Reset
-		for _, line in pairs(b.usedLines) do
-			line.used = nil
-		end
-		world.ws[b.HeaderText].text = quest.title
 		if quest.itemButton then
 			b.itemButton = b.itemButton or world:newWidget("Button", nil, b, true)
 			world.ws[b.itemButton].height = quest.itemButton
 			b.rightEdgeFrame = b.itemButton
 		end
-		b.height = QUEST_TITLE_HEIGHT
+		b.HeaderText:SetHeight(0) -- OB:134 SetStringText
+		b.HeaderText:SetText(quest.title)
+		b.height = b.HeaderText:GetHeight()
 		local anchor = b.HeaderText
 		for _, info in ipairs(quest.lines) do
 			local key, text, height = info[1], info[2], info[3] or 14
@@ -4494,10 +4570,7 @@ function World:createTrackerModule(spec)
 
 	self:defineMethod(module, "LayoutBlock", function(this, b) -- OM:349, AddBlock, InternalAddBlock
 		b:SetHeight(b.height)
-		local anchor, offsetY, relPoint = this.ContentsFrame, this.fromHeaderOffsetY, "TOP"
-		if this.lastBlock then
-			anchor, offsetY, relPoint = this.lastBlock, this.fromBlockOffsetY, "BOTTOM"
-		end
+		local offsetY = this.lastBlock and this.fromBlockOffsetY or this.fromHeaderOffsetY
 		if this.contentsHeight + b.height - offsetY > this.availableHeight then -- OM:385 CanFitBlock
 			this.hasSkippedBlocks = true
 			return false
@@ -4506,8 +4579,8 @@ function World:createTrackerModule(spec)
 		if this.isCollapsed then
 			return false
 		end
-		b:ClearAllPoints()
-		b:SetPoint("TOP", anchor, relPoint, 0, offsetY)
+		anchorBlock(b)
+		b.nextBlock = nil
 		if this.lastBlock then
 			this.lastBlock.nextBlock = b
 		else
@@ -4522,6 +4595,9 @@ function World:createTrackerModule(spec)
 				freeLine(b, key)
 			end
 		end
+		if b.isPopup then
+			return true
+		end
 		if world.cvars.questPOI == "1" then -- OP:7
 			b.poiButton = b.poiButton or world:newWidget("Button", nil, b, true)
 		else
@@ -4529,6 +4605,25 @@ function World:createTrackerModule(spec)
 		end
 		return true
 	end, true)
+
+	-- The block of an automatic quest's popup, 68 tall (Blizzard_AutoQuestPopUpTracker.lua:16-81). It comes
+	-- before the quests, and has no title of its own kind, no SetPOIInfo and no lines.
+	local popupBlocks = {}
+	local function popupBlock(title)
+		local b = popupBlocks[title]
+		if not b then
+			b = world:newWidget("Frame", nil, module.ContentsFrame, true)
+			world:bset(b, "usedLines", {})
+			world:bset(b, "isPopup", true)
+			world:bset(b, "height", 68)
+			world:bset(b, "id", title .. "COMPLETE")
+			world.ws[world:newWidget("FontString", nil, b, true)].text = title
+			popupBlocks[title] = b
+			module.blocks[#module.blocks + 1] = b
+		end
+		anchorBlock(b)
+		return b
+	end
 
 	-- OM:126 Update: BeginLayout (OM:169), LayoutContents adding blocks while they fit (OM:349-420),
 	-- EndLayout (OM:201). A collapsed module counts as having contents when its first block would fit,
@@ -4544,6 +4639,25 @@ function World:createTrackerModule(spec)
 		this.hasContents, this.hasSkippedBlocks = false, false
 		for _, b in pairs(used) do
 			b.used = nil
+		end
+		for _, b in pairs(popupBlocks) do
+			b:Hide()
+		end
+		for _, title in ipairs(this.popups) do
+			local isNew = not popupBlocks[title]
+			local b = popupBlock(title)
+			this:LayoutBlock(b)
+			if isNew then -- AutoQuestPopUpTracker.lua:27, SlideIn: sizes the module before its quests are laid out
+				b:SetHeight(0)
+				this.heightModifier = -b.height
+				this:UpdateHeight()
+				world:runNextFrame(function() -- the end of the slide, 0.4 s later in the client
+					b:SetHeight(b.height)
+					this.heightModifier = 0
+					this:UpdateHeight()
+					this:MarkDirty()
+				end)
+			end
 		end
 		for _, quest in ipairs(this.quests) do
 			local b = this:GetBlock(quest.title)
@@ -4568,7 +4682,7 @@ function World:createTrackerModule(spec)
 		return this:GetContentsHeight()
 	end, true)
 	self:defineMethod(module, "UpdateHeight", function(this) -- OM:223
-		this:SetHeight(this.contentsHeight + this.bottomSpacing)
+		this:SetHeight(this.contentsHeight + this.bottomSpacing + this.heightModifier)
 	end, true)
 	self:defineMethod(module, "GetContentsHeight", function(this) -- OM:117
 		return this.displayable and this.contentsHeight or 0
@@ -4588,7 +4702,7 @@ function World:createTrackerModule(spec)
 		return this.isCollapsed
 	end)
 	for _, quest in ipairs(spec.quests or {}) do
-		table.insert(module.quests, trackerQuest(quest))
+		table.insert(module.quests, self:trackerQuest(quest))
 	end
 	return module
 end
@@ -4624,8 +4738,16 @@ end
 -- Tracks a quest (a block this tall) in a module, which lays out again on the next frame.
 function World:trackQuest(module, title, height)
 	self:blizzard(function()
-		table.insert(module.quests, trackerQuest({ title, height }))
+		table.insert(module.quests, self:trackerQuest({ title, height }))
 		module:MarkDirty()
+	end)
+end
+
+-- A popup for an automatic quest shows in the Quests module, which lays out again on the next frame.
+function World:showQuestPopup(title)
+	self:blizzard(function()
+		table.insert(self.G.QuestObjectiveTracker.popups, title)
+		self.G.QuestObjectiveTracker:MarkDirty()
 	end)
 end
 
@@ -4660,7 +4782,7 @@ function World:changeQuest(module, title, spec)
 		for i, quest in ipairs(module.quests) do
 			if quest.title == title then
 				if spec then
-					module.quests[i] = trackerQuest(spec)
+					module.quests[i] = self:trackerQuest(spec)
 				else
 					table.remove(module.quests, i)
 				end
@@ -4742,6 +4864,33 @@ function World:trackerSpan(frame)
 	return top, bottom
 end
 
+-- The addon's own rows among a module's quests that the player sees: its zone names.
+function World:zoneHeaders(module)
+	local headers = {}
+	for _, child in ipairs(self.ws[module.ContentsFrame].children) do
+		if not self.ws[child].blizzard and child:IsVisible() then
+			headers[#headers + 1] = child
+		end
+	end
+	return headers
+end
+
+-- The one with this name, or nil.
+function World:zoneHeader(module, zone)
+	for _, header in ipairs(self:zoneHeaders(module)) do
+		if self.ws[self:findKind(header, "FontString")].text == zone then
+			return header
+		end
+	end
+	return nil
+end
+
+-- The player enters another zone.
+function World:enterZone(zone)
+	self.zone = zone
+	self:fire("ZONE_CHANGED_NEW_AREA")
+end
+
 -- What the tracker shows, top to bottom: { text, top, bottom } for each visible header and quest, in
 -- the tracker's units (trackerSpan), rounded to hundredths.
 function World:trackerRows()
@@ -4750,8 +4899,11 @@ function World:trackerRows()
 		return math.floor(v * 100 + 0.5) / 100
 	end
 	local function add(frame)
+		local top, bottom = 0, 0
 		if frame:IsVisible() then
-			local top, bottom = self:trackerSpan(frame)
+			top, bottom = self:trackerSpan(frame)
+		end
+		if bottom > 0 then -- a frame placed far above the tracker is off the screen
 			rows[#rows + 1] = { self.ws[self:findKind(frame, "FontString")].text, round(top), round(bottom) }
 		end
 	end
@@ -4760,6 +4912,9 @@ function World:trackerRows()
 		add(module.Header)
 		for _, b in ipairs(module.blocks) do
 			add(b)
+		end
+		for _, header in ipairs(self:zoneHeaders(module)) do
+			add(header)
 		end
 	end
 	table.sort(rows, function(a, b)
