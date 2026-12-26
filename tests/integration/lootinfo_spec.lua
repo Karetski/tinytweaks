@@ -55,7 +55,7 @@ test("given_a_new_install_when_loot_opens_and_a_tooltip_shows_then_every_detail_
 	local world = wow.new()
 	world:loadAddon()
 	-- When / Then
-	A.eq(details(world, vest()), "BoE · Leather, Chest · [INV_Helmet_08] 20 · 12s34c")
+	A.eq(details(world, vest()), "BoE / 20 / Leather, Chest / 12s34c")
 	A.eq(world:showItemTooltip(vest(), { lines = { "ItemBinding" } }), { "[INV_Helmet_08] 20", "Sell Price: 12s34c" })
 	A.isNil(world:saved().lootInfo)
 end)
@@ -66,40 +66,78 @@ test("given_details_on_when_loot_opens_then_rows_show_bind_type_and_item_type_an
 	-- When
 	world:openLoot({ vest(), cloth() })
 	-- Then
-	A.eq(world:lootDetails(1), "BoE · Leather, Chest")
+	A.eq(world:lootDetails(1), "BoE / Leather, Chest")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth")
 	A.eq(world:saved().lootInfo, { tooltip = false, level = false, price = false })
 end)
 
--- A row is 46 tall, its name starts 12 below the top and the line is 8 tall (LootFrame.xml, Fonts.xml).
-test("given_details_on_when_a_name_takes_two_lines_then_it_shrinks_and_the_line_fits_under_it", function()
-	-- Given
+-- Where the row's name is, and how visible its rarity and the strip behind it are.
+local function rowLook(row)
+	local point, relativeTo, relativePoint, x, y = row.Text:GetPoint()
+	return { point, relativeTo, relativePoint, x, y, row.QualityText:GetAlpha(), row.QualityStripe:GetAlpha() }
+end
+
+-- From the top of the row: where the name starts and ends, and where the line under it does.
+local function rowLines(world, row)
+	local price
+	for _, child in ipairs(world:state(row).children) do
+		if not world:state(child).blizzard and child:GetPoint() == "TOPRIGHT" then
+			price = child
+		end
+	end
+	local nameTop = -select(5, row.Text:GetPoint())
+	local lineTop = -select(5, price:GetPoint())
+	return nameTop, nameTop + row.Text:GetStringHeight(), lineTop, lineTop + 10
+end
+
+test("given_details_on_when_loot_opens_then_name_and_line_are_centered_whether_the_name_takes_one_line_or_two", function()
 	local world = setup(LABEL)
 	world:openLoot({ vest(), cloth() })
-	A.eq(world:lootDetailsOffset(1), 14, "one line: 12 of name and a gap of 2")
-	local name = world.lootRows[1].Text
-	A.eq(name:GetTextScale(), 1)
-	-- When
-	world:state(name).numLines = 2
+	world:state(world.lootRows[2].Text).numLines = 2
 	world:openLoot({ vest(), cloth() })
-	-- Then
-	A.truthy(name:GetTextScale() < 1, "smaller name")
-	A.truthy(world:lootDetailsOffset(1) >= name:GetStringHeight() + 1, "below the name's second line")
-	A.truthy(12 + world:lootDetailsOffset(1) + 8 <= 46, "inside the row")
-	A.eq(world:lootDetailsOffset(2), 14, "the other row is unchanged")
-	-- And when details are turned off, or the row is reused for a short name
-	click(world, LABEL)
-	A.eq(name:GetTextScale(), 1, "own size without details")
-	click(world, LABEL)
-	world:state(name).numLines = 1
+	for index = 1, 2 do
+		local nameTop, nameBottom, lineTop, lineBottom = rowLines(world, world.lootRows[index])
+		A.truthy(nameTop >= 3 and lineBottom <= 43, "room above and below, row " .. index)
+		A.truthy(lineTop - nameBottom >= 3, "a gap under the name, row " .. index)
+		A.truthy(math.abs(nameTop - (46 - lineBottom)) <= 1, "centered, row " .. index)
+		A.eq(world.lootRows[index].Text:GetTextScale(), 1, "full size, row " .. index)
+	end
+end)
+
+test("given_details_on_when_loot_opens_then_the_rarity_word_makes_room", function()
+	local world = setup(LABEL)
 	world:openLoot({ vest() })
-	A.eq(name:GetTextScale(), 1, "own size on one line")
+	local row = world.lootRows[1]
+	A.eq({ row.QualityText:GetAlpha(), row.QualityStripe:GetAlpha() }, { 0, 0 })
+end)
+
+test("given_details_showing_when_they_go_then_the_row_is_as_blizzard_drew_it", function()
+	-- Given
+	local world = setup()
+	world:openLoot({ vest() })
+	local row = world.lootRows[1]
+	local before = rowLook(row)
+	click(world, LABEL)
+	A.eq(row.QualityText:GetAlpha(), 0)
+	-- When / Then: turned off
+	click(world, LABEL)
+	A.eq(rowLook(row), before, "turned off")
+	-- When / Then: the row is reused for a currency
+	click(world, LABEL)
+	world:openLoot({ { currency = true, name = "Honor" } })
+	A.eq(rowLook(row), before, "currency")
+end)
+
+test("given_item_level_on_when_a_weapon_stacks_then_its_count_has_the_corner_to_itself", function()
+	local world = setup(LABEL, "Item level")
+	A.eq(details(world, vest({ class = "Weapon", type = "Weapon", subType = "Thrown", equipLoc = "INVTYPE_THROWN",
+		quantity = 50 })), "BoE / Thrown")
 end)
 
 test("given_details_on_when_items_bind_in_other_ways_then_each_says_how", function()
 	local world = setup(LABEL)
-	A.eq(details(world, vest({ bind = "OnAcquire" })), "BoP · Leather, Chest")
-	A.eq(details(world, vest({ bind = "OnUse" })), "BoU · Leather, Chest")
+	A.eq(details(world, vest({ bind = "OnAcquire" })), "BoP / Leather, Chest")
+	A.eq(details(world, vest({ bind = "OnUse" })), "BoU / Leather, Chest")
 	A.eq(details(world, vest({ bind = "None" })), "Leather, Chest")
 end)
 
@@ -122,8 +160,8 @@ test("given_every_detail_on_when_loot_opens_then_level_shows_for_gear_and_price_
 	-- When
 	world:openLoot({ vest({ actualLevel = 23 }), cloth(), cloth({ id = 3, price = 0 }) })
 	-- Then
-	A.eq(world:lootDetails(1), "BoE · Leather, Chest · [INV_Helmet_08] 23 · 12s34c")
-	A.eq(world:lootDetails(2), "Trade Goods, Cloth · 99c")
+	A.eq(world:lootDetails(1), "BoE / 23 / Leather, Chest / 12s34c")
+	A.eq(world:lootDetails(2), "Trade Goods, Cloth / 99c")
 	A.eq(world:lootDetails(3), "Trade Goods, Cloth", "worth nothing")
 	A.eq(world:saved().lootInfo, { tooltip = false })
 end)
@@ -142,7 +180,7 @@ test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_on
 	world:openLoot({ vest() })
 	-- When / Then
 	click(world, LABEL)
-	A.eq(world:lootDetails(1), "BoE · Leather, Chest")
+	A.eq(world:lootDetails(1), "BoE / Leather, Chest")
 	click(world, "Bind type")
 	A.eq(world:lootDetails(1), "Leather, Chest")
 	click(world, "Bind type")
@@ -161,7 +199,7 @@ test("given_an_item_the_client_hasnt_loaded_when_its_data_arrives_then_the_row_f
 	-- When
 	world:receiveItem(1)
 	-- Then
-	A.eq(world:lootDetails(1), "BoE · Leather, Chest")
+	A.eq(world:lootDetails(1), "BoE / Leather, Chest")
 end)
 
 test("given_an_item_still_loading_when_loot_closes_first_then_its_data_is_ignored", function()
@@ -194,7 +232,7 @@ test("given_details_on_when_the_ui_reloads_then_they_still_show", function()
 	-- When
 	after:loadAddon()
 	-- Then
-	A.eq(details(after, vest()), "BoE · Leather, Chest · [INV_Helmet_08] 20")
+	A.eq(details(after, vest()), "BoE / 20 / Leather, Chest")
 end)
 
 test("given_both_places_off_when_the_settings_open_then_the_details_keep_their_picks_but_are_disabled", function()
@@ -222,6 +260,93 @@ test("given_a_client_without_the_loot_rows_when_the_addon_loads_then_there_is_no
 	world:loadAddon()
 	-- Then
 	A.isNil(world:settingRow("Items", LABEL))
+end)
+
+-- Preview -----------------------------------------------------------------------------------------
+
+-- The preview's rows, top to bottom, as the player sees them; empty while it isn't on screen.
+local function previewRows(world)
+	local rows = {}
+	for _, frame in ipairs(world.created) do
+		if not world:state(frame).blizzard and frame.QualityText and frame:IsVisible() then
+			rows[#rows + 1] = frame
+		end
+	end
+	return rows
+end
+
+test("given_details_on_when_the_items_tab_is_open_then_a_preview_shows_until_it_isnt", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	A.eq(#previewRows(world), 0, "before the window opens")
+	-- When / Then
+	world:settingRow("Items", LABEL)
+	local rows = previewRows(world)
+	A.eq(#rows, 6, "sample items")
+	A.eq(world:rowDetails(rows[1]), "BoE / 20 / Leather, Chest / 12s34c")
+	world:settingRow("General", "Show minimap button")
+	A.eq(#previewRows(world), 0, "another tab")
+	world:settingRow("Items", LABEL)
+	A.eq(#previewRows(world), #rows, "back on the tab, with the same rows")
+	world:closeTinyTweaks()
+	A.eq(#previewRows(world), 0, "window closed")
+end)
+
+test("given_the_preview_showing_when_settings_change_then_it_follows_at_once", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	-- When / Then
+	world:click(world:settingCheckbox("Items", "Item level"))
+	A.eq(world:rowDetails(previewRows(world)[1]), "BoE / Leather, Chest / 12s34c")
+	world:click(world:settingCheckbox("Items", LABEL))
+	A.eq(#previewRows(world), 0, "off")
+	world:click(world:settingCheckbox("Items", LABEL))
+	A.eq(world:rowDetails(previewRows(world)[1]), "BoE / Leather, Chest / 12s34c", "on again")
+end)
+
+test("given_details_off_when_the_items_tab_is_open_then_there_is_no_preview_until_they_are_turned_on", function()
+	-- Given
+	local world = setup()
+	world:settingRow("Items", LABEL)
+	A.eq(#previewRows(world), 0)
+	-- When
+	world:click(world:settingCheckbox("Items", LABEL))
+	-- Then
+	A.truthy(#previewRows(world) > 0)
+end)
+
+test("given_the_preview_showing_when_an_item_is_hovered_then_its_tooltip_shows_with_the_details", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:settingRow("Items", LABEL)
+	-- When
+	local tip = world:hover(previewRows(world)[1])
+	-- Then
+	A.eq(tip[1], "Dark Leather Tunic")
+	A.eq(tip[#tip], "Sell Price: 12s34c")
+	A.falsy(world.GameTooltip:IsShown(), "gone when the mouse leaves")
+	-- And only Blizzard's lines when tooltip details are off
+	world:click(world:settingCheckbox("Items", "Show in tooltips"))
+	A.eq(world:hover(previewRows(world)[1]), { "Dark Leather Tunic" })
+end)
+
+test("given_a_sample_the_client_hasnt_loaded_when_its_data_arrives_then_its_row_appears", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local wool = world.tooltipItems["item:2592"]
+	wool.cached = false
+	world:settingRow("Items", LABEL)
+	A.eq(#previewRows(world), 5, "without the one still loading")
+	-- When
+	wool.cached = nil
+	world:fire("GET_ITEM_INFO_RECEIVED", 2592, true)
+	-- Then
+	A.eq(#previewRows(world), 6)
+	A.eq(world:rowDetails(previewRows(world)[5]), "Trade Goods, Cloth / 99c")
 end)
 
 -- Tooltips ----------------------------------------------------------------------------------------

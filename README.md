@@ -120,14 +120,14 @@ It's on by default. Turn it off with **Show quality glow** on the **Items** tab 
 ### Item details
 Shows more about items in two places, each with its own checkbox under **Item Details** on the **Items** tab of TinyTweaks settings. Both are on by default.
 
-- **Show in loot window**: a line under each item's name, for example `BoE · Leather, Chest`.
+- **Show in loot window**: details in each item's row. What it is and its price are under its name; how it binds and its item level are on its icon. The word for its rarity makes room for them, since the name already has its color. While the settings are open, a sample loot window next to them shows how it looks; hover its items to see their tooltips.
 - **Show in tooltips**: extra lines in item tooltips everywhere. What the game already shows there is never added twice.
 
 Below them, pick the details both places show, all on by default:
 
 - **Bind type**: BoP binds when you pick it up, BoE when you equip it, BoU when you use it. In tooltips it's added, in the game's words, only when the game doesn't say it.
 - **Item type and slot**: what the item is and where you wear it. Tooltips already say this for gear, so there it's added only for other items, such as `Trade Goods, Cloth`.
-- **Item level**: for weapons and armor, as a small helmet icon and the number.
+- **Item level**: for weapons and armor. Tooltips show it next to a small helmet icon.
 - **Vendor price**: what a vendor pays for the whole stack. Tooltips add the price of one beside it, and show only that when the item isn't yours, such as in a chat link.
 
 ### Settings and minimap button
@@ -150,7 +150,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
 - While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.
 - If another addon, such as Auctionator, adds a vendor price to tooltips too, you see both.
-- With every item detail on, a long line in the loot window is cut off at the edge of the loot window.
+- In the loot window, an item type too long to fit beside the price is cut off.
 - The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.
 - The game can hide threat details from addons, for example on bosses. The threat meter can't sort the group then, so it shows only your own row, with a blue bar instead of the threat color.
 

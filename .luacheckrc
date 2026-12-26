@@ -78,6 +78,8 @@ read_globals = {
 	"ITEM_BIND_ON_EQUIP",
 	"ITEM_BIND_ON_PICKUP",
 	"ITEM_BIND_ON_USE",
+	"ITEM_QUALITY_COLORS",
+	"ITEMS",
 	"LootFrameItemElementMixin",
 	"MinimalSliderWithSteppersMixin",
 	"Minimap",

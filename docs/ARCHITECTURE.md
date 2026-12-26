@@ -219,7 +219,7 @@ WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pi
 FlightTimes.lua         data: how long flights take, from InFlight (MIT)
 FlightTimer.lua         feature: a bar during flight paths with the time left, moved in Edit Mode
 ItemGlow.lua            feature: a quality-colored glow around item icons
-LootInfo.lua            feature: a line of item details on each loot window row, and in item tooltips
+LootInfo.lua            feature: item details on each loot window row, and in item tooltips
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -547,7 +547,9 @@ made; change an entry only by superseding it.
   glow hooks `SetItemButtonBorder` and `SetItemButtonBorderVertexColor` rather than
   `SetItemButtonQuality`: the merchant window calls the button's own quality method, which bypasses
   that global, but every path ends in the border functions, and they carry the final color, so no
-  quality table is needed. It copies the border's color and leaves out gray and white by color. Loot
+  quality table is needed. It copies the border's color and leaves out gray and white by color. On loot
+  rows, the details need room, so the row's own name is moved and its rarity hidden with widget calls, and both are put back
+  when the details go; Blizzard sets both only in the row's template. Loot
   rows are hooked on `LootFrameItemElementMixin.Init` at load even while the setting is off, because
   the client copies the mixin to each row when it creates it, and a later hook would miss those
   rows. *Why:* two hooks cover every window, and nothing follows a scrolling list by hand.
