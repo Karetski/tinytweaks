@@ -226,13 +226,13 @@ test("given_a_client_without_the_navigation_marker_when_the_window_opens_then_th
 	world:closeTinyTweaks()
 end)
 
-test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fades_out_as_blizzard_has_it", function()
+test("given_the_marker_shown_when_the_player_comes_within_20_yards_then_it_fades_out_as_blizzard_has_it", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
 	track(world, "Quest")
 	-- When
-	world.nav.distance = 140
+	world.nav.distance = 19
 	world:renderFrames(1)
 	local fading = alpha(world)
 	world:renderFrames(120)
@@ -241,13 +241,13 @@ test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fade
 	A.eq(alpha(world), 0, "marker faded out fully")
 end)
 
-test("given_the_marker_shown_at_240_fps_when_the_player_comes_within_150_yards_then_it_fades_out_fully", function()
+test("given_the_marker_shown_at_240_fps_when_the_player_comes_within_20_yards_then_it_fades_out_fully", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
 	track(world, "Quest")
 	-- When
-	world.nav.distance = 140
+	world.nav.distance = 19
 	world:renderFrames(480, 1 / 240)
 	-- Then
 	A.eq(alpha(world), 0, "marker alpha")
@@ -257,23 +257,23 @@ test("given_the_player_near_the_target_when_moving_beyond_the_hide_range_then_th
 	-- Given
 	local world = setup()
 	setShown(world, true)
-	world.nav.distance = 20
+	world.nav.distance = 19
 	track(world, "Quest")
 	-- When
-	world.nav.distance = 160
+	world.nav.distance = 20
 	world:renderFrames(1)
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
 end)
 
-test("given_the_settings_window_when_opened_then_the_hide_range_shows_150_yards_and_waits_for_the_marker", function()
+test("given_the_settings_window_when_opened_then_the_hide_range_shows_20_yards_and_waits_for_the_marker", function()
 	-- Given
 	local world = setup()
 	-- When
 	local slider, box = hideRange(world)
 	-- Then
-	A.eq(slider:GetValue(), 150, "slider value")
-	A.eq(box:GetText(), "150", "typed value")
+	A.eq(slider:GetValue(), 20, "slider value")
+	A.eq(box:GetText(), "20", "typed value")
 	A.truthy(world:findText(setting(world, "Hide within"), "yd"), "unit")
 	A.falsy(slider:IsEnabled(), "disabled while the marker is off")
 	world:closeTinyTweaks()
@@ -320,13 +320,13 @@ test("given_a_hide_range_set_when_the_game_reloads_then_it_is_kept", function()
 	after:closeTinyTweaks()
 end)
 
-test("given_the_hide_range_back_at_150_when_saved_then_nothing_is_stored", function()
+test("given_the_hide_range_back_at_20_when_saved_then_nothing_is_stored", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
 	setHideRange(world, 60)
 	-- When
-	setHideRange(world, 150)
+	setHideRange(world, 20)
 	-- Then
 	A.isNil(world:saved().waypointMarker)
 end)
@@ -541,26 +541,26 @@ test("given_the_player_outside_the_quests_area_when_its_destination_moves_to_ano
 	A.eq(alpha(world), 0, "marker alpha")
 end)
 
-test("given_a_pin_tracked_when_the_player_comes_within_the_hide_range_then_the_marker_stays_shown", function()
+test("given_a_pin_tracked_when_the_player_is_just_outside_the_hide_range_then_the_marker_stays_shown", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
 	track(world)
 	-- When
-	world.nav.distance = 11
+	world.nav.distance = 20
 	world:renderFrames(60)
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
 	A.truthy(world.pin, "pin")
 end)
 
-test("given_a_pin_tracked_when_the_player_comes_within_10_yards_then_it_is_removed_and_the_marker_hides", function()
+test("given_a_pin_tracked_when_the_player_comes_within_20_yards_then_it_is_removed_and_the_marker_hides", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
 	track(world)
 	-- When
-	world.nav.distance = 9
+	world.nav.distance = 19
 	world:renderFrames(20)
 	-- Then
 	A.isNil(world.pin, "pin")
@@ -573,7 +573,7 @@ test("given_a_pin_reached_when_it_is_replaced_before_it_is_removed_then_the_new_
 	local world = setup()
 	setShown(world, true)
 	track(world)
-	world.nav.distance = 9
+	world.nav.distance = 19
 	world:renderFrames(1)
 	-- When
 	world.G.C_Map.SetUserWaypoint({ uiMapID = TIRISFAL, position = { x = 0.2, y = 0.3 } })
@@ -649,7 +649,7 @@ test("given_a_tracked_pin_when_flying_over_it_then_it_stays", function()
 	A.truthy(world.pin, "pin")
 end)
 
-test("given_a_pin_set_within_10_yards_when_the_player_leaves_and_returns_then_it_is_removed_only_then", function()
+test("given_a_pin_set_within_20_yards_when_the_player_leaves_and_returns_then_it_is_removed_only_then", function()
 	-- Given
 	local world = setup()
 	setShown(world, true)
@@ -661,6 +661,52 @@ test("given_a_pin_set_within_10_yards_when_the_player_leaves_and_returns_then_it
 	world.nav.distance = 30
 	world:renderFrames(20)
 	world.nav.distance = 5
+	world:renderFrames(20)
+	-- Then
+	A.isNil(world.pin, "pin")
+end)
+
+test("given_a_hide_range_of_50_yards_when_the_player_comes_within_it_then_the_tracked_pin_is_removed", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 50)
+	track(world)
+	-- When
+	world.nav.distance = 49
+	world:renderFrames(20)
+	-- Then
+	A.isNil(world.pin, "pin")
+end)
+
+test("given_a_hide_range_of_0_when_the_player_reaches_a_tracked_pin_then_it_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	setHideRange(world, 0)
+	track(world)
+	-- When
+	world.nav.distance = 0
+	world:renderFrames(20)
+	-- Then
+	A.truthy(world.pin, "pin")
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_a_tracked_pin_when_the_hide_range_is_raised_past_it_then_it_stays_until_the_player_returns", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	world.nav.distance = 100
+	world:renderFrames(20)
+	-- When
+	setHideRange(world, 200)
+	world:renderFrames(20)
+	A.truthy(world.pin, "pin right after the change")
+	world.nav.distance = 210
+	world:renderFrames(20)
+	world.nav.distance = 190
 	world:renderFrames(20)
 	-- Then
 	A.isNil(world.pin, "pin")

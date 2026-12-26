@@ -35,9 +35,9 @@ player can notice; development tooling and refactors don't belong here.
   only the game's is left. Turn it off with **One price in tooltips** on the Items tab.
 - Waypoint marker: the game's own marker in the world for your tracked map pin or quest, with
   its distance. Ctrl-click the world map to place a pin, then click the pin to track it. Turn it off
-  with **Show waypoint marker** on the Map & Quests tab of the settings. A pin is removed once you're
-  within 10 yards of it. A quest's marker fades out once you're closer than **Hide within** (150 yards by
-  default) or inside the quest's area. The marker stays hidden while the target is on another continent.
+  with **Show waypoint marker** on the Map & Quests tab of the settings. Once you're
+  closer than **Hide within** (20 yards by default), a pin is removed and a quest's marker fades out. A quest's
+  marker also hides inside the quest's area. The marker stays hidden while the target is on another continent.
 - Waypoints: type `/way 49 50`, or `/way The Barrens 49 50` for another zone, to place the game's map pin
   and track it, and `/way clear` to remove it. Addons that send waypoints to TomTom, such as Questie, set the
   same pin. While TomTom is enabled, it handles both instead.

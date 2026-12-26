@@ -11,12 +11,14 @@
 	    is Invalid, the target has a valid screen position and Blizzard's brief hide after a tracking
 	    change is over. Any other state keeps Blizzard's alpha, so a client that reports real states
 	    is left alone.
-	  * Within the hide range of a quest's target (Hide within in its settings, default 150 yards in steps of 10, 0 for
-	    never) the marker is left to Blizzard too, which fades it out; it shows again beyond the range. The client
-	    reports the same Invalid state right at the target, so the distance is all there is to go by.
-	  * A map pin has no hide range: its marker leads all the way, and within ARRIVAL_DISTANCE the pin is
-	    removed on the next frame, unless it was moved by then. Only while the marker shows, and not on a flight
-	    path. A pin set within that distance stays until the player has been farther away and comes back.
+	  * One hide range decides when any target is reached: Hide within in its settings, default 20 yards in steps
+	    of 10, 0 for never. The client reports the same Invalid state right at the target, so the distance is all
+	    there is to go by.
+	  * Within the hide range of a quest's target the marker is left to Blizzard too, which fades it out; it shows
+	    again beyond the range.
+	  * Within the hide range of a map pin the pin is removed on the next frame, unless it was moved by then. Only
+	    while the marker shows, and not on a flight path. A pin that is within the range when it is set, or when
+	    the range is changed, stays, with its marker, until the player has been farther away and comes back.
 	  * The marker is also left to Blizzard while the target is on another continent than the player:
 	    the client then still gives it a screen position and a distance, both from raw coordinates that
 	    ignore the continent, so they point at nothing. A target whose continent isn't known, or that
@@ -60,10 +62,9 @@ local M = {}
 table.insert(ns.modules, M)
 
 local LABEL = "Show waypoint marker"
-local DEFAULT_HIDE_WITHIN = 150 -- yards
+local DEFAULT_HIDE_WITHIN = 20 -- yards
 local MAX_HIDE_WITHIN = 500
 local HIDE_WITHIN_STEP = 10
-local ARRIVAL_DISTANCE = 10 -- yards
 -- What can change where the target is, or which continent the player is on. Progress on a quest moves
 -- its target (to where it is turned in, say) without a tracking change.
 local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "PLAYER_ENTERING_WORLD",
@@ -80,7 +81,7 @@ local mapCenter -- the point of a map that is looked up to find its continent
 local onOtherContinent = false -- the tracked target is on another continent than the player
 local inQuestArea = false -- the player is inside the tracked quest's area
 local trackingPin = false -- the target is the player's map pin
-local wasAway = false -- the player has been beyond ARRIVAL_DISTANCE since the pin was set
+local wasAway = false -- the player has been beyond the hide range since the pin or the range was set
 local arrived = false -- the tracked pin was reached and is about to be removed
 
 -- Storage ---------------------------------------------------------------------------------------
@@ -179,7 +180,7 @@ local function CheckArrival()
 	if not distance then
 		return
 	end
-	if distance >= ARRIVAL_DISTANCE then
+	if distance >= HideWithin() then
 		wasAway = true
 	elseif wasAway and not arrived and not UnitOnTaxi("player") and not IsWorldMapOpen() then
 		arrived = true
@@ -187,7 +188,7 @@ local function CheckArrival()
 	end
 end
 
-local function OnPinChanged()
+local function RestartArrival()
 	wasAway, arrived = false, false
 end
 
@@ -253,7 +254,7 @@ local function Follow()
 		ns:On(event, ScheduleLocate)
 	end
 	ns:On("PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", OnQuestAreaChanged)
-	ns:On("USER_WAYPOINT_UPDATED", OnPinChanged)
+	ns:On("USER_WAYPOINT_UPDATED", RestartArrival)
 end
 
 local function Toggle(on)
@@ -271,7 +272,7 @@ end
 local show = {
 	kind = "toggle",
 	label = LABEL,
-	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin, or type /way 49 50) or a quest. A pin is removed when you reach it.",
+	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin, or type /way 49 50) or a quest. A pin is removed when you reach it, as set by Hide within.",
 	default = true,
 	get = IsOn,
 	set = Toggle,
@@ -285,7 +286,7 @@ local settings = {
 		{
 			kind = "number",
 			label = "Hide within",
-			tooltip = "A quest's marker fades out when you're closer than this or in the quest's area, and comes back when you move away. 0 never hides it there.",
+			tooltip = "When you're closer than this, a map pin is removed and a quest's marker fades out until you move away. A quest's marker also hides in the quest's area. 0 never removes or hides them.",
 			min = 0,
 			max = MAX_HIDE_WITHIN,
 			step = HIDE_WITHIN_STEP,
@@ -295,6 +296,7 @@ local settings = {
 			get = HideWithin,
 			set = function(yards)
 				Set("hideWithin", yards)
+				RestartArrival() -- so that raising the range past a pin doesn't remove it
 			end,
 		},
 	},

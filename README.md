@@ -107,7 +107,7 @@ It's off by default. Turn it on with **Group quests by zone** on the **Map & Que
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin, or use [`/way`](#waypoints). A quest you track also gets the marker.
 
-It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. A pin's marker leads you all the way, and the pin is removed when you come within 10 yards of it, except on a flight path or while the world map is open. A quest's marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the quest's area, and comes back when you move away. The marker stays hidden while its target is on another continent.
+It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. **Hide within** (20 yards by default, in steps of 10) sets how close counts as being there. Closer than that, a pin is removed, except on a flight path or while the world map is open, and a quest's marker fades out until you move away. A quest's marker also hides inside the quest's area. With **Hide within** at 0, pins stay and a quest's marker never hides nearby. The marker stays hidden while its target is on another continent.
 
 ### Waypoints
 Type `/way` to put the game's map pin at a spot and track it:
