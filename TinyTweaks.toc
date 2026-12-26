@@ -36,3 +36,7 @@ src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\FlightTimer.lua
 src\features\ItemGlow\ItemGlow.lua
 src\features\LootInfo\LootInfo.lua
+src\features\LootInfo\Icons.lua
+src\features\LootInfo\LootRows.lua
+src\features\LootInfo\Preview.lua
+src\features\LootInfo\Tooltips.lua

@@ -572,6 +572,18 @@ test("given_the_preview_showing_when_compared_with_blizzards_rows_then_borders_a
 	A.eq(seen, { 0, 1, 2, 1, 0 }, "hovered, pressed, released, left")
 end)
 
+test("given_a_client_without_item_quality_functions_when_the_items_tab_is_open_then_the_preview_still_has_details", function()
+	-- Given
+	local world = wow.new()
+	rawset(world.G, "SetItemButtonQuality", nil)
+	world:loadAddon()
+	-- When
+	world:openTinyTweaks("Items")
+	-- Then
+	A.isNil(world:settingRow("Items", "Show on item icons"))
+	A.eq(H.rowDetails(world, previewRows(world)[1]), "BoE / 20 / Leather, Chest / 12s34c")
+end)
+
 test("given_the_preview_showing_when_its_x_is_clicked_then_it_goes_until_the_tab_is_opened_again", function()
 	-- Given
 	local world = wow.new()
