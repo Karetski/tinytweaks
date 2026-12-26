@@ -1,0 +1,65 @@
+# Design of QuestTracker
+
+Why it works the way it does. What it does, what it stores and its taint notes are in the comment at the top
+of the code. The decisions are numbered in one series with those in `docs/ARCHITECTURE.md`.
+
+- **D12. The compact quest tracker follows Blizzard's widget calls, not its layout functions.**
+  Blizzard keeps fixed room for the objective tracker's headers: the first section starts 38
+  below the tracker's top (a file-local constant in the container) and each section's height
+  counts 25 for its header (a module field). A smaller header alone would leave that room
+  empty, and changing the numbers means writing Blizzard's fields. So the headers are scaled,
+  and the room is taken back after Blizzard has placed and sized each section: post-hooks on the
+  sections' own `SetPoint` and `SetHeight` widget methods (and on the headers' `SetPoint`, to keep
+  an offset anchor where Blizzard put it at the new scale) repeat Blizzard's call with the
+  adjusted value, using the hooked call's own arguments. While it's off the hooks return at once
+  (P6); turning it on reads Blizzard's current anchors and heights with getters, which are still
+  Blizzard's own, and turning it off repeats Blizzard's last calls, with section heights that give back what was cut from completed quests' lines. The setting is account-wide on the settings page (D9), like the threat meter:
+  it is one switch with nothing per layout to it. *Why:* the tracker's own `Update` can't be
+  hooked for every pass (its dirty updates run through a closure over the method taken at load,
+  so a hook on the frame's field misses them), and running or re-implementing its layout from
+  addon code would taint it. The widget methods are where every pass ends up.
+  Completed quests are shortened from a post-hook on each section's `LayoutBlock`, which every
+  quest's block goes through after Blizzard has filled and measured it and before the section gets
+  its height. The hook hides the lines and sets the title's height; the section's `SetHeight` hook
+  then takes off what its blocks gave up. A block counts as completed only when Blizzard shows its
+  icon and its only lines are the turn-in ones (`QuestComplete`, `Waypoint`), so fading objectives
+  and click-to-complete quests keep theirs. It's a separate setting, because it hides text (who to
+  return to), which smaller headers don't. While a section slides (an auto-quest popup, a scenario),
+  Blizzard sets its height every frame, so the `SetHeight` hook runs per frame (T3) for that moment.
+  That's accepted: it adds one `SetHeight` and a walk over that section's blocks, and allocates
+  nothing. Blizzard stops listing quests when the heights it measured no longer fit the tracker, so
+  the room has to be freed before it measures: a post-hook on a turn-in line's `SetText` gives the
+  text almost no height, and Blizzard reads that height next. Making the tracker taller instead is
+  out, because its `OnSizeChanged` would run Blizzard's layout as addon code (P2). The fixed header
+  room and the spacing above the hidden line are constants and fields, so Blizzard keeps counting
+  them.
+
+- **D23. Quests are grouped by zone by re-hanging Blizzard's blocks after its layout.** Blizzard builds the
+  list of quests in file-local order and hangs each block from the one before. Changing that order means
+  replacing its functions or changing the player's tracked quests (untracking and tracking them again, which
+  is saved, animates and is undone by Blizzard's own sort on every zone change); both are out. So Blizzard
+  lays out as always, and once it sizes the section, TinyTweaks repeats `SetPoint` on the same blocks in the
+  order of the zones, with its own row for each zone's name, and corrects the section's height as D12 does.
+  This can't make a circle of anchors with Blizzard's: a layout clears a block's points before placing it and
+  only hangs it from blocks placed in the same layout. The zone is the quest's header in the quest log
+  (`GetHeaderIndexForQuest`), which is localized and needs no quest data. The rows are children of the Quests
+  section's `ContentsFrame`, not of `UIParent`: it is a plain frame, not a layout frame, and the rows then
+  collapse, hide and scale with it. Only gamepad navigation walks its children, to collect the buttons it can
+  select (`Utility.FindButtons` in `Blizzard_GamepadSmartNavigation`). It expects addon frames and reads their
+  fields and scripts behind `securecallfunction`; that this leaves no taint is read from the source, not checked
+  in game with a gamepad.
+  For Blizzard to count the zones' rows before it decides what fits, a post-hook on a title's `SetText` makes
+  the first title of each zone taller while Blizzard measures it, the counterpart of the cut in D12. Another
+  addon may set the same text again before Blizzard measures it (seen in game: ForeverQuestTint marks titles with
+  two more `SetText` calls), so the hook first takes back the height it gave, or it would measure its own room as
+  text and leave a hole that size. A text set after the layout changes nothing, since Blizzard has counted it.
+  A zone's row uses the art, font, button side and scale of a section's header: plain text on the game world was
+  hard to read, and a button on the left didn't match the others. It is only less tall and its band fainter, so
+  that it reads as a level below the sections. The band is cut off at the top, where its shadow fades
+  out, and never scaled: squeezing it showed in game, also with slice margins to keep its line.
+  The quests of a collapsed zone are placed far above the screen instead of being hidden. Blizzard's
+  finished objectives wait for an animation's `OnFinished`, which can't be relied on for a hidden line, and
+  a quest's item button and bars are children of the section that only hang from the block. Their texts are
+  cut so that other quests get the room; the gaps (10 a quest, 4 a line) stay counted. Collapsed zones are
+  account-wide like every setting in the window, by name. Known limit: a gamepad follows Blizzard's own list of
+  quests, so it can select a quest of a collapsed zone, out of sight.

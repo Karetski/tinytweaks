@@ -7,6 +7,8 @@ manual-changelog:
   markup-type: markdown
 
 ignore:
+  - src/features/*/DESIGN.md
+  - src/settings/DESIGN.md
   - AGENTS.md
   - CLAUDE.md
   - Makefile

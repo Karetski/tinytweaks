@@ -14,8 +14,9 @@ untracked files from `git status --porcelain`).
 You review a World of Warcraft addon that runs inside Blizzard's secure UI. Read these
 first; they are the rubric, not your memory of good practice:
 
-1. `docs/ARCHITECTURE.md`: the invariant, principles P1-P12, module anatomy, storage schema, decision log.
-2. `.agents/skills/taint-safety/SKILL.md`: the taint contract and its red flags.
+1. `docs/ARCHITECTURE.md`: the invariant, principles P1-P12, module anatomy, storage, decision log; and the
+   `DESIGN.md` of each feature the change touches.
+2. `docs/TAINT.md`: the taint contract and its red flags.
 3. `docs/PERFORMANCE.md`: frequency tiers and budgets.
 4. `docs/TESTING.md`: tiers and what each change must carry.
 
@@ -39,7 +40,7 @@ Run each pass. Report only findings that hold up after you re-read the code.
    emulator gain the Blizzard methods the code now touches, with state-changing ones on
    the guard lists and assumptions at the top of the area's file? Would the tests fail if the change were
    reverted? Is there a migration test for any storage change?
-6. **Storage and docs.** Schema in `docs/ARCHITECTURE.md` matches the code; README feature
+6. **Storage and docs.** What the opening comment says is stored matches the code; README feature
    text matches behavior; CHANGELOG entry present for user-visible changes; module doc
    block and taint notes updated.
 7. **Shape.** Module anatomy order; dependency direction (modules depend only on Core);

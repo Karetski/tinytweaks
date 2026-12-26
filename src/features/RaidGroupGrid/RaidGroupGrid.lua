@@ -10,7 +10,10 @@
 	Each cell is as large as the largest group. Cells keep their place even when a group is empty
 	or hidden, so groups never jump around.
 
-	Only applies in "Separate Groups" mode. Settings are stored per Edit Mode layout.
+	Only applies in "Separate Groups" mode.
+
+	Stored per Edit Mode layout: layout.groupGrid = { enabled, columns = 1..8, order = "across"|"down",
+	corner = "TOPLEFT"|"TOPRIGHT"|"BOTTOMLEFT"|"BOTTOMRIGHT", hSpacing = 0..100, vSpacing = 0..100 }.
 
 	Taint notes: this module never writes into Blizzard tables, never sets fields on Blizzard frames,
 	and never parents anything to Blizzard frames whose layout code iterates children. It only moves

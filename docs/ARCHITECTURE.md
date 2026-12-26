@@ -7,8 +7,8 @@ decisions that are not obvious from the code. Review skills (`addon-review`,
 `principle-review`) read it as the source of truth.
 
 Companion documents: [TESTING.md](TESTING.md) (how changes are verified) and
-[PERFORMANCE.md](PERFORMANCE.md) (budgets and measurement). The taint rules live in the
-`taint-safety` skill (`.agents/skills/taint-safety/`).
+[PERFORMANCE.md](PERFORMANCE.md) (budgets and measurement), and [TAINT.md](TAINT.md) (the taint
+contract).
 
 ## The one invariant
 
@@ -170,7 +170,7 @@ hooks (`HookScript`) run after Blizzard's handler and need none.
 building a pathway to get existing apps into it." Once data is written, its format is a
 contract with every player who has it.*
 
-SavedVariables outlive the code that wrote them. The schema is documented below. Every
+SavedVariables outlive the code that wrote them. Each feature documents its format (see *Storage*). Every
 format change ships with a migration that is idempotent (safe to run twice), pure (a
 function from old table to new table) and covered by a test that starts a world from the
 old saved data. Migrations run once at load, over every layout, in the module's `Init`;
@@ -215,15 +215,17 @@ never rejected silently.
 ```
 TinyTweaks.toc          load order: core, features, settings
 src/core/               the library
-src/features/<Name>/    one feature each: <Name>.lua, plus its data
+src/features/<Name>/    one feature each: <Name>.lua, its data, and DESIGN.md for its decisions
 src/settings/           the settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator/ (one file per area of Blizzard's UI), and specs laid out like src/
 tools/check.py          layout, TOC parity, taint-contract lint, agent setup
-docs/                   this rubric, testing, performance
+docs/                   this rubric, taint, testing, performance
 ```
 
 The TOC is the only list of files, and each file's opening comment the only description of it: a list
-anywhere else has to be edited with every feature and drifts.
+anywhere else has to be edited with every feature and drifts. The same goes for every fact: a feature's
+behavior, storage and taint notes are in its opening comment, its reasons in its `DESIGN.md`, and what
+the player sees in `README.md`.
 
 ### Module anatomy
 
@@ -253,77 +255,21 @@ In combat, protected frame   → mark pending → PLAYER_REGEN_ENABLED → apply
 Layout switch / revert       → UpdateSystems post-hook → re-validate every delta
 ```
 
-### Storage schema
+### Storage
 
 ```lua
 TinyTweaksDB = {
 	layouts = {
 		-- "<layoutType>:<layoutName>", plus ":<character>-<realm>" for character layouts
-		[layoutKey] = {
-			overrides = { -- EditModeFineTune
-				["<system>:<systemIndex>"] = { [setting] = { value = number, raw = number } },
-			},
-			positions = { -- EditModePosition
-				["<system>:<systemIndex>"] = {
-					x = number, y = number,
-					pin = { point, relativeTo, relativePoint, offsetX, offsetY }, -- Blizzard anchorInfo copy
-					label = string, -- what the frame snapped to, for display
-				},
-			},
-			groupGrid = { -- RaidGroupGrid
-				enabled = boolean, columns = 1..8, order = "across"|"down",
-				corner = "TOPLEFT"|"TOPRIGHT"|"BOTTOMLEFT"|"BOTTOMRIGHT",
-				hSpacing = 0..100, vSpacing = 0..100,
-			},
-			flightTimer = { -- FlightTimer; absent while at the defaults (top center, 100%, 220 wide, destination shown)
-				x = number?, y = number?, -- the pin: the bar's center where it was dropped, from the screen's center; whole pixels unless snapped
-				pin = string?, -- what it snapped to there, in words
-				offsetX = number?, offsetY = number?, -- from the pin
-				scale = 50..200?, width = 100..500?, hideDestination = true?,
-			},
-		},
+		[layoutKey] = { [key] = ... }, -- per Edit Mode layout: ns:GetLayoutDB
 	},
-	minimap = { -- Options; account-wide, absent while at the defaults (shown, at 225 degrees)
-		hide = true?, angle = 0..360, -- degrees counterclockwise from the right of the minimap
-	},
-	window = { -- Options; account-wide, absent while the settings window is in the middle
-		x = number, y = number, -- its center from the screen's center, whole pixels
-	},
-	threatMeter = { -- ThreatMeter; account-wide, absent while at the defaults (on, above, padding 2, 5 rows, width 116, pets, roles)
-		enabled = false?, side = "BOTTOM"|"LEFT"|"RIGHT"?, padding = -100..100?, rows = 1..10?,
-		width = 100..300?, pets = false?, roles = false?,
-	},
-	petFrame = { -- PetFrame; account-wide, absent while at the defaults (both on, bar below, 6 a row, size 16, spacing 2, bar 100 wide and 4 from the icons, padding 2)
-		buffs = false?, castBar = false?, barAbove = true?, -- buffs: the icons, debuffs included
-		perRow = 1..16?, iconSize = 10..40?, spacing = 0..20?,
-		barWidth = 50..300?, barGap = 0..50?, padding = -100..100?,
-	},
-	questTracker = { -- QuestTracker; account-wide, absent while at the defaults (on, but zones off and none collapsed)
-		compact = false?, completed = false?, -- completed applies only while compact is on
-		count = false?,
-		zones = true?, collapsed = { [zone name] = true }?, -- grouping by zone; the quest log's header names, localized
-	},
-	waypointMarker = { -- WaypointMarker; account-wide, absent while at the defaults (on, hide within 150 yards)
-		show = false?, hideWithin = 0..500?, -- yards from a quest's target; 0 never hides
-	},
-	flightTimer = { -- FlightTimer; account-wide, absent while on
-		show = false,
-	},
-	flightTimes = { -- FlightTimer; account-wide, only where the player's time differs from FlightTimes.lua; resets keep it
-		[faction] = { [sourceNodeID] = { [destinationNodeID] = seconds } }, -- without the Frequent Flier perk
-	},
-	flightInProgress = { ... }, -- FlightTimer; the flight during a /reload, removed when the UI is back
-	itemGlow = { -- ItemGlow; account-wide, absent while on
-		show = false,
-	},
-	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (all on)
-		show = false?, icons = false?, bind = false?, type = false?, level = false?, price = false?,
-		tooltip = false?, onePrice = false?, -- show: in the loot window, icons: on item icons, tooltip: in item tooltips, onePrice: no second price in them; the rest pick the details
-	},
+	[key] = { ... }, -- account-wide: ns.AccountSettings
 }
 ```
 
-Keys a module owns are listed under it; a module never reads another module's keys.
+Each key belongs to one feature, and its format is in the comment at the top of that feature's code, under
+*Stored*. A feature never reads another's keys. Whatever is at its default isn't stored, and neither is a table
+with nothing in it.
 
 ## Dependency direction
 
@@ -358,6 +304,10 @@ refactors).
 Durable decisions that the code alone does not explain. Add an entry when a decision is
 made; change an entry only by superseding it.
 
+Here are those about the whole addon. One about a single feature is in that feature's `DESIGN.md`, next to
+its code, and those about the settings window are in `src/settings/DESIGN.md`. The numbers are one series, so
+`grep -rn "D14\." docs src` finds any of them; `tools/check.py` checks that each one referred to exists once.
+
 - **D1. Settings live inside Edit Mode.** *(Superseded in part by D9.)* Each feature's
   controls appear next to the Edit Mode settings dialog of the frame they affect. There is
   no separate options window. *Why:* progressive disclosure (P5) and storage per Edit Mode
@@ -372,13 +322,6 @@ made; change an entry only by superseding it.
   that selecting it closes the options of a selected Blizzard frame, as selecting another Blizzard frame does.
   Blizzard does that function's work through a secure delegate then (`EditModeManager.lua`), which runs it
   untainted whoever calls it. In combat it would run tainted, so the timer's options don't open instead.
-- **D4. Fine-tune only sliders whose Blizzard handler is a single `SetScale`/`SetAlpha`.**
-  Sliders that feed Blizzard layout math (action bar size, raid frame size, minimap…)
-  are excluded. Scale is applied with `SetScaleBase` plus the offset compensation that
-  Blizzard's `SetScaleOverride` does, because the override itself is Lua that writes Edit
-  Mode state. Managed frames in their default position are excluded, because their scale
-  change needs `ManageFramePositions`. *Why:* only these can be re-applied with widget calls
-  (D3).
 - **D5. Storage is keyed per Edit Mode layout; character layouts include character and
   realm.** *Why:* different characters can have character layouts with the same name.
 - **D6. Tests run on a zero-dependency Lua runner and an in-repo client emulator.** Not
@@ -394,147 +337,6 @@ made; change an entry only by superseding it.
   one doesn't pin it. *Why:* a
   version number earns its place only when a migration can't safely run twice; add
   `TinyTweaksDB.version` with that migration.
-- **D9. Addon-wide settings live on one page in the game's settings.** *(Superseded in part
-  by D14: the settings moved to an addon window; the page now only opens it.)* Supersedes D1 for
-  settings that belong to no Edit Mode frame (the minimap button, debug recording): they go on
-  a canvas page registered under Options → AddOns; per-frame settings stay next to the Edit
-  Mode dialog. A minimap button, shown by default and hideable from the page, opens it, so
-  players can find the page without knowing the menu path. The page is opened only with
-  `Settings.OpenToCategory(category:GetID())`, never with `SettingsPanel` methods, and the
-  button is a plain addon button parented to `Minimap`, without libraries. *Why:* the C call
-  opens the panel as secure code, while `SettingsPanel:Open` runs `ShowUIPanel` and the panel
-  tainted; a hand-made button keeps `TinyTweaksDB` the only global and avoids vendoring
-  LibStub, LibDataBroker and LibDBIcon for one button. Dragging the button uses an `OnUpdate`
-  (T3): following the cursor needs a per-frame read, so it isn't throttled. It is set on drag
-  start and cleared on drop or hide, and moves the button only when the cursor's angle changes;
-  the minimap button's budgets pin both.
-- **D10. Modules add their own sections to the settings page.** *(Superseded by D15.)* A module whose settings belong
-  on the page (D9) registers a builder with `ns:AddPageSection`; Options builds the page once in
-  its `Init`, which runs last, and stacks the sections between its minimap checkbox and Debug.
-  The module owns its controls, storage keys and refresh (its section's `OnShow`). *Why:* P3
-  forbids module-to-module references and a module reading another's keys, so Options can't
-  own a feature's checkbox; a registry in `Core` keeps each feature removable on its own.
-- **D11. The threat meter is an addon frame, not an overlay on Blizzard's threat display.** The
-  Target frame already has a numeric threat indicator (`NumericalThreat`, behind the
-  console-only `threatShowNumeric` CVar), but showing or hiding it runs Blizzard's aura layout
-  from addon code, and turning on the CVar would change a client setting that outlives the
-  addon (P1). The meter reads `UnitDetailedThreatSituation` from its own events and sits on a
-  side of the Target frame the player picks, at a padding they pick (above, 2, by default),
-  measured from the visible part of the frame on that side (the name strip above, the mana bar
-  below, the health bars on the left, the art at the portrait on the right) rather than its
-  larger 232x100 box, so above and below center on the bars, not on bars and portrait.
-  Placement is a choice because no fixed side is always clear: the target's auras are below
-  the frame, or above it with the Edit Mode option Buffs On Top. Values the client marks secret
-  are shown only through widget setters that take secrets (`SetFormattedText`, `SetValue`),
-  never compared or computed with; the bar then takes a color no threat status has. The meter
-  lists the group's top threats sorted by raw threat, which needs comparisons, so when any value
-  comes back secret it falls back to the player's own row. *Why:* this is the only shape that
-  adds a threat display without running or changing Blizzard's code.
-
-- **D12. The compact quest tracker follows Blizzard's widget calls, not its layout functions.**
-  Blizzard keeps fixed room for the objective tracker's headers: the first section starts 38
-  below the tracker's top (a file-local constant in the container) and each section's height
-  counts 25 for its header (a module field). A smaller header alone would leave that room
-  empty, and changing the numbers means writing Blizzard's fields. So the headers are scaled,
-  and the room is taken back after Blizzard has placed and sized each section: post-hooks on the
-  sections' own `SetPoint` and `SetHeight` widget methods (and on the headers' `SetPoint`, to keep
-  an offset anchor where Blizzard put it at the new scale) repeat Blizzard's call with the
-  adjusted value, using the hooked call's own arguments. While it's off the hooks return at once
-  (P6); turning it on reads Blizzard's current anchors and heights with getters, which are still
-  Blizzard's own, and turning it off repeats Blizzard's last calls, with section heights that give back what was cut from completed quests' lines. The setting is account-wide on the settings page (D9), like the threat meter:
-  it is one switch with nothing per layout to it. *Why:* the tracker's own `Update` can't be
-  hooked for every pass (its dirty updates run through a closure over the method taken at load,
-  so a hook on the frame's field misses them), and running or re-implementing its layout from
-  addon code would taint it. The widget methods are where every pass ends up.
-  Completed quests are shortened from a post-hook on each section's `LayoutBlock`, which every
-  quest's block goes through after Blizzard has filled and measured it and before the section gets
-  its height. The hook hides the lines and sets the title's height; the section's `SetHeight` hook
-  then takes off what its blocks gave up. A block counts as completed only when Blizzard shows its
-  icon and its only lines are the turn-in ones (`QuestComplete`, `Waypoint`), so fading objectives
-  and click-to-complete quests keep theirs. It's a separate setting, because it hides text (who to
-  return to), which smaller headers don't. While a section slides (an auto-quest popup, a scenario),
-  Blizzard sets its height every frame, so the `SetHeight` hook runs per frame (T3) for that moment.
-  That's accepted: it adds one `SetHeight` and a walk over that section's blocks, and allocates
-  nothing. Blizzard stops listing quests when the heights it measured no longer fit the tracker, so
-  the room has to be freed before it measures: a post-hook on a turn-in line's `SetText` gives the
-  text almost no height, and Blizzard reads that height next. Making the tracker taller instead is
-  out, because its `OnSizeChanged` would run Blizzard's layout as addon code (P2). The fixed header
-  room and the spacing above the hidden line are constants and fields, so Blizzard keeps counting
-  them.
-
-- **D13. The waypoint marker repeats Blizzard's per-frame `SetAlpha` on `SuperTrackedFrame`.**
-  Measured in the Forever client (1.60.1): the `showInGameNavigation` CVar doesn't exist, and
-  `C_Navigation.GetTargetState()` is always `Invalid` while a map pin or quest is super-tracked
-  with a valid screen position, so Blizzard's marker draws at alpha 0 from its own per-state
-  alpha table. Setting that table's entry (`SetTargetAlphaForState`) showed the marker but
-  writes Blizzard state, so it is out (P2). Instead a post-hook on the frame's `UpdateAlpha`
-  sets alpha 1 while the state is `Invalid`, the position is valid, Blizzard's brief hide after
-  a tracking change is over and the target is a map pin, or a quest farther than the player's hide range
-  (`C_Navigation.GetDistance()`; the client reports `Invalid` even a fraction of a yard away, so
-  distance is the only signal); every other state keeps Blizzard's alpha. The marker also stays
-  hidden while the target's map is on another continent than the player, because the client then
-  computes its position and distance from raw coordinates that ignore the continent, and inside
-  the tracked quest's area (`C_Minimap.IsInsideQuestBlob`) unless the hide range is 0. Both are
-  looked up on events, not per frame. A map pin has no hide range, because it marks an exact spot: the
-  marker leads up to 10 yards from it, where the pin is removed, from a timer so that Blizzard's update
-  isn't interrupted. Not on a flight path, nor before the player has been farther away since the pin was
-  set, nor while the world map is open: the client fires `USER_WAYPOINT_UPDATED` inside the call that changes
-  the pin, and an open map redraws the pin there. On `NAVIGATION_DESTINATION_REACHED` Blizzard stops tracking a pin
-  but leaves it on the map; whether the Forever client fires that, with every target `Invalid`, hasn't been
-  measured. This is a T3 path,
-  accepted because any marker that follows a point in the world updates every frame, and
-  Blizzard's `OnUpdate` runs anyway: the hook is added only once the setting is on, returns
-  after two table reads while off, and allocates nothing while on (pinned in
-  its budgets). It isn't throttled (P1): Blizzard lerps the alpha toward
-  0 every frame, so a skipped frame would make the marker flicker. An own marker frame was the
-  alternative: free of Blizzard's frame, but a second per-frame update on top of Blizzard's, and
-  only a lookalike. *Why:* the native marker for one repeated widget call.
-
-- **D14. Addon-wide settings live in an addon window, closed by Escape through
-  `UISpecialFrames`.** Supersedes D9 for where the settings are: a movable window (an addon frame
-  on `UIParent`, at DIALOG strata, clamped to the screen) with tabs, opened by the minimap button
-  and by an **Open Settings** button on the page under Options → AddOns, which stays so players
-  can find it. *Why:* the game's settings panel can't be opened from addon code in combat
-  (`OpenSettingsPanel` is restricted), and a single page grew into one long list; an addon window
-  opens, moves and changes settings in combat. Its position is stored account-wide as an offset
-  from the screen's center (`TinyTweaksDB.window`) rather than left to the client's own frame
-  cache, so it is the same for every character and Reset can clear it. Escape: the window's name
-  is appended to `UISpecialFrames`, a write to a Blizzard table (D22 has the only other one), and the
-  reason the window has a global name (`TinyTweaksSettings`; its template derives a few more,
-  such as `TinyTweaksSettingsBg`). Blizzard reads that list only inside
-  `securecall("CloseSpecialWindows")` (`UIParentPanelManager.lua`, `CloseWindows`), which keeps an
-  addon entry's taint inside that call, and Questie does the same on this client. In game (1.60.1)
-  taint.log shows one line per run of `CloseSpecialWindows` (Escape, a loading screen): "Execution
-  tainted by TinyTweaks while reading global TinyTweaksSettings" at `UIParentPanelManager.lua:1109`.
-  That is this contained read, and no blocked action followed it in testing. Rejected:
-  `RegisterGameMenuEscHandler`, Blizzard's handler registry, which addon code would write (its
-  `nextOrder` upvalue and sorted handler table) and every later Escape press and every Blizzard
-  load-on-demand addon that registers would read tainted; keyboard capture, because
-  `EnableKeyboard` is protected and `SetPropagateKeyboardInput` restricted in combat; a post-hook
-  on `ToggleGameMenu`, which can't keep the game menu from opening as well. The close button is
-  `UIPanelCloseButtonNoScripts` with its own `OnClick`, since `UIPanelCloseButton`'s runs
-  `HideUIPanel`.
-
-- **D15. Settings are declared as data, with a fixed set of controls.** Supersedes D10. A module
-  adds a section with `ns:AddSettings({ tab, title, controls, onShow?, onHide? })`; each control
-  is one of four kinds (toggle, number, choice, button) with a label, a tooltip and get/set or run;
-  Options builds, lays out and refreshes every control, so a module writes no settings UI. A
-  control can depend on a toggle (`dependsOn`: indented, disabled while it is off) or carry its
-  own reason to be disabled (`disabled`), which its tooltip shows (P12). Tabs are a fixed list in
-  Options (General, Combat, Map & Quests, Items, Debug); a tab with no section isn't shown. When to use
-  which control, and how to split tabs and sections, is the `settings` skill. *Why:* settings had
-  grown into a mix of steppers, lone number boxes, sliders with text and button rows, each built
-  by hand; one set of controls built in one place keeps them consistent, and keeps each module's
-  settings next to its own storage (P3) without a module reading another's keys. The Edit Mode
-  panels (Position, Group Layout) keep their own controls, next to Blizzard's dialog (D1).
-  Resets (a section, a tab, everything) use the same data: each setting declares its `default`, and
-  a reset calls its `set` with it rather than clearing storage, so the change applies at once and
-  modules need no reset code. A setting without a control (the minimap button's angle, the window's
-  position) goes in the section's `unlisted`. A reset needs a second click within a few seconds
-  instead of a dialog, because `StaticPopupDialogs` is a Blizzard table. Resets leave the per-layout
-  Edit Mode data alone: the window doesn't show it, and restoring frames would mean moving protected
-  ones. Debug recording has no default, so resets leave it as it is.
-
 - **D16. The quality glow and the loot details are regions on Blizzard's own buttons and rows.**
   Elsewhere TinyTweaks parents what it draws to `UIParent` (D2), because Blizzard's layout frames
   iterate their children, regions included (`BaseLayoutMixin:GetLayoutChildren` in `LayoutFrame.lua`).
@@ -555,36 +357,6 @@ made; change an entry only by superseding it.
   `SetItemButtonQuality`, and the update functions of the windows that bypass it (merchant) or don't say
   that an item is bound (equipment slots). They are hooked even while off, so that turning them on finds every
   button's item. *Why:* a few hooks cover every window, and nothing follows a scrolling list by hand.
-
-- **D17. Item tooltips are extended through `TooltipDataProcessor.AddTooltipPostCall`.** Calling a
-  Blizzard registration function from addon code is normally a write to a Blizzard table by another
-  name (see `RegisterGameMenuEscHandler` in D14). This one is built for addons: from insecure code
-  it passes the callback to a forbidden frame's attribute handler, keeps it in a table separate from
-  Blizzard's own callbacks, and runs it through `securecallfunction` and `forceinsecure`
-  (`TooltipDataHandler.lua`). The data it hands over types each line, so a detail is added only when
-  no line of that type is there, without parsing text or assuming what the client shows. *Why:* one
-  callback covers every item tooltip, and also runs when Blizzard rebuilds one, which hooks on each
-  `Set*` method would miss. **One price in tooltips** empties the lines other
-  addons add with the same vendor price and keeps the first, which is Blizzard's where there is one, so Blizzard's
-  part of a tooltip is never changed (P1). `AddLinePreCall` could leave Blizzard's line out instead, but
-  then the price has to be put back wherever no addon shows it.
-
-- **D18. The pet's auras come from Blizzard's custom aura container; its cast bar is TinyTweaks' own.**
-  In combat the client refuses aura reads by addon code (`GetUnitAuras` raises), so an addon can't
-  draw a pet's buffs from data. `CustomAuraContainerTemplate` (`Blizzard_AuraContainer`) is made for
-  this: Blizzard's secure code reads the auras and fills, shows and lays out buttons whose parts the
-  addon built. TinyTweaks never learns how many icons there are, but a frame
-  created with `DisableUntrustedLayoutScriptsTemplate` may be anchored to the container, so the cast
-  bar hangs from the last row. The icons include
-  debuffs too and takes the place of Blizzard's own debuff icons, which get alpha 0 while it's on;
-  leaving them would keep a usually empty row between the pet frame and everything else. Setting
-  `PetFrame.showBuffs` or `PetCastingBarFrame.showCastbar` would be less code, but Blizzard's code
-  reads both, so that would taint it. The cast bar uses the art of the player's
-  cast bar, scaled as a whole to its height with only the middle stretched (nine-slice margins), since
-  squeezing it to a narrower bar blurs it; the client moves
-  it from a duration object (`SetTimerDuration`), without an `OnUpdate`. *Why:* it is the only
-  shape that works in combat without changing what Blizzard's code reads.
-
 - **D19. The features in the settings window are on by default.** A new install shows the threat
   meter, the pet's buffs and cast bar, the compact quest tracker with its count, the waypoint marker,
   the quality glow and the item details at once, and resets return to that. A feature's key is stored
@@ -595,31 +367,6 @@ made; change an entry only by superseding it.
   installing, and that the hooks of every feature are added at load; each one can be turned off, and
   then leaves Blizzard's UI as it was. One exception: grouping quests by zone (D23) is off by default,
   because it changes the order of the player's quests, not only how they look.
-
-- **D20. The flight timer is TinyTweaks' own frame in Edit Mode, with bundled times that the player's
-  flights correct.** The client tells addons no flight time, so the times are measured ones: InFlight's
-  Classic Era and WoW Forever tables (MIT, with its notice in `FlightTimes.lua`), then the player's own
-  where they differ. They are keyed by faction, since a route between the same two nodes can go
-  through other stops for each. Computing times from the map was the alternative; it would need the
-  flight paths' curves, which the client doesn't give. The bar can't be registered as an Edit Mode system: that
-  writes Blizzard's list of systems, and every pass over it would then run tainted (P2). So the bar
-  shows itself while Edit Mode is open, in the art of Blizzard's selection border, and saves its place and
-  look at once, per layout (D5). It reads the grid and
-  Edit Mode's Snap setting and snaps by the same rules as Blizzard's frames, to the grid and the screen but not to
-  other frames. Save and Revert don't cover it. Its only
-  switch, account-wide, is a check box in a TinyTweaks section below Edit Mode's window, anchored to it and not its child, since
-  Blizzard's layout code iterates those (D2). One border goes around both, and `SetAlpha` hides the window's
-  own meanwhile, so the two look like one window. The settings window has no switch for it, unlike other account-wide settings
-  (D15): a player looks for it where its place and look are changed, and two switches would be one too many. Its options panel uses the settings
-  window's controls through `ns:CreateControls`, which Options defines and modules call only after every file
-  has loaded, rather than a third copy of the slider and value box (P3). `UnitOnTaxi` has no
-  event of its own and the text counts seconds, so an `OnUpdate` (T3) runs from the click on the flight map
-  to the landing, throttled to 0.2 s; its budgets pin that. A `/reload` ends the
-  addon's state but not the flight, so the flight is stored at `PLAYER_LOGOUT` and taken up again if the next
-  `PLAYER_ENTERING_WORLD` is a reload's. `GetTime` goes on across a reload; after a logout nobody knows how
-  much of the flight is left, so it is dropped. *Why:* it gives a
-  countdown from the first flight without touching Blizzard's Edit Mode state.
-
 - **D21. Per-layout data follows its layout.** Storage is keyed by the layout's name (D5), because Blizzard
   gives layouts no lasting ID. So a rename moves the data, a copy (saving changes to a preset included)
   gets its own, a delete removes it, and an imported layout starts without any. `Core` notes the layouts
@@ -627,52 +374,6 @@ made; change an entry only by superseding it.
   save, in a post-hook on `PrepareSystemsForSave`. *Why:* that is the save's first step, so the data is in
   place before the client applies the layouts; a post-hook on `RenameLayout` or `MakeNewLayout` runs after
   the save, and could be too late.
-- **D22. Waypoints are the player's one map pin, set by `/way` and by a stand-in for TomTom.** The client
-  holds, draws and tracks one pin, so TinyTweaks stores and draws nothing of its own: a new waypoint replaces
-  the last one, and there is no list, title, arrow or minimap pin. Rejected: a queue of waypoints, which
-  needs saved data for points the map can't show. Other addons offer waypoints only while a global named
-  `TomTom` has `AddWaypoint`, so TinyTweaks provides one with that and `RemoveWaypoint`. It is decided at
-  `PLAYER_LOGIN`, when every enabled addon has loaded: if something else provides `TomTom`, TinyTweaks adds
-  neither the global nor `/way`. This makes three exceptions: the globals `TomTom` and
-  `SLASH_TINYTWEAKS_WAY1`, and a key in Blizzard's `SlashCmdList`. That table is Blizzard's registry for addon
-  commands; it is global because addons use it directly (`SlashCommandsRegistry.lua`), secure commands are
-  kept in a separate private table that is looked up first, and Blizzard reads addon entries inside
-  `secureexecuterange` (`ChatFrameUtil.lua`, `ImportListToHash`), which contains their taint. Neither has a
-  switch in the settings (compare D19), because neither does anything until the player types the command or
-  clicks another addon's waypoint. Known risk: a pin set while the world map is open is redrawn inside our
-  call (D13), possibly tainted. Waiting for the map to close would make waypoints clicked on the map seem
-  broken, so the pin is set at once; playing showed no blocked action, but no taint.log confirms it.
-  *Why:* `/way` and other addons' waypoints are what players keep TomTom for once the native marker shows
-  the way.
-- **D23. Quests are grouped by zone by re-hanging Blizzard's blocks after its layout.** Blizzard builds the
-  list of quests in file-local order and hangs each block from the one before. Changing that order means
-  replacing its functions or changing the player's tracked quests (untracking and tracking them again, which
-  is saved, animates and is undone by Blizzard's own sort on every zone change); both are out. So Blizzard
-  lays out as always, and once it sizes the section, TinyTweaks repeats `SetPoint` on the same blocks in the
-  order of the zones, with its own row for each zone's name, and corrects the section's height as D12 does.
-  This can't make a circle of anchors with Blizzard's: a layout clears a block's points before placing it and
-  only hangs it from blocks placed in the same layout. The zone is the quest's header in the quest log
-  (`GetHeaderIndexForQuest`), which is localized and needs no quest data. The rows are children of the Quests
-  section's `ContentsFrame`, not of `UIParent`: it is a plain frame, not a layout frame, and the rows then
-  collapse, hide and scale with it. Only gamepad navigation walks its children, to collect the buttons it can
-  select (`Utility.FindButtons` in `Blizzard_GamepadSmartNavigation`). It expects addon frames and reads their
-  fields and scripts behind `securecallfunction`; that this leaves no taint is read from the source, not checked
-  in game with a gamepad.
-  For Blizzard to count the zones' rows before it decides what fits, a post-hook on a title's `SetText` makes
-  the first title of each zone taller while Blizzard measures it, the counterpart of the cut in D12. Another
-  addon may set the same text again before Blizzard measures it (seen in game: ForeverQuestTint marks titles with
-  two more `SetText` calls), so the hook first takes back the height it gave, or it would measure its own room as
-  text and leave a hole that size. A text set after the layout changes nothing, since Blizzard has counted it.
-  A zone's row uses the art, font, button side and scale of a section's header: plain text on the game world was
-  hard to read, and a button on the left didn't match the others. It is only less tall and its band fainter, so
-  that it reads as a level below the sections. The band is cut off at the top, where its shadow fades
-  out, and never scaled: squeezing it showed in game, also with slice margins to keep its line.
-  The quests of a collapsed zone are placed far above the screen instead of being hidden. Blizzard's
-  finished objectives wait for an animation's `OnFinished`, which can't be relied on for a hidden line, and
-  a quest's item button and bars are children of the section that only hang from the block. Their texts are
-  cut so that other quests get the room; the gaps (10 a quest, 4 a line) stay counted. Collapsed zones are
-  account-wide like every setting in the window, by name. Known limit: a gamepad follows Blizzard's own list of
-  quests, so it can select a quest of a collapsed zone, out of sight.
 - **D24. Code is laid out by feature, and layers under it.** Each feature has a folder of its own in
   `src/features/`; what several need is in `src/core/`. `tools/check.py` keeps addon code in `src/` and every file
   there in the TOC, and `.luacheckrc` caps a function's branches, with a listed ceiling for each file that is

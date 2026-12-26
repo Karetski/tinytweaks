@@ -12,6 +12,10 @@
 	  * The offset is saved right away (SavedVariables); Edit Mode's Save button isn't involved.
 	    Without TinyTweaks, the frame sits at its pin.
 
+	Stored per Edit Mode layout: layout.positions["<system>:<systemIndex>"] = { x, y, pin = { point,
+	relativeTo, relativePoint, offsetX, offsetY } (a copy of Blizzard's anchorInfo), label (what the frame
+	snapped to, in words) }.
+
 	Taint notes: this module never writes into Blizzard tables and never calls Blizzard Edit Mode
 	functions. It only reads Blizzard state, moves frames with their original widget SetPoint
 	(SetPointBase, bypassing Blizzard's override), and uses hooksecurefunc post-hooks. The panel is

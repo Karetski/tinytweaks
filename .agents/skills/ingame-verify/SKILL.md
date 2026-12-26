@@ -79,7 +79,7 @@ The watcher's output is the report. Then:
   checked.
 - **Saved records vs. frames**: every FAIL is a bug in the addon or in the check. INFO
   lines explain records that are inactive by design (slider moved, frame re-pinned).
-- **TinyTweaksDB** itself: compare with the schema in `docs/ARCHITECTURE.md`; unexpected
+- **TinyTweaksDB** itself: compare with *Stored* in the opening comment of the feature's code; unexpected
   keys or stale or empty records are failures.
 - **Trail**: match it to the script's steps (selections, slider moves, combat, layout
   switches) to see which steps the user actually ran and what each frame looked like.

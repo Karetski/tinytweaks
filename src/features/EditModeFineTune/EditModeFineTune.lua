@@ -4,9 +4,8 @@
 	Only sliders whose Blizzard handler is a single SetScale or SetAlpha on the frame are supported.
 	Those can be repeated with widget calls, so Blizzard code never has to run from here.
 
-	  * The typed value is stored in TinyTweaksDB per layout/system/setting, together with the raw
-	    slider step it was typed against. Blizzard's layout keeps the slider's own value, so without
-	    this addon the frame simply uses the slider value.
+	  * The typed value is stored together with the raw slider step it was typed against. Blizzard's
+	    layout keeps the slider's own value, so without this addon the frame simply uses the slider value.
 	  * After Blizzard's own UpdateSystemSetting<Name> runs (hooksecurefunc), the typed value is
 	    applied. Alpha is a plain SetAlpha. Scale is not: Blizzard replaces SetScale on system frames
 	    with SetScaleOverride (Lua), so the module calls the original SetScaleBase and repeats the
@@ -16,6 +15,8 @@
 	    can't do.
 	  * A typed value is only used while the Blizzard raw value still matches. Moving the slider, reverting,
 	    or resetting the layout makes it inactive, and moving the slider deletes it.
+
+	Stored per Edit Mode layout: layout.overrides["<system>:<systemIndex>"][setting] = { value, raw }.
 
 	Taint notes: this module never calls Blizzard Edit Mode functions that change state, never writes
 	into Blizzard tables (settingMap, dirtySettings) and never sets fields on Blizzard frames. Running

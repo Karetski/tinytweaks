@@ -25,7 +25,7 @@ Answer these in a short plan. A question with no answer means the design isn't r
 - **What will it hook?** Name each Blizzard function, how often it runs, and confirm it
   is a post-hook (P2, P6). Use the `blizzard-source` skill for each one.
 - **Which widget calls will it make, on which frames?** Are any protected (combat)?
-- **What does it store?** Extend the schema in `docs/ARCHITECTURE.md`. Is an old format
+- **What does it store?** It goes in the opening comment, under *Stored*. Is an old format
   being replaced? Then a migration is part of the feature (P9).
 - **What's the frequency tier of each code path?** (`docs/PERFORMANCE.md`)
 
@@ -67,13 +67,15 @@ must fail because the feature is missing, not because of a harness error.
 - Add its files to `TinyTweaks.toc`, with the other features.
 - Depend only on `Core` (P3). A helper that would be the third copy moves to `Core` in a
   separate commit first.
-- Follow `.agents/skills/taint-safety/SKILL.md` line by line.
+- Follow `docs/TAINT.md` line by line.
 
 ## 6. Document → verify: a cold read stands alone
 
 - `README.md`: a feature section in the existing voice (short, plain, player-facing,
   with *Limitations* if any).
-- `docs/ARCHITECTURE.md`: storage schema; a decision-log entry for any non-obvious choice.
+- The module's opening comment: behavior, what is stored, taint notes.
+- `src/features/<Name>/DESIGN.md`: a decision for any non-obvious choice, with the next free number.
+- Nothing in `AGENTS.md` or `docs/`: those are about the whole addon.
 - `CHANGELOG.md`: an entry under *Unreleased*.
 
 ## 7. Review → verify: ship verdicts

@@ -17,8 +17,8 @@ Blizzard state and repeats widget calls; it never writes Blizzard tables or fram
 `/way` in `SlashCmdList`, decision D22),
 never calls Blizzard's Edit Mode functions (one recorded exception: `ClearSelectedSystem`,
 decision D3), never parents into Blizzard layout frames, and never touches protected
-frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Load the
-`taint-safety` skill before touching any code that interacts with a Blizzard frame.
+frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Read
+`docs/TAINT.md` before touching any code that interacts with a Blizzard frame.
 
 ## Map
 
@@ -27,8 +27,9 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `TinyTweaks.toc` | Load order and metadata. The list of the addon's files. |
 | `src/core/` | The shared library every other folder may use: events, error isolation, storage |
 | `src/settings/` | The settings window, the minimap button, the page under Options → AddOns |
-| `src/features/<Name>/` | One feature each. The comment at the top of `<Name>.lua` says what it does. |
-| `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage schema, backlog, decision log |
+| `src/features/<Name>/` | One feature each. The comment at the top of `<Name>.lua` says what it does, stores and touches; `DESIGN.md` says why. |
+| `docs/ARCHITECTURE.md` | Principles P1-P12, module anatomy, storage, backlog, decisions about the whole addon |
+| `docs/TAINT.md`, `docs/taint/` | The taint contract, safe patterns, known hazards |
 | `docs/TESTING.md` | Test tiers, the client emulator, conventions |
 | `docs/PERFORMANCE.md` | Frequency tiers, budgets, measuring |
 | `tests/features/<Name>/` | A feature's specs, performance budgets, benchmarks and test helpers; `tests/core/` and `tests/settings/` likewise |
@@ -45,6 +46,7 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | How Blizzard's UI behaves in tests | the area's file in `tests/emulator/` |
 | Code that several features need | `src/core/`, in a commit of its own |
 | A new addon file | under `src/`, and in `TinyTweaks.toc` |
+| Why something works the way it does | the feature's `DESIGN.md`, or the decision log in `docs/ARCHITECTURE.md` when it is about the whole addon |
 | A new Blizzard global | `.luacheckrc` |
 | A change the player notices | `README.md`, and *Unreleased* in `CHANGELOG.md` |
 

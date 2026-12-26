@@ -29,7 +29,7 @@ section is hidden.
 | Tab | Holds |
 |---|---|
 | General | the addon itself: minimap button, window position |
-| Combat | what shows or matters in combat: threat meter, pet frame |
+| Combat | what shows or matters in combat, such as units and threat |
 | Map & Quests | the map, navigation, the objective tracker |
 | Items | how items look wherever the game shows them, and the loot window |
 | Debug | developer settings; only while the dev recorder is installed |
@@ -152,8 +152,7 @@ then change `Options.lua` (Controls), the emulator, `settings_spec.lua`, this ta
 - Read and write it with the `Get` and `Set` that `ns.AccountSettings(name, defaults)` returns, called
   once as the file loads. A key is absent while at its default, and the table is absent while every key
   is; the helper takes care of both, also for data saved by an earlier version.
-- Document the keys in the module's doc block and in the storage schema in
-  `docs/ARCHITECTURE.md`. Changing an existing key's meaning or format needs a migration
+- Document the keys in the module's opening comment, under *Stored*. Changing an existing key's meaning or format needs a migration
   (P9).
 
 ## 7. Words
@@ -216,7 +215,7 @@ Window-level behavior (tabs, Escape, dragging, the minimap button) is covered in
 - [ ] It belongs in the window (section 1) and on the right tab (section 2).
 - [ ] One of the four kinds; on/off toggle first; the rest `dependsOn` it.
 - [ ] Every disabled state has a reason.
-- [ ] Storage: defaults absent, schema documented, migration if a format changed.
+- [ ] Storage: defaults absent, keys documented, migration if a format changed.
 - [ ] `set` is safe in combat.
 - [ ] Tests from section 8; `make check` green.
 - [ ] README and CHANGELOG updated.

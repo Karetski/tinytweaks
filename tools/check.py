@@ -2,7 +2,7 @@
 """Mechanical repository checks. Stdlib only. Run from anywhere:
 
     python3 tools/check.py                 all checks
-    python3 tools/check.py --only taint    one check: agents | toc | tests | taint | skills
+    python3 tools/check.py --only taint    one check: agents | toc | tests | decisions | taint | skills
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
@@ -16,6 +16,9 @@ toc     The TOC is the addon's manifest: every listed file exists, every *.lua u
 
 tests   Each feature in src/features/ has a spec in tests/features/<Name>/, no folder there is left
         without its feature, and a feature's tests use no other feature's helpers.
+
+decisions  Each decision D<n> is recorded once, in docs/ARCHITECTURE.md or a DESIGN.md in src/, and every D<n>
+        mentioned in the docs, the code or the agent files is one of them.
 
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
         it at runtime). Over the addon's sources, outside comments:
@@ -53,18 +56,14 @@ DEV_TOC = os.path.join(ROOT, "dev", "!TinyTweaksDev", "!TinyTweaksDev.toc")
 errors = []
 warnings = []
 
-
 def error(where, message):
     errors.append(f"ERROR {where}: {message}")
-
 
 def warn(where, message):
     warnings.append(f"WARNING {where}: {message}")
 
-
 def rel(path):
     return os.path.relpath(path, ROOT)
-
 
 # Agent instructions ----------------------------------------------------------------------------
 
@@ -75,13 +74,11 @@ def read_instructions():
     with open(path, encoding="utf-8") as f:
         return f.read()
 
-
 def visible(directory):
     """The entries of a directory that aren't hidden; none when it doesn't exist."""
     if not os.path.isdir(directory):
         return []
     return [name for name in os.listdir(directory) if not name.startswith(".")]
-
 
 def check_link(path, target):
     """path is a symlink with exactly this (relative) target, and the target exists."""
@@ -89,7 +86,6 @@ def check_link(path, target):
         error(rel(path), f"must be a symlink to {target}")
     elif not os.path.exists(path):
         error(rel(path), f"links to {target}, which doesn't exist")
-
 
 def check_agents():
     if not read_instructions():
@@ -100,7 +96,6 @@ def check_agents():
         check_link(os.path.join(CLAUDE_SKILLS_DIR, name), f"../../.agents/skills/{name}")
     for name in sorted(links - skills):
         error(f".claude/skills/{name}", "has no skill in .agents/skills; skills live there")
-
 
 # TOC -----------------------------------------------------------------------------------------
 
@@ -117,7 +112,6 @@ def toc_files(toc=TOC):
             elif not line.startswith("#"):
                 files.append(line.replace("\\", "/"))
     return files, fields
-
 
 def check_toc():
     if not os.path.exists(TOC):
@@ -147,7 +141,6 @@ def check_toc():
     if len(listed) != len(files):
         error("TinyTweaks.toc", "lists a file twice")
 
-
 # Tests -----------------------------------------------------------------------------------------
 
 def check_tests():
@@ -166,6 +159,31 @@ def check_tests():
                     if other != name:
                         error(f"tests/features/{name}/{file}", f"uses the test helpers of another feature, {other}")
 
+# Decisions -------------------------------------------------------------------------------------
+
+def text_files(*directories):
+    """The repository's Markdown, Lua and Python files at the root and under these directories."""
+    paths = [os.path.join(ROOT, name) for name in visible(ROOT)]
+    for directory in directories:
+        for base, _, names in os.walk(os.path.join(ROOT, directory)):
+            paths += [os.path.join(base, name) for name in names]
+    return sorted(p for p in paths if p.endswith((".md", ".lua", ".py")) and os.path.isfile(p) and not os.path.islink(p))
+
+def check_decisions():
+    recorded, mentions = {}, []
+    for path in text_files("docs", "src", "tests", "tools", "dev", ".agents"):
+        with open(path, encoding="utf-8") as f:
+            for number, line in enumerate(f, 1):
+                where = f"{rel(path)}:{number}"
+                m = re.match(r"- \*\*(D\d+)\. ", line)
+                if m and m.group(1) in recorded:
+                    error(where, f"{m.group(1)} is already recorded at {recorded[m.group(1)]}")
+                elif m:
+                    recorded[m.group(1)] = where
+                mentions += [(where, name) for name in re.findall(r"\bD\d+\b", line)]
+    for where, name in mentions:
+        if name not in recorded:
+            error(where, f"{name} isn't a recorded decision")
 
 # Taint contract ------------------------------------------------------------------------------
 
@@ -203,7 +221,6 @@ STATE_CHANGING_PATTERN = re.compile(
 )
 ESCAPE = re.compile(r"--\s*taint-ok:\s*\S")
 
-
 def strip_comments_and_strings(source):
     """Blank out comments and string contents, keeping line structure and code columns."""
     out = []
@@ -237,7 +254,6 @@ def strip_comments_and_strings(source):
             i += 1
     return "".join(out)
 
-
 def addon_sources():
     """The addon's sources and the dev recorder's: both run in the client under the same contract."""
     sources = []
@@ -248,7 +264,6 @@ def addon_sources():
         files, _ = toc_files(toc)
         sources += [os.path.join(base, f) for f in files if f.endswith(".lua") and os.path.isfile(os.path.join(base, f))]
     return sources
-
 
 def check_taint():
     for path in addon_sources():
@@ -317,7 +332,6 @@ def check_taint():
             if m and m.group(1) != "TinyTweaksDB" and m.group(1) not in file_locals:
                 error(where, f"global assignment to {m.group(1)} at file scope: make it local")
 
-
 # Skills ----------------------------------------------------------------------------------------
 
 KNOWN_KEYS = {
@@ -327,7 +341,6 @@ KNOWN_KEYS = {
 }
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
 DESC_MAX = 1536
-
 
 def parse_frontmatter(text):
     """Top-level keys of a simple YAML frontmatter block; continuation lines join their key."""
@@ -350,7 +363,6 @@ def parse_frontmatter(text):
         elif v in (">", "|", ">-", "|-"):
             fields[k] = ""
     return fields
-
 
 def check_skills():
     index = read_instructions()
@@ -390,11 +402,9 @@ def check_skills():
         if not re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", index):
             error(where, f"skill '{name}' is not named in AGENTS.md")
 
-
 # Main --------------------------------------------------------------------------------------------
 
-CHECKS = {"agents": check_agents, "toc": check_toc, "tests": check_tests, "taint": check_taint, "skills": check_skills}
-
+CHECKS = {"agents": check_agents, "toc": check_toc, "tests": check_tests, "decisions": check_decisions, "taint": check_taint, "skills": check_skills}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -408,7 +418,6 @@ def main():
         print(f"{len(errors)} error(s)")
         return 1
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
