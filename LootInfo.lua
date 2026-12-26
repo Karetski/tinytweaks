@@ -109,24 +109,7 @@ local IsSecret, Try = ns.IsSecret, ns.Try
 
 -- Storage ---------------------------------------------------------------------------------------
 
-local function Get(key)
-	local db = ns.db.lootInfo
-	if db and db[key] ~= nil then
-		return db[key]
-	end
-	return DEFAULTS[key]
-end
-
--- Stores one value (nothing at its default) and drops the table once all are at their defaults.
-local function Set(key, value)
-	local db = ns.db.lootInfo or {}
-	if value == DEFAULTS[key] then
-		db[key] = nil
-	else
-		db[key] = value
-	end
-	ns.db.lootInfo = next(db) and db or nil
-end
+local Get, Set = ns.AccountSettings("lootInfo", DEFAULTS)
 
 -- Compute ---------------------------------------------------------------------------------------
 
