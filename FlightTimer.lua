@@ -57,7 +57,8 @@ local SAMPLE = { name = "Destination", duration = 100, left = 60 }
 local HEIGHT = 16
 local TOP_GAP = 70 -- from the top of the screen to the bar's center: above Edit Mode's window, which starts at 100
 local ART_SCALE = HEIGHT / 11 -- Blizzard's cast bar is 11 tall; its frame reaches 2 out of it, its background 1
-local FILL = "ui-castingbar-filling-standard"
+local FILL = "ui-castingbar-filling-standard" -- gold; shown gray and tinted with COLOR
+local COLOR = { 1, 0.5, 0.1 } -- orange
 local SECTION_HEIGHT = 90 -- of TinyTweaks' part of Edit Mode's window
 local SNAP_RANGE = 8 -- on screen, as EditModeMagnetismManager.magnetismRange
 local OPTIONS_WIDTH = 480 -- as wide as the settings window, whose controls it uses
@@ -449,6 +450,8 @@ local function CreateBar()
 	bar = CreateFrame("StatusBar", nil, UIParent)
 	bar:SetHeight(HEIGHT)
 	bar:SetStatusBarTexture(FILL)
+	bar:SetStatusBarDesaturated(true)
+	bar:SetStatusBarColor(COLOR[1], COLOR[2], COLOR[3])
 	bar:SetClampedToScreen(true)
 	bar:SetMovable(true)
 	bar:RegisterForDrag("LeftButton")

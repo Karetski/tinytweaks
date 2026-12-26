@@ -133,6 +133,17 @@ test("given_a_known_route_when_flying_then_the_bar_counts_down_from_takeoff_to_l
 	A.isNil(bar(world), "bar after landing")
 end)
 
+test("given_a_flight_when_the_bar_shows_then_it_is_orange_without_the_gold_of_blizzards_art", function()
+	-- Given
+	local world = setup()
+	-- When
+	takeOff(world, CROSSROADS)
+	-- Then
+	local red, green, blue = bar(world):GetStatusBarColor()
+	A.truthy(red > green and green > blue, "orange")
+	A.truthy(bar(world):IsStatusBarDesaturated(), "the art's own color is removed")
+end)
+
 test("given_a_flight_longer_than_expected_when_time_runs_out_then_the_countdown_stays_at_zero", function()
 	-- Given
 	local world = setup()

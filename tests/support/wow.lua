@@ -1256,6 +1256,12 @@ function World:buildMethods()
 			local c = st(o).barColor or { 1, 1, 1, 1 }
 			return c[1], c[2], c[3], c[4] or 1
 		end,
+		SetStatusBarDesaturated = function(o, desaturated)
+			st(o).barDesaturated = desaturated
+		end,
+		IsStatusBarDesaturated = function(o)
+			return st(o).barDesaturated == true
+		end,
 		-- Records the span and direction; the client then moves the bar by itself.
 		SetTimerDuration = function(o, duration, _, direction)
 			st(o).timer = { duration.startTime, duration.endTime, direction or world.Enum.StatusBarTimerDirection.ElapsedTime }
