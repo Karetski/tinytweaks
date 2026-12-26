@@ -96,7 +96,7 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin. A quest you track also gets the marker.
 
-It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. The marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the tracked quest's area, and comes back when you move away. It stays hidden while its target is on another continent.
+It's on by default. Turn it off with **Show waypoint marker** on the **Map & Quests** tab of TinyTweaks settings. A pin's marker leads you all the way, and the pin is removed when you come within 10 yards of it, except on a flight path or while the world map is open. A quest's marker fades out once you're closer than **Hide within** (150 yards by default, in steps of 10; set it to 0 to never hide it nearby) or inside the quest's area, and comes back when you move away. The marker stays hidden while its target is on another continent.
 
 ### Flight timer
 Shows a bar while you're on a flight path, with where you're flying to and the time left.
@@ -155,6 +155,7 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - Items in the profession windows, the item picked in the auction house, items shown inside another tooltip and the rewards for queueing in the group finder get no item details on their icons.
 - In the loot window, an item type too long to fit beside the price is cut off.
 - The waypoint marker doesn't dim when its target is behind a wall, and doesn't fade under the mouse cursor, because the game doesn't tell addons when the target is out of sight.
+- With **Show waypoint marker** off, a pin stays on the map until you remove or replace it, even after you reach it.
 - The game can hide threat details from addons, for example on bosses. The threat meter can't sort the group then, so it shows only your own row, with a blue bar instead of the threat color.
 
 ## Installation

@@ -516,7 +516,8 @@ test("given_a_tracked_quest_when_a_burst_of_quest_updates_comes_then_its_place_i
 end)
 
 -- The waypoint marker's hook runs on Blizzard's every-frame alpha update (T3, decision D13).
-local function markerWorld(withAddon, on)
+-- kind is what is tracked: a map pin by default, or "Quest", whose marker also compares the hide range.
+local function markerWorld(withAddon, on, kind)
 	local world = wow.new({ saved = wow.featuresOff() })
 	if withAddon then
 		world:loadAddon()
@@ -531,8 +532,8 @@ local function markerWorld(withAddon, on)
 		end
 		world:closeTinyTweaks()
 	end
-	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
-	world:superTrack("UserWaypoint")
+	world.nav.distance = 400 -- beyond the hide range and not at the pin: the hook does all its work
+	world:superTrack(kind or "UserWaypoint")
 	world:renderFrames(20)
 	return world
 end
@@ -548,29 +549,54 @@ test("given_the_waypoint_marker_never_on_when_frames_render_then_tinytweaks_make
 end)
 
 test("given_the_waypoint_marker_on_when_frames_render_then_tinytweaks_adds_one_set_alpha_per_frame", function()
-	-- Given
-	local world = markerWorld(true, true)
-	local before = world:calls(world.superTrackedFrame, "SetAlpha")
-	-- When
-	world:renderFrames(60)
-	-- Then: Blizzard's own call and TinyTweaks' each frame
-	A.eq(world:calls(world.superTrackedFrame, "SetAlpha") - before, 120)
+	for _, kind in ipairs({ "UserWaypoint", "Quest" }) do
+		-- Given
+		local world = markerWorld(true, true, kind)
+		local before = world:calls(world.superTrackedFrame, "SetAlpha")
+		-- When
+		world:renderFrames(60)
+		-- Then: Blizzard's own call and TinyTweaks' each frame
+		A.eq(world:calls(world.superTrackedFrame, "SetAlpha") - before, 120, kind)
+	end
 end)
 
 -- Against a world where the hook is installed but the setting is off, so the emulator's
 -- hooksecurefunc wrapper allocates the same in both and only TinyTweaks' work differs.
 test("given_the_waypoint_marker_on_when_frames_render_then_tinytweaks_allocates_nothing", function()
+	for _, kind in ipairs({ "UserWaypoint", "Quest" }) do
+		-- Given
+		local on, off = markerWorld(true, true, kind), markerWorld(true, false, kind)
+		-- When
+		local onKB = allocatedKB(function()
+			on:renderFrames(1)
+		end, 200)
+		local offKB = allocatedKB(function()
+			off:renderFrames(1)
+		end, 200)
+		-- Then
+		A.truthy(onKB - offKB < 0.01, string.format("%s: on %.3f KB, off %.3f KB per frame", kind, onKB, offKB))
+	end
+end)
+
+test("given_a_tracked_pin_when_the_player_stays_at_it_then_it_is_removed_once", function()
 	-- Given
-	local on, off = markerWorld(true, true), markerWorld(true, false)
+	local world = markerWorld(true, true)
+	local clears, clear = 0, world.G.C_Map.ClearUserWaypoint
+	rawset(world.G.C_Map, "ClearUserWaypoint", function()
+		clears = clears + 1
+		clear()
+	end)
+	local timers, after = 0, world.G.C_Timer.After
+	rawset(world.G.C_Timer, "After", function(...)
+		timers = timers + 1
+		after(...)
+	end)
 	-- When
-	local onKB = allocatedKB(function()
-		on:renderFrames(1)
-	end, 200)
-	local offKB = allocatedKB(function()
-		off:renderFrames(1)
-	end, 200)
+	world.nav.distance = 5
+	world:renderFrames(60)
 	-- Then
-	A.truthy(onKB - offKB < 0.01, string.format("on %.3f KB, off %.3f KB per frame", onKB, offKB))
+	A.eq(clears, 1, "pins removed")
+	A.eq(timers, 1, "timers started")
 end)
 
 test("given_the_waypoint_marker_turned_on_off_and_on_when_frames_render_then_its_hook_runs_once_per_frame", function()

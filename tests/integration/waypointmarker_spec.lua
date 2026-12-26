@@ -230,7 +230,7 @@ test("given_the_marker_shown_when_the_player_comes_within_150_yards_then_it_fade
 	-- Given
 	local world = setup()
 	setShown(world, true)
-	track(world)
+	track(world, "Quest")
 	-- When
 	world.nav.distance = 140
 	world:renderFrames(1)
@@ -245,7 +245,7 @@ test("given_the_marker_shown_at_240_fps_when_the_player_comes_within_150_yards_t
 	-- Given
 	local world = setup()
 	setShown(world, true)
-	track(world)
+	track(world, "Quest")
 	-- When
 	world.nav.distance = 140
 	world:renderFrames(480, 1 / 240)
@@ -258,7 +258,7 @@ test("given_the_player_near_the_target_when_moving_beyond_the_hide_range_then_th
 	local world = setup()
 	setShown(world, true)
 	world.nav.distance = 20
-	track(world)
+	track(world, "Quest")
 	-- When
 	world.nav.distance = 160
 	world:renderFrames(1)
@@ -286,7 +286,7 @@ test("given_a_hide_range_of_50_yards_when_60_yards_away_then_the_marker_shows_an
 	-- When
 	setHideRange(world, 50)
 	world.nav.distance = 60
-	track(world)
+	track(world, "Quest")
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
 	A.eq(world:saved().waypointMarker, { hideWithin = 50 })
@@ -299,7 +299,7 @@ test("given_a_hide_range_of_0_when_at_the_target_then_the_marker_never_hides", f
 	setHideRange(world, 0)
 	-- When
 	world.nav.distance = 0.2
-	track(world)
+	track(world, "Quest")
 	-- Then
 	A.truthy(visible(world), "marker shown at full alpha")
 	local _, box = hideRange(world)
@@ -539,4 +539,129 @@ test("given_the_player_outside_the_quests_area_when_its_destination_moves_to_ano
 	world:renderFrames(120)
 	-- Then
 	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_a_pin_tracked_when_the_player_comes_within_the_hide_range_then_the_marker_stays_shown", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.distance = 11
+	world:renderFrames(60)
+	-- Then
+	A.truthy(visible(world), "marker shown at full alpha")
+	A.truthy(world.pin, "pin")
+end)
+
+test("given_a_pin_tracked_when_the_player_comes_within_10_yards_then_it_is_removed_and_the_marker_hides", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	-- When
+	world.nav.distance = 9
+	world:renderFrames(20)
+	-- Then
+	A.isNil(world.pin, "pin")
+	A.isNil(world.tracked, "tracking")
+	A.eq(alpha(world), 0, "marker alpha")
+end)
+
+test("given_a_pin_reached_when_it_is_replaced_before_it_is_removed_then_the_new_one_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	world.nav.distance = 9
+	world:renderFrames(1)
+	-- When
+	world.G.C_Map.SetUserWaypoint({ uiMapID = TIRISFAL, position = { x = 0.2, y = 0.3 } })
+	world.nav.distance = FAR
+	world:renderFrames(20)
+	-- Then
+	A.eq(world.pin and world.pin.uiMapID, TIRISFAL, "map of the pin")
+	A.truthy(visible(world), "marker shown at full alpha")
+end)
+
+test("given_a_pin_not_tracked_when_the_player_reaches_a_tracked_quest_then_the_pin_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	track(world, "Quest")
+	-- When
+	world.nav.distance = 5
+	world:renderFrames(20)
+	-- Then
+	A.truthy(world.pin, "pin")
+end)
+
+test("given_a_pin_on_another_continent_when_the_client_reports_it_near_then_it_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	-- When
+	world.nav.distance = 5
+	track(world, "UserWaypoint", TANARIS)
+	-- Then
+	A.truthy(world.pin, "pin")
+end)
+
+test("given_the_marker_off_when_the_player_reaches_a_tracked_pin_then_it_stays", function()
+	-- Given
+	local world = setup()
+	-- When
+	world.nav.distance = 5
+	track(world)
+	-- Then
+	A.truthy(world.pin, "pin")
+end)
+
+test("given_a_tracked_pin_when_reached_with_the_world_map_open_then_it_is_removed_once_the_map_closes", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	world:blizzard(world.worldMap.Show, world.worldMap)
+	-- When
+	world.nav.distance = 5
+	world:renderFrames(20)
+	A.truthy(world.pin, "pin while the map is open")
+	world:blizzard(world.worldMap.Hide, world.worldMap)
+	world:renderFrames(20)
+	-- Then
+	A.isNil(world.pin, "pin")
+end)
+
+test("given_a_tracked_pin_when_flying_over_it_then_it_stays", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	track(world)
+	rawset(world.G, "UnitOnTaxi", function(unit)
+		return unit == "player"
+	end)
+	-- When
+	world.nav.distance = 5
+	world:renderFrames(20)
+	-- Then
+	A.truthy(world.pin, "pin")
+end)
+
+test("given_a_pin_set_within_10_yards_when_the_player_leaves_and_returns_then_it_is_removed_only_then", function()
+	-- Given
+	local world = setup()
+	setShown(world, true)
+	world.nav.distance = 5
+	track(world)
+	A.truthy(visible(world), "marker shown at full alpha")
+	A.truthy(world.pin, "pin where the player stands")
+	-- When
+	world.nav.distance = 30
+	world:renderFrames(20)
+	world.nav.distance = 5
+	world:renderFrames(20)
+	-- Then
+	A.isNil(world.pin, "pin")
 end)

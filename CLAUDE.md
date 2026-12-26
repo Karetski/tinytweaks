@@ -26,7 +26,7 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
 | `ThreatMeter.lua` | Who has the most threat on the player's target, next to the Target frame |
 | `QuestTracker.lua` | A compact objective tracker and the quest count |
-| `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown |
+| `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown; a reached pin is removed |
 | `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
 | `FlightTimer.lua`, `FlightTimes.lua` | A countdown bar during flight paths, moved in Edit Mode; the flight times it starts with (data from InFlight, MIT) |
 | `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |

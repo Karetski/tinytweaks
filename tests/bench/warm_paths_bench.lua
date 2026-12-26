@@ -128,8 +128,8 @@ bench("pet cast start and stop, cast bar on", function()
 	end
 end)
 
--- One rendered frame of Blizzard's marker update while a pin is tracked.
-local function markerBench(withAddon, on)
+-- One rendered frame of Blizzard's marker update while a pin, or what kind names, is tracked.
+local function markerBench(withAddon, on, kind)
 	local world = wow.new({ saved = wow.featuresOff() })
 	if withAddon then
 		world:loadAddon()
@@ -140,8 +140,8 @@ local function markerBench(withAddon, on)
 		world:click(world:settingCheckbox("Map & Quests", "Show waypoint marker"))
 		world:closeTinyTweaks()
 	end
-	world.nav.distance = 400 -- beyond the hide range: the hook does all its work
-	world:superTrack("UserWaypoint")
+	world.nav.distance = 400 -- beyond the hide range and not at the pin: the hook does all its work
+	world:superTrack(kind or "UserWaypoint")
 	world:renderFrames(20)
 	return function()
 		world:renderFrames(1)
@@ -154,4 +154,8 @@ end)
 
 bench("waypoint marker frame, marker on", function()
 	return markerBench(true, true)
+end)
+
+bench("waypoint marker frame, marker on, quest tracked", function()
+	return markerBench(true, true, "Quest")
 end)

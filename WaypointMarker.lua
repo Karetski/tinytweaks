@@ -11,9 +11,12 @@
 	    is Invalid, the target has a valid screen position and Blizzard's brief hide after a tracking
 	    change is over. Any other state keeps Blizzard's alpha, so a client that reports real states
 	    is left alone.
-	  * Within the hide range (Hide within in its settings, default 150 yards in steps of 10, 0 for never) the marker is
-	    left to Blizzard too, which fades it out; it shows again beyond the range. The client reports
-	    the same Invalid state right at the target, so the distance is all there is to go by.
+	  * Within the hide range of a quest's target (Hide within in its settings, default 150 yards in steps of 10, 0 for
+	    never) the marker is left to Blizzard too, which fades it out; it shows again beyond the range. The client
+	    reports the same Invalid state right at the target, so the distance is all there is to go by.
+	  * A map pin has no hide range: its marker leads all the way, and within ARRIVAL_DISTANCE the pin is
+	    removed on the next frame, unless it was moved by then. Only while the marker shows, and not on a flight
+	    path. A pin set within that distance stays until the player has been farther away and comes back.
 	  * The marker is also left to Blizzard while the target is on another continent than the player:
 	    the client then still gives it a screen position and a distance, both from raw coordinates that
 	    ignore the continent, so they point at nothing. A target whose continent isn't known, or that
@@ -37,7 +40,10 @@
 	Taint notes: the only interaction is a post-hook on SuperTrackedFrame's UpdateAlpha, which repeats
 	the widget call SetAlpha on that frame, and reads of its alpha, its transparentUntil field and
 	the C_Navigation state, and of what is tracked and where (C_SuperTrack, C_Map, GetQuestUiMapID,
-	UnitPosition, C_Minimap). TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
+	UnitPosition, C_Minimap). A reached pin is removed with the client calls Blizzard's map makes for it
+	(C_Map.ClearUserWaypoint, C_SuperTrack.SetSuperTrackedUserWaypoint), from a timer rather than inside
+	Blizzard's update. An open world map redraws its pin inside those calls, where our taint could reach it, so
+	the removal waits until the map is closed. TinyTweaks never calls the frame's own methods (SetTargetAlphaForState would
 	write Blizzard's alpha table) and never writes a field on it. SuperTrackedFrame is a plain frame,
 	not protected, so this applies in combat too. The hook is added at load, or when the setting is first turned on.
 
@@ -57,6 +63,7 @@ local LABEL = "Show waypoint marker"
 local DEFAULT_HIDE_WITHIN = 150 -- yards
 local MAX_HIDE_WITHIN = 500
 local HIDE_WITHIN_STEP = 10
+local ARRIVAL_DISTANCE = 10 -- yards
 -- What can change where the target is, or which continent the player is on. Progress on a quest moves
 -- its target (to where it is turned in, say) without a tracking change.
 local LOCATE_EVENTS = { "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "PLAYER_ENTERING_WORLD",
@@ -72,6 +79,9 @@ local lastAlpha = 0 -- the marker's alpha after the previous frame's update, whi
 local mapCenter -- the point of a map that is looked up to find its continent
 local onOtherContinent = false -- the tracked target is on another continent than the player
 local inQuestArea = false -- the player is inside the tracked quest's area
+local trackingPin = false -- the target is the player's map pin
+local wasAway = false -- the player has been beyond ARRIVAL_DISTANCE since the pin was set
+local arrived = false -- the tracked pin was reached and is about to be removed
 
 -- Storage ---------------------------------------------------------------------------------------
 
@@ -120,6 +130,7 @@ local function LocateTarget()
 	if not IsOn() then
 		return
 	end
+	trackingPin = C_SuperTrack.GetHighestPrioritySuperTrackingType() == Enum.SuperTrackingType.UserWaypoint
 	local quest, map = TrackedQuest(), TargetMap()
 	local target = map and ContinentOf(map)
 	local _, _, _, player = UnitPosition("player")
@@ -149,6 +160,37 @@ local function OnQuestAreaChanged(_, quest, inside)
 	end
 end
 
+-- Arrival -------------------------------------------------------------------------------------
+
+local function RemoveReachedPin()
+	if arrived then
+		arrived = false
+		C_Map.ClearUserWaypoint()
+		C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+	end
+end
+
+local function IsWorldMapOpen()
+	return WorldMapFrame ~= nil and WorldMapFrame:IsShown()
+end
+
+local function CheckArrival()
+	local distance = C_Navigation.GetDistance()
+	if not distance then
+		return
+	end
+	if distance >= ARRIVAL_DISTANCE then
+		wasAway = true
+	elseif wasAway and not arrived and not UnitOnTaxi("player") and not IsWorldMapOpen() then
+		arrived = true
+		C_Timer.After(0, RemoveReachedPin)
+	end
+end
+
+local function OnPinChanged()
+	wasAway, arrived = false, false
+end
+
 -- Blizzard hook -------------------------------------------------------------------------------
 
 -- Whether the marker should be at alpha 1 now that Blizzard has set its alpha.
@@ -163,6 +205,9 @@ local function ShouldShow(frame)
 	local hiddenUntil = frame.transparentUntil
 	if hiddenUntil and hiddenUntil > GetTime() then
 		return false
+	end
+	if trackingPin then
+		return true
 	end
 	local distance = C_Navigation.GetDistance()
 	return not (distance and distance < hideWithin)
@@ -186,6 +231,9 @@ local function OnUpdateAlpha(frame)
 	if IsOn() and ShouldShow(frame) then
 		frame:SetAlpha(1)
 		fading, lastAlpha = true, 1
+		if trackingPin then
+			CheckArrival()
+		end
 	elseif fading then
 		FinishFade(frame)
 	end
@@ -205,6 +253,7 @@ local function Follow()
 		ns:On(event, ScheduleLocate)
 	end
 	ns:On("PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", OnQuestAreaChanged)
+	ns:On("USER_WAYPOINT_UPDATED", OnPinChanged)
 end
 
 local function Toggle(on)
@@ -222,7 +271,7 @@ end
 local show = {
 	kind = "toggle",
 	label = LABEL,
-	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest.",
+	tooltip = "Shows the game's marker in the world for what you track: a map pin (Ctrl-click the world map, then click the pin) or a quest. A pin is removed when you reach it.",
 	default = true,
 	get = IsOn,
 	set = Toggle,
@@ -236,7 +285,7 @@ local settings = {
 		{
 			kind = "number",
 			label = "Hide within",
-			tooltip = "The marker fades out when you're closer than this or in the quest's area, and comes back when you move away. 0 never hides it there.",
+			tooltip = "A quest's marker fades out when you're closer than this or in the quest's area, and comes back when you move away. 0 never hides it there.",
 			min = 0,
 			max = MAX_HIDE_WITHIN,
 			step = HIDE_WITHIN_STEP,
@@ -264,11 +313,13 @@ end
 local function CanLocate()
 	return C_SuperTrack ~= nil and type(C_SuperTrack.GetHighestPrioritySuperTrackingType) == "function"
 		and type(C_SuperTrack.GetSuperTrackedQuestID) == "function"
+		and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function"
 		and Enum.SuperTrackingType ~= nil and Enum.UIMapType ~= nil
 		and C_Map ~= nil and type(C_Map.GetMapInfo) == "function" and type(C_Map.GetUserWaypoint) == "function"
-		and type(C_Map.GetWorldPosFromMapPos) == "function"
+		and type(C_Map.GetWorldPosFromMapPos) == "function" and type(C_Map.ClearUserWaypoint) == "function"
 		and C_Minimap ~= nil and type(C_Minimap.IsInsideQuestBlob) == "function"
 		and type(GetQuestUiMapID) == "function" and type(UnitPosition) == "function"
+		and type(UnitOnTaxi) == "function"
 		and type(CreateVector2D) == "function"
 end
 

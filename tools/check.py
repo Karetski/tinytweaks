@@ -113,7 +113,7 @@ BLIZZARD_GLOBALS = {
     "SettingsPanel", "Settings", "UISpecialFrames", "SuperTrackedFrame", "QuestObjectiveTracker",
     "LootFrameItemElementMixin", "InspectFrame", "TooltipDataProcessor", "NineSliceUtil",
     "MinimalSliderWithSteppersMixin", "EventRegistry", "Enum", "Constants", "RAID_CLASS_COLORS",
-    "CLASS_ICON_TCOORDS", "ITEM_QUALITY_COLORS",
+    "CLASS_ICON_TCOORDS", "ITEM_QUALITY_COLORS", "WorldMapFrame",
 }
 # Blizzard functions that store what they're given in Blizzard's own tables, run as the caller.
 BLIZZARD_REGISTRIES = {"RegisterGameMenuEscHandler"}

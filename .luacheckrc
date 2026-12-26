@@ -128,6 +128,7 @@ read_globals = {
 	"UnitName",
 	"UnitOnTaxi",
 	"UnitPosition",
+	"WorldMapFrame",
 }
 
 -- Test code runs on the host (it may use io/os/debug/require) and gets the runner's globals.
