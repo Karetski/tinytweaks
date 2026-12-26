@@ -53,7 +53,8 @@
 	its item button, keeps them in a local table, never in a field, and moves the row's own name and
 	hides its rarity with widget calls (SetPoint, SetAlpha). Blizzard sets those only in the template,
 	so they are put back when the details go. It never calls Init or the loot window's functions. The
-	preview is an addon frame.
+	preview is an addon frame; its samples' borders are colored with Blizzard's SetItemButtonBorder and
+	SetItemButtonBorderVertexColor, which only make widget calls on the button they are given.
 	Icons: post-hooks on the globals SetItemButtonQuality, MerchantFrameItem_UpdateQuality (merchant
 	buttons skip the first), PaperDollItemSlotButton_Update and InspectPaperDollItemSlotButton_Update
 	(which know the exact item worn), and on Hide of the border of an icon with texts. They read their
@@ -411,7 +412,7 @@ end
 -- Preview -----------------------------------------------------------------------------------------
 
 local ROW_WIDTH, ROW_GAP = 202, 2
-local PREVIEW_X, PREVIEW_TOP, PREVIEW_BOTTOM = 10, 28, 10 -- the rows inside the loot window
+local PREVIEW_X, PREVIEW_TOP, PREVIEW_BOTTOM = 10, 28, 18 -- the rows inside the loot window
 local PREVIEW_WIDTH = 220
 
 -- Items of the game for every kind of row, as { item ID, how many }.
@@ -428,20 +429,73 @@ local section -- the settings' frame, once it has been on screen
 local preview -- a sample loot window beside it, with a row per sample
 local isPreviewWaiting = false -- the client is still loading a sample's data
 
-local function ShowSampleTooltip(row)
+local function OnSampleEnter(button)
+	local row = button:GetParent()
+	row.Highlight:Show()
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink(row.link)
 	GameTooltip:Show()
 end
 
--- A row that looks like Blizzard's (LootFrameItemElementTemplate), without its scripts.
+local function OnSampleLeave(button)
+	button:GetParent().Highlight:Hide()
+	GameTooltip:Hide()
+end
+
+-- Colors a sample's border as Blizzard's item buttons do, common items gray and poor ones without a border,
+-- through the functions whichever feature decorates borders follows. They only make widget calls on the
+-- button they are given, here our own.
+local function SetSampleQuality(button, quality)
+	local color = ColorManager.GetColorDataForBagItemQuality(quality)
+	SetItemButtonBorder(button, color and "Interface\\Common\\WhiteIconFrame")
+	if color then
+		SetItemButtonBorderVertexColor(button, color.r, color.g, color.b)
+	end
+end
+
+-- An item button that looks like Blizzard's (ItemButtonTemplate.xml). The mask rounds its corners.
+local function CreateSampleButton(row)
+	local button = CreateFrame("Button", nil, row)
+	button:SetSize(37, 37)
+	button:SetPoint("TOPLEFT", 5, -4)
+	button:SetHitRectInsets(0, -157, 0, 0) -- the whole row is under the mouse
+	button.SetItemButtonQuality = SetSampleQuality -- as on Blizzard's item buttons, which are told by it
+	button.icon = button:CreateTexture(nil, "BORDER")
+	button.icon:SetAllPoints()
+	button.IconBorder = button:CreateTexture(nil, "OVERLAY")
+	button.IconBorder:SetAllPoints()
+	button:SetNormalTexture("Interface\\Buttons\\UI-Quickslot2")
+	button:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+	button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	local slot = button:GetNormalTexture()
+	slot:ClearAllPoints()
+	slot:SetSize(64, 64)
+	slot:SetPoint("CENTER", 0, -1)
+	local mask = button:CreateMaskTexture()
+	mask:SetAllPoints()
+	mask:SetTexture("Interface\\Common\\common-iconmask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	for _, texture in ipairs({ button.icon, slot, button:GetPushedTexture() }) do
+		texture:AddMaskTexture(mask)
+	end
+	return button
+end
+
+-- The bright edge of a row under the mouse or pressed.
+local function CreateSampleEdge(row)
+	local edge = row:CreateTexture(nil, "OVERLAY")
+	edge:SetAllPoints()
+	edge:SetAtlas("looting_itemcard_stroke_clickstate")
+	edge:SetBlendMode("ADD")
+	edge:Hide()
+	return edge
+end
+
+-- A row that looks like Blizzard's. LootFrameItemElementTemplate itself can't be used: it reads the loot
+-- slots, and creating one registers it with Blizzard's gamepad navigation.
 local function CreateSampleRow(id, quantity)
 	local row = CreateFrame("Frame", nil, preview)
 	row.link, row.quantity = "item:" .. id, quantity
 	row:SetSize(ROW_WIDTH, ROW_HEIGHT)
-	row:EnableMouse(true)
-	row:SetScript("OnEnter", ShowSampleTooltip)
-	row:SetScript("OnLeave", GameTooltip_Hide)
 	row.Card = row:CreateTexture(nil, "BACKGROUND")
 	row.Card:SetAllPoints()
 	row.Card:SetAtlas("looting_itemcard_bg")
@@ -452,14 +506,17 @@ local function CreateSampleRow(id, quantity)
 	local stroke = row:CreateTexture(nil, "BORDER")
 	stroke:SetAllPoints()
 	stroke:SetAtlas("looting_itemcard_stroke_normal")
-	row.Item = CreateFrame("Frame", nil, row)
-	row.Item:SetSize(37, 37)
-	row.Item:SetPoint("TOPLEFT", 5, -4)
-	row.Icon = row.Item:CreateTexture(nil, "BORDER")
-	row.Icon:SetAllPoints()
-	row.Item.IconBorder = row.Item:CreateTexture(nil, "OVERLAY")
-	row.Item.IconBorder:SetAllPoints()
-	row.Item.IconBorder:SetTexture("Interface\\Common\\WhiteIconFrame")
+	row.Highlight, row.Pushed = CreateSampleEdge(row), CreateSampleEdge(row)
+	row.Highlight:SetAlpha(0.7)
+	row.Item = CreateSampleButton(row)
+	row.Item:SetScript("OnEnter", OnSampleEnter)
+	row.Item:SetScript("OnLeave", OnSampleLeave)
+	row.Item:SetScript("OnMouseDown", function()
+		row.Pushed:Show()
+	end)
+	row.Item:SetScript("OnMouseUp", function()
+		row.Pushed:Hide()
+	end)
 	lootButtons[row.Item] = true
 	row.Item.Count = row.Item:CreateFontString(nil, "ARTWORK", "NumberFontNormal")
 	row.Item.Count:SetPoint("BOTTOMRIGHT", -5, 2)
@@ -480,6 +537,12 @@ local function CreatePreview()
 	preview:SetPoint("TOPLEFT", section, "TOPRIGHT", 4, 0)
 	preview:SetSize(PREVIEW_WIDTH, PREVIEW_TOP + #SAMPLES * (ROW_HEIGHT + ROW_GAP) - ROW_GAP + PREVIEW_BOTTOM)
 	preview.TitleContainer.TitleText:SetText(ITEMS)
+	local close = CreateFrame("Button", nil, preview, "UIPanelCloseButtonNoScripts")
+	close:SetSize(28, 28)
+	close:SetPoint("TOPRIGHT", 0, 3)
+	close:SetScript("OnClick", function()
+		preview:Hide() -- until the settings show again or one of these changes
+	end)
 	preview.rows = {}
 	for i, sample in ipairs(SAMPLES) do
 		local row = CreateSampleRow(sample[1], sample[2])
@@ -497,10 +560,11 @@ local function UpdateSampleRow(row)
 		return
 	end
 	local color = ITEM_QUALITY_COLORS[item.quality]
-	for _, region in ipairs({ row.Card, row.Item.IconBorder, row.Text }) do
+	for _, region in ipairs({ row.Card, row.Text }) do
 		region:SetVertexColor(color.r, color.g, color.b)
 	end
-	row.Icon:SetTexture(item.icon)
+	row.Item:SetItemButtonQuality(item.quality)
+	row.Item.icon:SetTexture(item.icon)
 	row.QualityText:SetText(_G["ITEM_QUALITY" .. item.quality .. "_DESC"])
 	row.Text:SetText(item.name)
 	SetIcon(row.Item, row.link)
@@ -790,6 +854,8 @@ local function HasLootRows()
 		and type(GetLootSlotType) == "function" and type(GetLootSlotLink) == "function"
 		and type(GetLootSlotInfo) == "function"
 		and Enum.LootSlotType ~= nil
+		and ColorManager ~= nil and type(ColorManager.GetColorDataForBagItemQuality) == "function"
+		and type(SetItemButtonBorder) == "function" and type(SetItemButtonBorderVertexColor) == "function"
 end
 
 local function HasItemButtons()

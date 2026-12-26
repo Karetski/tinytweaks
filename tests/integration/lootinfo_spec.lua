@@ -536,6 +536,85 @@ test("given_the_preview_showing_when_settings_change_then_it_follows_at_once", f
 	A.eq(world:rowDetails(previewRows(world)[1]), "BoE / Leather, Chest / 12s34c", "on again")
 end)
 
+-- LootFrame.xml, ItemButtonTemplate.xml: what Blizzard's rows show for each quality, and under the mouse.
+test("given_the_preview_showing_when_compared_with_blizzards_rows_then_borders_and_hover_are_the_same", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:settingRow("Items", LABEL)
+	local rows = previewRows(world)
+	-- Then
+	for index, quality in pairs({ [1] = "Uncommon", [3] = "Epic", [5] = "Common", [6] = "Poor" }) do
+		local real = world:addItemButton()
+		world:setItemQuality(real, quality)
+		local border = rows[index].Item.IconBorder
+		A.eq(border:IsShown(), real.IconBorder:IsShown(), quality)
+		if border:IsShown() then
+			A.eq({ border:GetVertexColor() }, { real.IconBorder:GetVertexColor() }, quality)
+		end
+	end
+	-- When / Then
+	local function edges()
+		local shown = 0
+		for _, child in ipairs(world:state(rows[1]).children) do
+			if world:state(child).atlas == "looting_itemcard_stroke_clickstate" and child:IsShown() then
+				shown = shown + 1
+			end
+		end
+		return shown
+	end
+	local seen = { edges() }
+	for _, script in ipairs({ "OnEnter", "OnMouseDown", "OnMouseUp", "OnLeave" }) do
+		world:runScript(rows[1].Item, script)
+		seen[#seen + 1] = edges()
+	end
+	A.eq(seen, { 0, 1, 2, 1, 0 }, "hovered, pressed, released, left")
+end)
+
+test("given_the_preview_showing_when_its_x_is_clicked_then_it_goes_until_the_tab_is_opened_again", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:settingRow("Items", LABEL)
+	local window = previewRows(world)[1]:GetParent()
+	-- When
+	for _, child in ipairs(world:state(window).children) do
+		if world:state(child).kind == "Button" then
+			world:click(child)
+		end
+	end
+	-- Then
+	A.eq(#previewRows(world), 0)
+	world:settingRow("General", "Show minimap button")
+	world:settingRow("Items", LABEL)
+	A.eq(#previewRows(world), 6)
+end)
+
+test("given_the_preview_showing_when_the_quality_glow_is_turned_on_and_off_then_its_items_follow", function()
+	for name, saved in pairs({ on = {}, off = { TinyTweaksDB = { itemGlow = { show = false } } } }) do
+		-- Given
+		local world = wow.new({ saved = saved })
+		world:loadAddon()
+		world:settingRow("Items", LABEL)
+		local button = previewRows(world)[1].Item
+		local function glows()
+			for _, child in ipairs(world:state(button).children) do
+				if world:state(child).blendMode == "ADD" then
+					return child:IsShown()
+				end
+			end
+			return false
+		end
+		A.eq(glows(), name == "on", "to begin with, " .. name)
+		-- When / Then
+		for _ = 1, 2 do
+			local before = glows()
+			world:click(world:settingCheckbox("Items", "Show quality glow"))
+			A.eq(glows(), not before, "switched, from " .. name)
+		end
+	end
+end)
+
 test("given_details_off_when_the_items_tab_is_open_then_there_is_no_preview_until_they_are_turned_on", function()
 	-- Given
 	local world = setup()
@@ -553,14 +632,14 @@ test("given_the_preview_showing_when_an_item_is_hovered_then_its_tooltip_shows_w
 	world:loadAddon()
 	world:settingRow("Items", LABEL)
 	-- When
-	local tip = world:hover(previewRows(world)[1])
+	local tip = world:hover(previewRows(world)[1].Item)
 	-- Then
 	A.eq(tip[1], "Dark Leather Tunic")
 	A.eq(tip[#tip], "Sell Price: 12s34c")
 	A.falsy(world.GameTooltip:IsShown(), "gone when the mouse leaves")
 	-- And only Blizzard's lines when tooltip details are off
 	world:click(world:settingCheckbox("Items", "Show in tooltips"))
-	A.eq(world:hover(previewRows(world)[1]), { "Dark Leather Tunic" })
+	A.eq(world:hover(previewRows(world)[1].Item), { "Dark Leather Tunic" })
 end)
 
 test("given_a_sample_the_client_hasnt_loaded_when_its_data_arrives_then_its_row_appears", function()

@@ -1040,6 +1040,9 @@ function World:buildMethods()
 		GetDrawLayer = function(o)
 			return st(o).layer or "ARTWORK", st(o).sublevel or 0
 		end,
+		AddMaskTexture = function(o, mask)
+			st(o).mask = mask
+		end,
 		-- Records the four-value form (left, right, top, bottom) as given.
 		SetTexCoord = function(o, ...)
 			st(o).texCoord = { ... }
@@ -1208,6 +1211,28 @@ function World:buildMethods()
 		end,
 		UnlockHighlight = function(o)
 			st(o).highlightLocked = false
+		end,
+		SetNormalTexture = function(o, file)
+			local s = st(o)
+			s.normalTexture = s.normalTexture or world:newWidget("Texture", nil, o, s.blizzard)
+			s.normalTexture:SetTexture(file)
+		end,
+		GetNormalTexture = function(o)
+			return st(o).normalTexture
+		end,
+		SetPushedTexture = function(o, file)
+			local s = st(o)
+			s.pushedTexture = s.pushedTexture or world:newWidget("Texture", nil, o, s.blizzard)
+			s.pushedTexture:SetTexture(file)
+		end,
+		GetPushedTexture = function(o)
+			return st(o).pushedTexture
+		end,
+		SetHitRectInsets = function(o, ...)
+			st(o).hitRectInsets = { ... }
+		end,
+		CreateMaskTexture = function(o)
+			return world:newWidget("Texture", nil, o, st(o).blizzard)
 		end,
 	}))
 
@@ -1983,10 +2008,11 @@ function World:buildGlobals()
 	self:createFlights()
 end
 
--- A Blizzard global function that addon code must not call (it may be post-hooked).
-function World:guardedGlobal(name, impl)
+-- A Blizzard global function that addon code must not call (it may be post-hooked), unless mayCall says
+-- that these arguments are safe.
+function World:guardedGlobal(name, impl, mayCall)
 	rawset(self.G, name, function(...)
-		if self.depth == 0 then
+		if self.depth == 0 and not (mayCall and mayCall(...)) then
 			self:violation("taint: addon called " .. name)
 		end
 		return self:blizzard(impl, ...)
@@ -2003,12 +2029,22 @@ function World:createItemButtons()
 	rawset(G, "EnumerateFrames", function(after)
 		return self.frames[after and self.ws[after].frameIndex + 1 or 1]
 	end)
+	-- The border functions only make widget calls on the button's border, so an addon may pass its own button.
+	local function isAddonButton(button)
+		return not self.ws[button].blizzard
+	end
 	self:guardedGlobal("SetItemButtonBorder", function(button, asset) -- IB:194-213
 		button.IconBorder:SetShown(asset ~= nil)
-	end)
+	end, isAddonButton)
 	self:guardedGlobal("SetItemButtonBorderVertexColor", function(button, r, g, b) -- IB:126-140
 		button.IconBorder:SetVertexColor(r, g, b)
-	end)
+	end, isAddonButton)
+	rawset(G, "ColorManager", { -- Blizzard_Colors/Mainline/ColorManager.lua:92
+		GetColorDataForBagItemQuality = function(quality)
+			local color = QUALITY_COLORS[quality]
+			return color and { r = color[1], g = color[2], b = color[3] }
+		end,
+	})
 	self:guardedGlobal("SetItemButtonQuality", function(button, quality) -- IB:246
 		button:SetItemButtonQuality(quality)
 	end)

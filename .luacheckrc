@@ -47,6 +47,7 @@ read_globals = {
 	"C_Traits",
 	"CompactRaidFrameContainer",
 	"CopyTable",
+	"ColorManager",
 	"CreateFrame",
 	"CreateVector2D",
 	"EditModeManagerFrame",
