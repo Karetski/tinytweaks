@@ -22,8 +22,11 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | Path | What |
 |---|---|
 | `TinyTweaks.toc` | Load order and metadata. Every addon `.lua` file is listed here. |
-| `Core.lua` | Shared library: `ns`, events (`ns:On`), `ns:WhenLoaded`, per-layout storage (`ns:GetLayoutDB`), the Position panel (`ns:CreatePositionPanel`) |
+| `Core.lua` | Shared library: `ns`, events (`ns:On`), error isolation (`ns.Try`), `ns:WhenLoaded`, account-wide settings (`ns.AccountSettings`), per-layout storage (`ns:GetLayoutDB`), the Position panel (`ns:CreatePositionPanel`) |
 | `EditModeFineTune.lua`, `EditModePosition.lua`, `RaidGroupGrid.lua` | One feature each; they depend only on `Core` |
+| `ThreatMeter.lua` | Who has the most threat on the player's target, next to the Target frame |
+| `QuestTracker.lua` | A compact objective tracker and the quest count |
+| `WaypointMarker.lua` | Blizzard's in-world marker for a tracked map pin or quest, shown |
 | `PetFrame.lua` | The pet's buffs, debuffs and a cast bar under Blizzard's pet frame |
 | `FlightTimer.lua`, `FlightTimes.lua` | A countdown bar during flight paths, moved in Edit Mode; the flight times it starts with (data from InFlight, MIT) |
 | `ItemGlow.lua`, `LootInfo.lua` | The Items tab: quality glow on item icons, item details in the loot window and tooltips |
@@ -34,7 +37,7 @@ frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Loa
 | `tests/` | Runner, emulator (`support/wow.lua`), unit, integration, invariants, bench |
 | `dev/!TinyTweaksDev/` | Dev-only recorder addon for in-game sessions (errors, blocked actions, frame snapshots); never shipped |
 | `tools/ingame.sh`, `tools/ingame_report.lua` | Wait for the end of an in-game test run and report on it |
-| `tools/check.py` | TOC parity, taint-contract lint, skill validation |
+| `tools/check.py` | TOC parity (this map included), taint-contract lint, skill validation |
 | `CHANGELOG.md` | Player-facing changes; add to *Unreleased* with every user-visible change |
 
 ## Commands

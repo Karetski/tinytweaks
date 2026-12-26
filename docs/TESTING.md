@@ -5,7 +5,7 @@ the one before it can't. A change is done when every layer that applies to it ha
 
 | Tier | Command | What it proves | Where |
 |---|---|---|---|
-| Static | `make lint`, `make static` | Lua 5.1 syntax, no stray globals (luacheck), TOC parity, taint-contract lint, skill frontmatter | `.luacheckrc`, `tools/check.py` |
+| Static | `make lint`, `make static` | Lua 5.1 syntax, no stray globals (luacheck), TOC and `CLAUDE.md` map parity, taint-contract lint, skill frontmatter | `.luacheckrc`, `tools/check.py` |
 | Unit | `make test-unit` | `Core` and pure functions behave | `tests/unit/*_spec.lua` |
 | Integration | `make test-integration` | Whole features, driven like a player through the simulated client, with the taint contract enforced | `tests/integration/*_spec.lua` |
 | Invariants | `make test-invariants` | Performance properties: skipped work, allocation ceilings | `tests/invariants/*_spec.lua` |

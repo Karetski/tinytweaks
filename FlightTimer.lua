@@ -413,7 +413,7 @@ local function Select()
 			UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
 			return
 		end
-		EditModeManagerFrame:ClearSelectedSystem()
+		EditModeManagerFrame:ClearSelectedSystem() -- taint-ok: out of combat Blizzard runs it through a secure delegate (D3)
 	end
 	selected = true
 	if not options then

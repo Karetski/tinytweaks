@@ -8,7 +8,8 @@ Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
 toc     The TOC is the addon's manifest: every listed file exists, every addon *.lua at the
         repository root is listed (a file missing from the TOC silently never loads), and the
-        Interface and Version fields are present.
+        Interface and Version fields are present. Every file it lists is named in CLAUDE.md, so the
+        map agents read can't drift from the addon.
 
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
         it at runtime). Over the addon's sources, outside comments:
@@ -88,6 +89,13 @@ def check_toc():
         if not os.path.isfile(os.path.join(ROOT, f)):
             error("TinyTweaks.toc", f"lists {f}, which doesn't exist")
     listed = set(files)
+    claude_md = os.path.join(ROOT, "CLAUDE.md")
+    if os.path.exists(claude_md):
+        with open(claude_md, encoding="utf-8") as f:
+            index = f.read()
+        for name in files:
+            if f"`{name}`" not in index:
+                error("CLAUDE.md", f"the map doesn't name {name}")
     for name in sorted(os.listdir(ROOT)):
         if name.endswith(".lua") and not name.startswith(".") and name not in listed:
             error(name, "addon file is not listed in TinyTweaks.toc (it would never load)")
@@ -102,7 +110,10 @@ BLIZZARD_GLOBALS = {
     "GameTooltip", "UIErrorsFrame", "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame",
     "Minimap", "ObjectiveTrackerFrame", "ChatFrame1", "MainMenuBar", "BuffFrame", "DebuffFrame",
     "PlayerCastingBarFrame", "PartyFrame", "BossTargetFrameContainer", "MinimapCluster",
-    "SettingsPanel", "Settings", "UISpecialFrames",
+    "SettingsPanel", "Settings", "UISpecialFrames", "SuperTrackedFrame", "QuestObjectiveTracker",
+    "LootFrameItemElementMixin", "InspectFrame", "TooltipDataProcessor", "NineSliceUtil",
+    "MinimalSliderWithSteppersMixin", "EventRegistry", "Enum", "Constants", "RAID_CLASS_COLORS",
+    "CLASS_ICON_TCOORDS", "ITEM_QUALITY_COLORS",
 }
 # Blizzard functions that store what they're given in Blizzard's own tables, run as the caller.
 BLIZZARD_REGISTRIES = {"RegisterGameMenuEscHandler"}
@@ -120,7 +131,8 @@ STATE_CHANGING_METHODS = {
     "AttachToSystemFrame", "UpdateSettings", "UpdateDialog", "RegisterSystemFrame",
     "SetSettingValue", "UpdateSystemSetting", "OnSystemSettingChange", "SaveLayouts",
     "SelectLayout", "SetActiveLayout", "RevertAllChanges", "ResetToDefaultPosition",
-    "ClearFrameSnap", "SetSelected", "ClearHighlight", "UpdateLayoutInfo",
+    "ClearFrameSnap", "SetSelected", "ClearHighlight", "UpdateLayoutInfo", "ClearSelectedSystem",
+    "PrepareSystemsForSave", "RenameLayout", "DeleteLayout", "MakeNewLayout",
 }
 STATE_CHANGING_PATTERN = re.compile(
     r"[:.](" + "|".join(sorted(STATE_CHANGING_METHODS)) + r"|UpdateSystemSetting\w+)\s*\("
@@ -185,7 +197,7 @@ def check_taint():
         layout_parents = set(LAYOUT_PARENTS)
         settings_panels = {"SettingsPanel"}
         for line in code_lines:
-            m = re.match(r"\s*local\s+(\w+)\s*=\s*(\w+)\s*$", line)
+            m = re.match(r"\s*(?:local\s+)?(\w+)\s*=\s*(\w+)\s*$", line)
             if m and m.group(2) in blizzard:
                 blizzard.add(m.group(1))
                 if m.group(2) in layout_parents:
