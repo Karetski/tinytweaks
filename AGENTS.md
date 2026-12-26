@@ -57,8 +57,9 @@ make ingame-report      # report on the last in-game session
 make dist               # build dist/TinyTweaks-<version>.zip
 ```
 
-`make check` must pass before every commit. A hook re-runs the fast checks after each
-edit of a `.lua` file and reports failures back.
+`make check` must pass before every commit. `scripts/check-file.sh <path>` runs
+the fast checks for one edited file. Claude Code runs it by itself after each edit; in another tool, call it
+from an edit hook or by hand.
 
 ## How work is done here
 
