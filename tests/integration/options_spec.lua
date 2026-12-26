@@ -354,7 +354,7 @@ local function changed()
 		questTracker = { compact = false, completed = false, count = false },
 		waypointMarker = { show = false, hideWithin = 0 },
 		itemGlow = { show = false },
-		lootInfo = { show = false, tooltip = false, bind = false, type = false, level = false, price = false },
+		lootInfo = { show = false, icons = false, tooltip = false, bind = false, type = false, level = false, price = false },
 	} }
 end
 

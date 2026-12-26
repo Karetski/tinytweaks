@@ -1,24 +1,27 @@
 --[[
 	LootInfo: details about items: how one binds, what it is and where it is worn, its item level and
-	what a vendor pays for it. They show in two places, each with its own checkbox under Item Details
-	on the Items tab of the TinyTweaks settings window, both on by default: on each item in
-	the loot window, and in item tooltips. A checkbox per detail picks what both show
-	(all of them to begin with).
+	what a vendor pays for it. They show in three places, each with its own checkbox under Item
+	Details on the Items tab of the TinyTweaks settings window, all on by default: in the loot window, on
+	item icons everywhere else, and in item tooltips. A checkbox per detail picks what they show (all
+	of them to begin with).
 
 	  * Loot window: under the name, what the item is and, on the right, its price; on the icon, how it
 	    binds (top left) and its item level (bottom right). Name and line are centered in the row
 	    together, whether the name takes one line or two. They are font strings TinyTweaks adds to
 	    Blizzard's row and its icon, filled after Blizzard fills the row. Blizzard's name of the rarity
-	    is hidden while details show: there is no room for it above a name on two lines, and the name
-	    and the icon's border have its color. Rows without details (money, currency) stay as Blizzard
+	    is hidden while there is a line: there is no room for it above a name on two lines, and the name
+	    and the icon's border have its color. Rows without a line (money, currency) stay as Blizzard
 	    draws them.
+	  * Item icons: the same two texts on any item button Blizzard sets the quality of: bags, bank,
+	    character, inspect, merchant, mail, trade, quest rewards and more. An item that is already bound
+	    doesn't say how it binds; worn items always are.
 	  * Preview: while the settings are on screen and the loot window's details are on, a sample
 	    loot window with a few of the game's items shows next to them, laid out by the same code.
 	    Hovering one shows its tooltip, details included.
 	  * Bind type: BoP, BoE or BoU. Item type: the armor kind and slot ("Leather, Chest"), the weapon
 	    kind (its slot only when it fits one hand but not the other), otherwise type and subtype
 	    ("Trade Goods, Cloth"). Item level: weapons and armor only; after a helmet icon in
-	    tooltips, and not on the icon of a stack, whose count is there. Vendor price: for the whole
+	    tooltips, and not on the icon of something that stacks, whose count is there. Vendor price: for the whole
 	    stack; none when a vendor doesn't buy it.
 	  * The client may not have an item's data yet. Its row fills in when the data arrives.
 	  * Tooltips: every item tooltip gets the picked details among how it binds, the type of
@@ -27,12 +30,16 @@
 	    Blizzard, whose tooltip shows them. The price is for the
 	    stack when the item is the player's own; otherwise the count isn't known and it is "each".
 
-	Limitations: the line doesn't wrap; an item type too long for the room beside the price is cut off.
-	A price or item level that another addon adds to a tooltip isn't recognized, so both show.
+	Limitations: buttons that take an item through their own methods only (ItemButtonMixin:SetItem, in
+	the profession windows), the item picked in the auction house, rewards for queueing and items shown
+	inside another tooltip get no texts on their icon. The line in the loot window doesn't wrap; an item
+	type too long for the room beside the price is cut off. A price or item level that another
+	addon adds to a tooltip isn't recognized, so both show.
+	A currency attached to mail is passed as an item's ID, so its icon could show that item's texts.
 
-	Stored (account-wide, not per layout): TinyTweaksDB.lootInfo = { show = false?, bind = false?,
-	type = false?, level = false?, price = false?, tooltip = false? }, each key absent while on and the
-	table absent while all are.
+	Stored (account-wide, not per layout): TinyTweaksDB.lootInfo = { show = false?, icons = false?,
+	bind = false?, type = false?, level = false?, price = false?, tooltip = false? }, each
+	key absent while on and the table absent while all are.
 
 	Taint notes: a post-hook on LootFrameItemElementMixin's Init, which the client copies to each row
 	it creates, hook included; the first row is created when loot first opens, after TinyTweaks has
@@ -41,15 +48,21 @@
 	hides its rarity with widget calls (SetPoint, SetAlpha). Blizzard sets those only in the template,
 	so they are put back when the details go. It never calls Init or the loot window's functions. The
 	preview is an addon frame.
+	Icons: post-hooks on the globals SetItemButtonQuality, MerchantFrameItem_UpdateQuality (merchant
+	buttons skip the first), PaperDollItemSlotButton_Update and InspectPaperDollItemSlotButton_Update
+	(which know the exact item worn), and on Hide of the border of an icon with texts. They read their
+	arguments and a few fields that tell a currency from an item, and keep everything in local tables.
 	Nothing in the loot window is protected, so this applies in combat too. Tooltips go through
 	TooltipDataProcessor.AddTooltipPostCall, Blizzard's entry point for addons, which keeps addon
 	callbacks apart from its own (decision D17); the callback reads the tooltip's data, skips secret
 	values and calls the widget's AddLine. It is registered the first time the setting is on.
 
 	Performance: the hook runs once per row as loot opens (T1): a table write and a branch while off; one
-	GetItemInfo, a table and a few short strings while on. GET_ITEM_INFO_RECEIVED costs two branches unless
-	a row is waiting for data. The tooltip callback runs once each time an item tooltip is built (T1).
-	The preview is built the first time it shows.
+	GetItemInfo, a table and a few short strings while on. GET_ITEM_INFO_RECEIVED costs a few branches unless
+	a row or an icon is waiting for data. The tooltip callback runs once each time an item tooltip is built (T1).
+	The preview is built the first time it shows. The icon hooks run for each button a window refreshes
+	(T2, a full set of bags at once): two table writes while off or while the button keeps its item;
+	otherwise one GetItemInfo and up to two SetText. The font strings and the border's hook are created once per button.
 ]]
 
 local _, ns = ...
@@ -68,14 +81,32 @@ local ROW_HEIGHT = 46
 local NAME_X, NAME_HEIGHT = 50, 30
 local LINE_HEIGHT, LINE_GAP = 10, 3 -- the line under the name and the gap above it
 local EDGE = 4 -- between the price and the row's right edge, and between the type and the price
+local STOCK_HEIGHT = 15 -- a merchant's number of items left, from the icon's top
 local ICON_EDGE = 3 -- the texts on the icon from its corners, inside its border
-local DEFAULTS = { show = true, bind = true, type = true, level = true, price = true, tooltip = true }
+local DEFAULTS = { show = true, icons = true, bind = true, type = true, level = true, price = true, tooltip = true }
 
 local rows = {} -- each loot row Blizzard has filled → true
-local lines = {} -- row → TinyTweaks' font strings on it: bind, level, what, price; and where Blizzard has its name
+local lines = {} -- row → TinyTweaks' font strings on it: what, price; and where Blizzard has its name
 local waiting = {} -- rows whose item data the client is still loading → true
-local bindLabels -- Enum.ItemBind value → short text, for the loot window
+local bindLabels -- Enum.ItemBind value → short text, for icons
+local items = {} -- item button → the link or ID of the item on it
+local bound = {} -- item button → true while that item is bound
+local iconTexts = {} -- item button → TinyTweaks' font strings on its icon: bind, level
+local lootButtons = {} -- the item buttons of loot rows, the preview's included → true
+local watched = {} -- item buttons whose border's Hide is hooked → true
+local wornButtons = {} -- the item buttons of equipment slots → true
+local loading = {} -- ID of an item the client is still loading → a set of the buttons that show it
 local bindTexts -- Enum.ItemBind value → the game's own text, for tooltips
+
+local IsSecret = ns.IsSecret
+
+-- Runs fn inside a hook: an error is reported, but doesn't stop Blizzard's code around it.
+local function Try(fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		geterrorhandler()(err)
+	end
+end
 
 -- Storage ---------------------------------------------------------------------------------------
 
@@ -124,47 +155,188 @@ local function DescribeType(itemType, subType, equipLoc, slot, classID, subclass
 	return slot and subType .. ", " .. slot or subType
 end
 
--- The chosen details of an item: how it binds, its level, what it is and its price. One that doesn't
--- apply is ""; nil when none do.
-local function Describe(item)
-	local bind, level, what, price = "", "", "", ""
-	if Get("bind") then
-		bind = bindLabels[item.bind] or ""
-	end
-	if Get("level") and IsGear(item.classID) and item.quantity == 1 then
-		level = tostring(item.level)
-	end
+-- The line under an item's name: what it is and its price, as far as chosen. One that doesn't apply is
+-- ""; nil when neither does.
+local function DescribeLine(item)
+	local what, price = "", ""
 	if Get("type") then
 		what = DescribeType(item.type, item.subType, item.equipLoc, _G[item.equipLoc], item.classID, item.subclassID)
 	end
 	if Get("price") and item.price > 0 then
 		price = C_CurrencyInfo.GetCoinTextureString(item.price * item.quantity, COIN_SIZE)
 	end
-	if bind .. level .. what .. price ~= "" then
-		return bind, level, what, price
+	if what .. price ~= "" then
+		return what, price
 	end
+end
+
+-- Icons -----------------------------------------------------------------------------------------
+
+-- The chosen texts for an item's icon, "" where one doesn't apply; nil while the client has no data.
+local function DescribeIcon(item, isBound)
+	local name, _, _, baseLevel, _, _, _, maxStack, _, _, _, classID, _, bindType = C_Item.GetItemInfo(item)
+	if not name then
+		return nil
+	end
+	local bind, level = "", ""
+	if Get("bind") and not isBound then
+		bind = bindLabels[bindType] or ""
+	end
+	if Get("level") and IsGear(classID) and maxStack == 1 then
+		level = tostring(C_Item.GetDetailedItemLevelInfo(item) or baseLevel)
+	end
+	return bind, level
+end
+
+local function CreateIconText(button, corner, x, y)
+	local text = button:CreateFontString(nil, "OVERLAY", ICON_FONT)
+	text:SetDrawLayer("OVERLAY", 3) -- above the icon's border, below what dims it in a search
+	text:SetPoint(corner, button.IconBorder, corner, x, y) -- a quest reward's button is wider than its icon
+	return text
+end
+
+-- A merchant shows how many are left in the same corner; the bind type goes below that.
+local function PlaceBind(button)
+	local texts = iconTexts[button]
+	if texts then
+		local hasStock = (tonumber(button.numInStock) or 0) > 0
+		texts.bind:SetPoint("TOPLEFT", button.IconBorder, "TOPLEFT", ICON_EDGE, hasStock and -STOCK_HEIGHT or -ICON_EDGE)
+	end
+end
+
+local function CreateIconTexts(button)
+	iconTexts[button] = {
+		bind = CreateIconText(button, "TOPLEFT", ICON_EDGE, -ICON_EDGE),
+		level = CreateIconText(button, "BOTTOMRIGHT", -ICON_EDGE, ICON_EDGE),
+	}
+	PlaceBind(button)
+end
+
+-- Remembers a button to fill once the client has its item's data; what isn't an item never gets any.
+local function AwaitItem(button, item)
+	local id = C_Item.GetItemInfoInstant(item)
+	if id then
+		loading[id] = loading[id] or {}
+		loading[id][button] = true
+	end
+end
+
+local function UpdateIcon(button)
+	local item = items[button]
+	local bind, level
+	if item and (Get("icons") or lootButtons[button] and Get("show")) then
+		bind, level = DescribeIcon(item, bound[button])
+		if not bind then
+			AwaitItem(button, item)
+		end
+	end
+	bind, level = bind or "", level or ""
+	local texts = iconTexts[button]
+	if not texts then
+		if bind .. level == "" then
+			return
+		end
+		CreateIconTexts(button)
+		texts = iconTexts[button]
+	end
+	texts.bind:SetText(bind)
+	texts.level:SetText(level)
+end
+
+local function UpdateIcons()
+	for button in pairs(items) do
+		UpdateIcon(button)
+	end
+end
+
+local function EmptyIcon(button)
+	if items[button] then
+		items[button], bound[button] = nil, nil
+		UpdateIcon(button)
+	end
+end
+
+-- Records the item a button shows, nil for none, and fills its texts when that changed.
+local function SetIcon(button, item, isBound)
+	if IsSecret(item) or IsSecret(isBound) then
+		item, isBound = nil, nil
+	end
+	isBound = isBound and true or nil
+	if item and not watched[button] then
+		watched[button] = true
+		-- Some windows empty a button by hiding its border, without setting a quality.
+		hooksecurefunc(button.IconBorder, "Hide", function()
+			Try(EmptyIcon, button)
+		end)
+	end
+	if items[button] ~= item or bound[button] ~= isBound then
+		items[button], bound[button] = item, isBound
+		UpdateIcon(button)
+	end
+end
+
+-- Some callers pass a currency's ID where an item's belongs: quest rewards, the reward in a tooltip and
+-- the rewards for queueing, of which only the first say which it is.
+local function MayBeCurrency(button, item)
+	return type(item) == "number" and (button.objectType == "currency" or button.Tooltip or button.roleIcon1)
+end
+
+local function OnQuality(button, _, item, _, isBound)
+	if button and button.IconBorder and not wornButtons[button] then
+		SetIcon(button, not MayBeCurrency(button, item) and item or nil, isBound)
+	end
+end
+
+local function OnMerchantItem(frame, link, isBound)
+	local button = frame.ItemButton
+	if isBound == nil and link and items[button] == link then
+		isBound = bound[button] -- a refresh of the borders, which doesn't say
+	end
+	SetIcon(button, link, isBound)
+	PlaceBind(button)
+end
+
+local function UpdateWorn(button, unit)
+	wornButtons[button] = true
+	SetIcon(button, GetInventoryItemLink(unit, button:GetID()), true)
+end
+
+local function HookIcons()
+	hooksecurefunc("SetItemButtonQuality", function(...)
+		Try(OnQuality, ...)
+	end)
+	if type(MerchantFrameItem_UpdateQuality) == "function" then
+		hooksecurefunc("MerchantFrameItem_UpdateQuality", function(...)
+			Try(OnMerchantItem, ...)
+		end)
+	end
+	if type(PaperDollItemSlotButton_Update) == "function" then
+		hooksecurefunc("PaperDollItemSlotButton_Update", function(button)
+			Try(UpdateWorn, button, "player")
+		end)
+	end
+	ns:WhenLoaded("Blizzard_InspectUI", function()
+		if type(InspectPaperDollItemSlotButton_Update) == "function" then
+			hooksecurefunc("InspectPaperDollItemSlotButton_Update", function(button)
+				Try(UpdateWorn, button, InspectFrame.unit)
+			end)
+		end
+	end)
 end
 
 -- Rows ------------------------------------------------------------------------------------------
 
--- An item as Describe takes it, and how the preview draws it; nil while the client has no data for it.
+-- An item as DescribeLine takes it, and how the preview draws it; nil while the client has no data for it.
 local function ReadItem(link, quantity)
-	local name, _, quality, level, _, itemType, subType, _, equipLoc, icon, price, classID, subclassID, bind = C_Item.GetItemInfo(link)
+	local name, _, quality, _, _, itemType, subType, _, equipLoc, icon, price, classID, subclassID = C_Item.GetItemInfo(link)
 	if not name then
 		return nil
 	end
 	return {
 		name = name, quality = quality, icon = icon,
-		type = itemType, subType = subType, equipLoc = equipLoc, classID = classID, subclassID = subclassID, bind = bind,
-		level = C_Item.GetDetailedItemLevelInfo(link) or level, price = price, quantity = quantity,
+		type = itemType, subType = subType, equipLoc = equipLoc, classID = classID, subclassID = subclassID,
+		price = price, quantity = quantity,
 	}
-end
-
-local function CreateIconText(row, corner, x, y)
-	local text = row.Item:CreateFontString(nil, "OVERLAY", ICON_FONT)
-	text:SetDrawLayer("OVERLAY", 7) -- above the icon's border and glow
-	text:SetPoint(corner, x, y)
-	return text
 end
 
 local function CreateTexts(row)
@@ -172,17 +344,14 @@ local function CreateTexts(row)
 	what:SetJustifyH("LEFT")
 	what:SetWordWrap(false)
 	return {
-		bind = CreateIconText(row, "TOPLEFT", ICON_EDGE, -ICON_EDGE),
-		level = CreateIconText(row, "BOTTOMRIGHT", -ICON_EDGE, ICON_EDGE),
 		what = what, price = price, namePoint = { row.Text:GetPoint() },
 	}
 end
 
--- Centers the name and the line under it, if there is one, in the row.
-local function PlaceTexts(row, own, hasLine, hasPrice)
+-- Centers the name and the line under it in the row.
+local function PlaceTexts(row, own, hasPrice)
 	local nameHeight = math.min(row.Text:GetStringHeight(), NAME_HEIGHT)
-	local height = nameHeight + (hasLine and LINE_GAP + LINE_HEIGHT or 0)
-	local top = math.floor((ROW_HEIGHT - height) / 2)
+	local top = math.floor((ROW_HEIGHT - nameHeight - LINE_GAP - LINE_HEIGHT) / 2)
 	local lineTop = top + nameHeight + LINE_GAP
 	row.Text:SetPoint("TOPLEFT", row, "TOPLEFT", NAME_X, -top)
 	own.what:SetPoint("TOPLEFT", row, "TOPLEFT", NAME_X, -lineTop)
@@ -194,32 +363,30 @@ local function PlaceTexts(row, own, hasLine, hasPrice)
 	end
 end
 
--- Shows an item's details on a row; none when item is nil, which leaves the row as Blizzard draws it.
-local function ShowDetails(row, item)
-	local bind, level, what, price
+-- Shows the line under an item's name; none when item is nil, which leaves the row as Blizzard draws it.
+local function ShowLine(row, item)
+	local what, price
 	if item then
-		bind, level, what, price = Describe(item)
+		what, price = DescribeLine(item)
 	end
-	local hasDetails = bind ~= nil
+	local hasLine = what ~= nil
 	local own = lines[row]
 	if not own then
-		if not hasDetails then
+		if not hasLine then
 			return
 		end
 		own = CreateTexts(row)
 		lines[row] = own
 	end
-	own.bind:SetText(bind or "")
-	own.level:SetText(level or "")
 	own.what:SetText(what or "")
 	own.price:SetText(price or "")
-	if hasDetails then
-		PlaceTexts(row, own, what .. price ~= "", price ~= "")
+	if hasLine then
+		PlaceTexts(row, own, price ~= "")
 	else
 		row.Text:SetPoint(unpack(own.namePoint))
 	end
-	row.QualityText:SetAlpha(hasDetails and 0 or 1)
-	row.QualityStripe:SetAlpha(hasDetails and 0 or 1)
+	row.QualityText:SetAlpha(hasLine and 0 or 1)
+	row.QualityStripe:SetAlpha(hasLine and 0 or 1)
 end
 
 local function UpdateRow(row)
@@ -235,7 +402,7 @@ local function UpdateRow(row)
 		end
 	end
 	waiting[row] = isWaiting or nil
-	ShowDetails(row, item)
+	ShowLine(row, item)
 end
 
 -- Updates the rows in a set that are on screen; the others have no loot slot to read.
@@ -248,12 +415,13 @@ local function UpdateVisible(set)
 end
 
 local function OnRowInit(row)
-	rows[row] = true
+	if not rows[row] then
+		rows[row] = true
+		lootButtons[row.Item] = true -- its item is known by now: Blizzard set the quality while filling the row
+		Try(UpdateIcon, row.Item)
+	end
 	if Get("show") or lines[row] then
-		local ok, err = pcall(UpdateRow, row) -- an error must not stop Blizzard from filling the loot window
-		if not ok then
-			geterrorhandler()(err)
-		end
+		Try(UpdateRow, row)
 	end
 end
 
@@ -306,9 +474,10 @@ local function CreateSampleRow(id, quantity)
 	row.Item:SetPoint("TOPLEFT", 5, -4)
 	row.Icon = row.Item:CreateTexture(nil, "BORDER")
 	row.Icon:SetAllPoints()
-	row.Border = row.Item:CreateTexture(nil, "OVERLAY")
-	row.Border:SetAllPoints()
-	row.Border:SetTexture("Interface\\Common\\WhiteIconFrame")
+	row.Item.IconBorder = row.Item:CreateTexture(nil, "OVERLAY")
+	row.Item.IconBorder:SetAllPoints()
+	row.Item.IconBorder:SetTexture("Interface\\Common\\WhiteIconFrame")
+	lootButtons[row.Item] = true
 	row.Item.Count = row.Item:CreateFontString(nil, "ARTWORK", "NumberFontNormal")
 	row.Item.Count:SetPoint("BOTTOMRIGHT", -5, 2)
 	row.Item.Count:SetText(quantity > 1 and quantity or "")
@@ -345,13 +514,14 @@ local function UpdateSampleRow(row)
 		return
 	end
 	local color = ITEM_QUALITY_COLORS[item.quality]
-	for _, region in ipairs({ row.Card, row.Border, row.Text }) do
+	for _, region in ipairs({ row.Card, row.Item.IconBorder, row.Text }) do
 		region:SetVertexColor(color.r, color.g, color.b)
 	end
 	row.Icon:SetTexture(item.icon)
 	row.QualityText:SetText(_G["ITEM_QUALITY" .. item.quality .. "_DESC"])
 	row.Text:SetText(item.name)
-	ShowDetails(row, item)
+	SetIcon(row.Item, row.link)
+	ShowLine(row, item)
 end
 
 -- The preview is a child of the settings' frame, so it comes and goes with them.
@@ -376,7 +546,17 @@ local function OnSettingsShow(frame)
 	UpdatePreview()
 end
 
-local function OnItemData()
+local function OnItemData(_, id, success)
+	if not success then
+		return -- asking again would only fail again
+	end
+	local buttons = loading[id]
+	if buttons then
+		loading[id] = nil
+		for button in pairs(buttons) do
+			UpdateIcon(button)
+		end
+	end
 	if next(waiting) then
 		UpdateVisible(waiting)
 	end
@@ -386,8 +566,6 @@ local function OnItemData()
 end
 
 -- Tooltips ----------------------------------------------------------------------------------------
-
-local IsSecret = ns.IsSecret
 
 local function HasLine(data, lineType)
 	for _, line in ipairs(data.lines) do
@@ -458,10 +636,11 @@ end
 
 -- Settings ----------------------------------------------------------------------------------------
 
-local LOOT_LABEL, TOOLTIP_LABEL = "Show in loot window", "Show in tooltips"
+local LOOT_LABEL, ICONS_LABEL, TOOLTIP_LABEL = "Show in loot window", "Show on item icons", "Show in tooltips"
 
 local function Toggle(key, label, tooltip, disabled)
 	return {
+		key = key,
 		kind = "toggle",
 		label = label,
 		tooltip = tooltip,
@@ -475,30 +654,52 @@ local function Toggle(key, label, tooltip, disabled)
 			if key == "tooltip" and on then
 				StartTooltips()
 			end
+			UpdateIcons()
 			UpdateVisible(rows)
 			UpdatePreview()
 		end,
 	}
 end
 
--- One section: where the details show, then which ones. places holds the toggles this client supports.
-local function AddSettings(places, onShow)
-	local labels = {}
-	for i, place in ipairs(places) do
-		labels[i] = '"' .. place.label .. '"'
+-- What disables a detail: every place that shows it is off. skipped is the key of a place that never does.
+local function Needs(places, skipped)
+	local labels, keys = {}, {}
+	for _, place in ipairs(places) do
+		if place.key ~= skipped then
+			labels[#labels + 1] = '"' .. place.label .. '"'
+			keys[#keys + 1] = place.key
+		end
 	end
 	local reason = "Turn on " .. table.concat(labels, " or ") .. " first."
-	local function nowhere()
-		return not Get("show") and not Get("tooltip") and reason or nil
+	return function()
+		for _, key in ipairs(keys) do
+			if Get(key) then
+				return nil
+			end
+		end
+		return reason
 	end
+end
+
+local function HasTooltipData()
+	return TooltipDataProcessor ~= nil and type(TooltipDataProcessor.AddTooltipPostCall) == "function"
+		and type(C_Item.GetItemLinkByGUID) == "function" and type(C_Item.GetItemLocation) == "function"
+		and type(C_Item.GetStackCount) == "function"
+		and Enum.TooltipDataType ~= nil and Enum.TooltipDataLineType ~= nil
+		and SELL_PRICE ~= nil
+end
+
+-- One section: where the details show, then which ones. places holds the toggles this client supports.
+local function AddSettings(places, onShow)
+	local anywhere, notOnIcons = Needs(places), Needs(places, "icons")
 	local controls = {}
 	for _, place in ipairs(places) do
 		controls[#controls + 1] = place
 	end
-	controls[#controls + 1] = Toggle("bind", "Bind type", "BoP binds when you pick it up, BoE when you equip it, BoU when you use it. Tooltips get it only when the game doesn't say it.", nowhere)
-	controls[#controls + 1] = Toggle("type", "Item type and slot", "What the item is and where you wear it, such as Leather, Chest. Tooltips already say this for gear.", nowhere)
-	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor. In tooltips it's next to a helmet icon.", nowhere)
-	controls[#controls + 1] = Toggle("price", "Vendor price", "What a vendor pays for the whole stack.", nowhere)
+	controls[#controls + 1] = Toggle("bind", "Bind type", "BoP binds when you pick it up, BoE when you equip it, BoU when you use it. Icons show it until the item is bound to you, tooltips when the game doesn't say it.", anywhere)
+	controls[#controls + 1] = Toggle("type", "Item type and slot", "What the item is and where you wear it, such as Leather, Chest. Tooltips already say this for gear.", notOnIcons)
+	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor. In tooltips it's next to a helmet icon.", anywhere)
+	controls[#controls + 1] = Toggle("price", "Vendor price", "What a vendor pays for the whole stack.", notOnIcons)
 	ns:AddSettings({ tab = "Items", title = "Item Details", controls = controls, onShow = onShow })
 end
 
@@ -518,34 +719,35 @@ local function HasLootRows()
 		and Enum.LootSlotType ~= nil and ITEM_QUALITY_COLORS ~= nil
 end
 
-local function HasTooltipData()
-	return TooltipDataProcessor ~= nil and type(TooltipDataProcessor.AddTooltipPostCall) == "function"
-		and type(C_Item.GetItemLinkByGUID) == "function" and type(C_Item.GetItemLocation) == "function"
-		and type(C_Item.GetStackCount) == "function"
-		and Enum.TooltipDataType ~= nil and Enum.TooltipDataLineType ~= nil
-		and SELL_PRICE ~= nil
+local function HasItemButtons()
+	return type(SetItemButtonQuality) == "function" and type(GetInventoryItemLink) == "function"
+		and type(C_Item.GetItemInfoInstant) == "function"
 end
 
 -- Blizzard_UIPanels_Game isn't load-on-demand, so it has loaded before TinyTweaks. The hook has to be
 -- on the mixin before the client creates the first row, so it is added even while the setting is off.
 local function InitLootRows()
-	bindLabels = {
-		[Enum.ItemBind.OnAcquire] = "|cffff7f7fBoP|r",
-		[Enum.ItemBind.OnEquip] = "|cff7fff7fBoE|r",
-		[Enum.ItemBind.OnUse] = "|cff7fff7fBoU|r",
-	}
 	hooksecurefunc(LootFrameItemElementMixin, "Init", OnRowInit)
-	ns:On("GET_ITEM_INFO_RECEIVED", OnItemData)
 end
 
 function M:Init()
 	if not HasItemData() then
 		return
 	end
+	bindLabels = {
+		[Enum.ItemBind.OnAcquire] = "|cffff7f7fBoP|r",
+		[Enum.ItemBind.OnEquip] = "|cff7fff7fBoE|r",
+		[Enum.ItemBind.OnUse] = "|cff7fff7fBoU|r",
+	}
+	ns:On("GET_ITEM_INFO_RECEIVED", OnItemData)
 	local places = {}
 	if HasLootRows() then
 		InitLootRows()
 		table.insert(places, Toggle("show", LOOT_LABEL, "Adds the details picked below to each item in the loot window. A sample shows next to this window; hover its items to see their tooltips."))
+	end
+	if HasItemButtons() then
+		HookIcons() -- even while off: the loot window needs it, and turning it on needs every button's item
+		table.insert(places, Toggle("icons", ICONS_LABEL, "Adds how an item binds and its item level to its icon in your bags, bank and character window, and in most other windows that show items."))
 	end
 	if HasTooltipData() then
 		if Get("tooltip") then

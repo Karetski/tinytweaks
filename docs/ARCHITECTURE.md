@@ -219,7 +219,7 @@ WaypointMarker.lua      feature: Blizzard's in-world marker for a tracked map pi
 FlightTimes.lua         data: how long flights take, from InFlight (MIT)
 FlightTimer.lua         feature: a bar during flight paths with the time left, moved in Edit Mode
 ItemGlow.lua            feature: a quality-colored glow around item icons
-LootInfo.lua            feature: item details on each loot window row, and in item tooltips
+LootInfo.lua            feature: item details in the loot window, on item icons and in item tooltips
 Options.lua             the TinyTweaks settings window and its controls, the minimap button, the page under Options → AddOns
 tests/                  runner, emulator (support/), unit, integration, invariants, bench
 tools/check.py          TOC parity, taint-contract lint, skill validation
@@ -317,8 +317,8 @@ TinyTweaksDB = {
 		show = false,
 	},
 	lootInfo = { -- LootInfo; account-wide, absent while at the defaults (all on)
-		show = false?, bind = false?, type = false?, level = false?, price = false?,
-		tooltip = false?, -- show: in the loot window, tooltip: in item tooltips; the rest pick the details for both
+		show = false?, icons = false?, bind = false?, type = false?, level = false?, price = false?,
+		tooltip = false?, -- show: in the loot window, icons: on item icons, tooltip: in item tooltips; the rest pick the details
 	},
 }
 ```
@@ -552,7 +552,10 @@ made; change an entry only by superseding it.
   when the details go; Blizzard sets both only in the row's template. Loot
   rows are hooked on `LootFrameItemElementMixin.Init` at load even while the setting is off, because
   the client copies the mixin to each row when it creates it, and a later hook would miss those
-  rows. *Why:* two hooks cover every window, and nothing follows a scrolling list by hand.
+  rows. The texts on item icons need the item, which the border functions aren't told, so they hook
+  `SetItemButtonQuality`, and the update functions of the windows that bypass it (merchant) or don't say
+  that an item is bound (equipment slots). They are hooked even while off, so that turning them on finds every
+  button's item. *Why:* a few hooks cover every window, and nothing follows a scrolling list by hand.
 
 - **D17. Item tooltips are extended through `TooltipDataProcessor.AddTooltipPostCall`.** Calling a
   Blizzard registration function from addon code is normally a write to a Blizzard table by another

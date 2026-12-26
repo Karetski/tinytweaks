@@ -68,7 +68,7 @@ test("given_details_on_when_loot_opens_then_rows_show_bind_type_and_item_type_an
 	-- Then
 	A.eq(world:lootDetails(1), "BoE / Leather, Chest")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth")
-	A.eq(world:saved().lootInfo, { tooltip = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, level = false, price = false })
 end)
 
 -- Where the row's name is, and how visible its rarity and the strip behind it are.
@@ -131,14 +131,14 @@ end)
 test("given_item_level_on_when_a_weapon_stacks_then_its_count_has_the_corner_to_itself", function()
 	local world = setup(LABEL, "Item level")
 	A.eq(details(world, vest({ class = "Weapon", type = "Weapon", subType = "Thrown", equipLoc = "INVTYPE_THROWN",
-		quantity = 50 })), "BoE / Thrown")
+		stack = 200, quantity = 50 })), "BoE / Thrown")
 end)
 
 test("given_details_on_when_items_bind_in_other_ways_then_each_says_how", function()
 	local world = setup(LABEL)
-	A.eq(details(world, vest({ bind = "OnAcquire" })), "BoP / Leather, Chest")
-	A.eq(details(world, vest({ bind = "OnUse" })), "BoU / Leather, Chest")
-	A.eq(details(world, vest({ bind = "None" })), "Leather, Chest")
+	A.eq(details(world, vest({ id = 11, bind = "OnAcquire" })), "BoP / Leather, Chest")
+	A.eq(details(world, vest({ id = 12, bind = "OnUse" })), "BoU / Leather, Chest")
+	A.eq(details(world, vest({ id = 13, bind = "None" })), "Leather, Chest")
 end)
 
 test("given_details_on_when_a_name_says_enough_then_the_type_isnt_repeated", function()
@@ -163,7 +163,7 @@ test("given_every_detail_on_when_loot_opens_then_level_shows_for_gear_and_price_
 	A.eq(world:lootDetails(1), "BoE / 23 / Leather, Chest / 12s34c")
 	A.eq(world:lootDetails(2), "Trade Goods, Cloth / 99c")
 	A.eq(world:lootDetails(3), "Trade Goods, Cloth", "worth nothing")
-	A.eq(world:saved().lootInfo, { tooltip = false })
+	A.eq(world:saved().lootInfo, { icons = false, tooltip = false })
 end)
 
 test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
@@ -171,7 +171,7 @@ test("given_every_detail_off_when_loot_opens_then_rows_show_no_text", function()
 	local world = setup(LABEL, "Bind type", "Item type and slot")
 	-- When / Then
 	A.isNil(details(world, vest()))
-	A.eq(world:saved().lootInfo, { tooltip = false, bind = false, type = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, bind = false, type = false, level = false, price = false })
 end)
 
 test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_once", function()
@@ -184,10 +184,10 @@ test("given_the_loot_window_open_when_settings_change_then_its_rows_follow_at_on
 	click(world, "Bind type")
 	A.eq(world:lootDetails(1), "Leather, Chest")
 	click(world, "Bind type")
-	A.eq(world:saved().lootInfo, { tooltip = false, level = false, price = false }, "picked again")
+	A.eq(world:saved().lootInfo, { icons = false, tooltip = false, level = false, price = false }, "picked again")
 	click(world, LABEL)
 	A.isNil(world:lootDetails(1))
-	A.eq(world:saved().lootInfo, { show = false, tooltip = false, level = false, price = false })
+	A.eq(world:saved().lootInfo, { show = false, icons = false, tooltip = false, level = false, price = false })
 end)
 
 test("given_an_item_the_client_hasnt_loaded_when_its_data_arrives_then_the_row_fills_in", function()
@@ -260,6 +260,208 @@ test("given_a_client_without_the_loot_rows_when_the_addon_loads_then_there_is_no
 	world:loadAddon()
 	-- Then
 	A.isNil(world:settingRow("Items", LABEL))
+end)
+
+-- Item icons ----------------------------------------------------------------------------------------
+
+local ICONS_LABEL = "Show on item icons"
+
+test("given_a_new_install_when_items_show_then_icons_say_how_they_bind_and_their_level", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	-- When / Then
+	world:setItem(button, vest({ actualLevel = 23 }))
+	A.eq(world:iconDetails(button), "BoE / 23")
+	world:setItem(button, vest({ id = 5 }), { bound = true })
+	A.eq(world:iconDetails(button), "20", "bound: how it binds no longer matters")
+	world:setItem(button, cloth())
+	A.isNil(world:iconDetails(button), "neither binds nor has a level")
+	world:setItem(button, vest({ id = 6, class = "Weapon", stack = 200 }))
+	A.eq(world:iconDetails(button), "BoE", "its count is where the level would be")
+	world:setItem(button, nil)
+	A.isNil(world:iconDetails(button), "empty")
+	A.isNil(world:saved().lootInfo)
+end)
+
+test("given_icons_off_when_items_show_then_nothing_is_added_until_they_are_turned_on", function()
+	-- Given
+	local world = setup(ICONS_LABEL, "Item level", ICONS_LABEL)
+	local button = world:addItemButton()
+	world:setItem(button, vest())
+	A.isNil(world:iconDetails(button))
+	-- When / Then
+	click(world, ICONS_LABEL)
+	A.eq(world:iconDetails(button), "BoE / 20", "the item already on screen")
+	click(world, "Bind type")
+	A.eq(world:iconDetails(button), "20")
+	click(world, ICONS_LABEL)
+	A.isNil(world:iconDetails(button), "off again")
+end)
+
+test("given_an_item_worn_when_its_slot_updates_then_only_its_level_shows", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local slot, inspectSlot = world:addItemButton(), world:addItemButton()
+	-- When / Then
+	for _ = 1, 2 do
+		world:updateWornSlot(slot, vest())
+		A.eq(world:iconDetails(slot), "20", "Blizzard doesn't say that it is bound")
+	end
+	world:updateWornSlot(slot, nil)
+	A.isNil(world:iconDetails(slot), "taken off")
+	-- When / Then: inspecting, whose code loads later
+	world:loadBlizzardAddon("Blizzard_InspectUI")
+	world:updateWornSlot(inspectSlot, vest(), true)
+	A.eq(world:iconDetails(inspectSlot), "20")
+	world:updateWornSlot(inspectSlot, nil, true)
+	A.isNil(world:iconDetails(inspectSlot), "the next player wears nothing there")
+end)
+
+test("given_a_merchant_when_it_shows_an_item_then_its_icon_has_the_details", function()
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	world:setMerchantItem(button, vest())
+	A.eq(world:iconDetails(button), "BoE / 20")
+end)
+
+test("given_a_bound_buyback_item_when_the_merchant_window_refreshes_its_borders_then_it_still_counts_as_bound", function()
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	world:setMerchantItem(button, vest(), { bound = true })
+	A.eq(world:iconDetails(button), "20")
+	world:setMerchantItem(button, vest())
+	A.eq(world:iconDetails(button), "20", "refreshed")
+end)
+
+test("given_limited_stock_when_a_merchant_shows_an_item_then_how_it_binds_is_below_the_stock", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	local function bindOffset()
+		for _, child in ipairs(world:state(button).children) do
+			local s = world:state(child)
+			if s.kind == "FontString" and s.points[1][1] == "TOPLEFT" then
+				return s.points[1][5]
+			end
+		end
+	end
+	-- When / Then
+	world:setMerchantItem(button, vest(), { stock = 1 })
+	A.truthy(bindOffset() <= -14, "under the number")
+	world:setMerchantItem(button, vest())
+	A.eq(bindOffset(), -3, "unlimited")
+end)
+
+-- The inbox empties a row by hiding its border, without setting a quality.
+test("given_a_button_emptied_by_hiding_its_border_when_texts_could_appear_then_they_dont", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local loadingButton, button = world:addItemButton(), world:addItemButton()
+	local item = vest({ cached = false })
+	-- When / Then: its item's data arrives late
+	world:setItem(loadingButton, item)
+	world:blizzard(function()
+		loadingButton.IconBorder:Hide()
+	end)
+	item.cached = nil
+	world:fire("GET_ITEM_INFO_RECEIVED", item.id, true)
+	A.isNil(world:iconDetails(loadingButton), "data arrived")
+	-- When / Then: icons are turned on later
+	click(world, ICONS_LABEL)
+	world:setItem(button, vest())
+	world:blizzard(function()
+		button.IconBorder:Hide()
+	end)
+	click(world, ICONS_LABEL)
+	A.isNil(world:iconDetails(button), "turned on")
+end)
+
+test("given_an_error_while_reading_an_item_when_blizzard_fills_a_button_then_blizzard_carries_on", function()
+	local world = wow.new()
+	world:loadAddon()
+	local reported = 0
+	rawset(world.G, "geterrorhandler", function()
+		return function()
+			reported = reported + 1
+		end
+	end)
+	world.G.C_Item.GetItemInfo = function()
+		error("no")
+	end
+	world:setItem(world:addItemButton(), vest())
+	A.eq(reported, 1)
+end)
+
+test("given_a_currency_reward_with_an_items_id_when_it_shows_then_its_icon_has_no_details", function()
+	local world = wow.new()
+	world:loadAddon()
+	local button = world:addItemButton()
+	world:setItem(button, vest(), { byID = true })
+	A.eq(world:iconDetails(button), "BoE / 20", "an item by its ID")
+	world:bset(button, "objectType", "currency")
+	world:setItem(button, vest(), { byID = true })
+	A.isNil(world:iconDetails(button))
+end)
+
+test("given_an_icon_whose_item_is_loading_when_its_data_arrives_then_the_details_show", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local button, reused = world:addItemButton(), world:addItemButton()
+	local item = vest({ cached = false })
+	world:setItem(button, item)
+	world:setItem(reused, item)
+	A.isNil(world:iconDetails(button), "before")
+	world:setItem(reused, nil)
+	-- When
+	item.cached = nil
+	world:fire("GET_ITEM_INFO_RECEIVED", item.id, true)
+	-- Then
+	A.eq(world:iconDetails(button), "BoE / 20")
+	A.isNil(world:iconDetails(reused), "emptied meanwhile")
+end)
+
+test("given_an_item_the_client_cant_load_when_it_says_so_then_it_isnt_asked_again", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	world:setItem(world:addItemButton(), vest({ cached = false }))
+	local before = world.itemInfoQueries
+	-- When
+	world:fire("GET_ITEM_INFO_RECEIVED", 1, false)
+	-- Then
+	A.eq(world.itemInfoQueries, before)
+end)
+
+test("given_only_one_of_loot_and_icons_on_when_loot_opens_then_its_icons_have_the_details_once", function()
+	-- Given
+	local world = setup(ICONS_LABEL, "Item level")
+	-- When / Then
+	A.eq(details(world, vest()), "BoE / 20", "no line under the name")
+	A.eq(world.lootRows[1].QualityText:GetAlpha(), 1, "the rarity stays")
+	click(world, LABEL, ICONS_LABEL)
+	A.eq(details(world, vest()), "BoE / 20 / Leather, Chest")
+	click(world, ICONS_LABEL)
+	A.eq(details(world, vest()), "BoE / 20 / Leather, Chest", "both")
+	click(world, LABEL)
+	A.eq(world:lootDetails(1), "BoE / 20", "loot off with the window open")
+end)
+
+test("given_only_icons_on_when_the_settings_open_then_only_what_icons_show_can_be_picked", function()
+	local world = setup(ICONS_LABEL)
+	A.truthy(world:settingCheckbox("Items", "Bind type"):IsEnabled())
+	A.truthy(world:settingCheckbox("Items", "Item level"):IsEnabled())
+	A.falsy(world:settingCheckbox("Items", "Vendor price"):IsEnabled())
+	local tip = world:hover(world:settingCheckbox("Items", "Item type and slot"))
+	A.contains(tip[3], LABEL)
+	A.falsy(tip[3]:find(ICONS_LABEL, 1, true), "icons don't show it")
 end)
 
 -- Preview -----------------------------------------------------------------------------------------
@@ -368,7 +570,7 @@ test("given_tooltips_on_when_the_game_leaves_details_out_then_they_are_added", f
 	A.eq(world:showItemTooltip(vest({ actualLevel = 23 }), { lines = { "ItemBinding" } }),
 		{ "[INV_Helmet_08] 23", "Sell Price: 12s34c" }, "gear, whose kind and slot the game shows")
 	A.eq(world:showItemTooltip(cloth({ price = 0 })), { "Trade Goods, Cloth" }, "worth nothing")
-	A.eq(world:saved().lootInfo, { show = false }, "works without the loot window")
+	A.eq(world:saved().lootInfo, { show = false, icons = false }, "works without the loot window")
 end)
 
 test("given_tooltips_on_when_the_game_shows_a_detail_itself_then_it_isnt_repeated", function()

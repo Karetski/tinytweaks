@@ -226,6 +226,11 @@
 	     get a gray border, poor ones none (Blizzard_Colors/Mainline/ColorConstants.lua:21). Some
 	     windows then set the border's color or hide it directly: read mail turns gray
 	     (MailFrame.lua:383), an empty inspect slot hides it (InspectPaperDollFrame.lua:263).
+	     SetItemButtonQuality(button, quality, itemIDOrLink, suppressOverlays, isBound) is told the
+	     item; bags and the bank also say whether it is bound (ContainerFrame.lua:1222,
+	     BankFrameTemplates.lua:571), equipment slots don't (Camelot/PaperDollFrame.lua:2221). Quest rewards
+	     pass a currency's ID as the item, with objectType = "currency" (QuestInfo.lua:591). The merchant
+	     window calls the button's method, from MerchantFrameItem_UpdateQuality (MerchantFrame.lua:219).
 	     Quest rewards aren't ItemButtons: their border has no size, only two anchors that stretch it over
 	     the 39 px icon (IB.xml:165-200, Blizzard_UIPanels_Game/Vanilla/QuestInfo.xml:50). Blizzard colors
 	     a new one before positioning it (QuestInfo.lua:549-582). Inferred from a screenshot: until then
@@ -456,7 +461,7 @@ function wow.featuresOff(changes)
 		questTracker = { compact = false, completed = false, count = false },
 		waypointMarker = { show = false },
 		itemGlow = { show = false },
-		lootInfo = { show = false, tooltip = false, level = false, price = false },
+		lootInfo = { show = false, icons = false, tooltip = false, level = false, price = false },
 		flightTimer = { show = false },
 	}
 	for key, value in pairs(changes or {}) do
@@ -1949,6 +1954,19 @@ function World:createItemButtons()
 	self:guardedGlobal("SetItemButtonQuality", function(button, quality) -- IB:246
 		button:SetItemButtonQuality(quality)
 	end)
+	rawset(G, "GetInventoryItemLink", function()
+		return self.worn
+	end)
+	local function wornQuality()
+		local item = self.tooltipItems[self.worn]
+		return item and self.Enum.ItemQuality[item.quality], item and item.id
+	end
+	self:guardedGlobal("PaperDollItemSlotButton_Update", function(button)
+		G.SetItemButtonQuality(button, wornQuality())
+	end)
+	self:guardedGlobal("MerchantFrameItem_UpdateQuality", function(frame, itemLink)
+		frame.ItemButton:SetItemButtonQuality(self.Enum.ItemQuality[self.tooltipItems[itemLink].quality])
+	end)
 end
 
 -- An ItemButton; size is its IconBorder's (37 unless given).
@@ -1987,6 +2005,39 @@ end
 -- Blizzard shows an item of this Enum.ItemQuality name on the button; nil empties it.
 function World:setItemQuality(button, quality)
 	self:blizzard(self.G.SetItemButtonQuality, button, quality and self.Enum.ItemQuality[quality])
+end
+
+-- Blizzard shows an item (see createLootFrame) on the button, as bags do; nil empties it. bound = it is
+-- bound to the player; byID = Blizzard hands over its ID instead of its link.
+function World:setItem(button, item, opts)
+	opts = opts or {}
+	local link = item and self:knowItem(item)
+	self:blizzard(self.G.SetItemButtonQuality, button, item and self.Enum.ItemQuality[item.quality],
+		opts.byID and item.id or link, false, opts.bound)
+end
+
+-- The client knows this item from now on. Returns its link.
+function World:knowItem(item)
+	local itemLink = "item:" .. item.id
+	self.tooltipItems[itemLink] = item
+	return itemLink
+end
+
+-- The character window's slot (or, with inspect, the inspect window's) shows what is worn there.
+function World:updateWornSlot(button, item, inspect)
+	self.worn = item and self:knowItem(item)
+	self:bset(button, "GetID", function()
+		return 5
+	end)
+	self:blizzard(self.G[inspect and "InspectPaperDollItemSlotButton_Update" or "PaperDollItemSlotButton_Update"], button)
+end
+
+-- The merchant window shows this item in the slot the button belongs to. opts: stock = how many are left,
+-- bound = Blizzard says whether it is bound: for a buyback item, but not when it only refreshes the borders
+-- (MerchantFrame.lua:250-273, 564).
+function World:setMerchantItem(button, item, opts)
+	self:bset(button, "numInStock", opts and opts.stock or -1) -- SetItemButtonStock, called first
+	self:blizzard(self.G.MerchantFrameItem_UpdateQuality, { ItemButton = button }, self:knowItem(item), opts and opts.bound)
 end
 
 -- The first texture the addon added to a button, or nil.
@@ -2069,7 +2120,11 @@ function World:createLootFrame()
 		end
 	end)
 	rawset(G, "C_Item", {
+		GetItemInfoInstant = function(itemInfo)
+			return tonumber(tostring(itemInfo):match("^item:(%d+)$")) or tonumber(itemInfo)
+		end,
 		GetItemInfo = function(itemLink)
+			itemLink = type(itemLink) == "number" and "item:" .. itemLink or itemLink
 			self.itemInfoQueries = (self.itemInfoQueries or 0) + 1
 			local i = byLink(itemLink)
 			if i and i.cached ~= false then
@@ -2079,6 +2134,7 @@ function World:createLootFrame()
 			end
 		end,
 		GetDetailedItemLevelInfo = function(itemLink)
+			itemLink = type(itemLink) == "number" and "item:" .. itemLink or itemLink
 			local i = byLink(itemLink)
 			return i and (i.actualLevel or i.level)
 		end,
@@ -2117,7 +2173,7 @@ function World:createLootFrame()
 				row.QualityText:SetText(slot.quality or "Common")
 				local color = self.G.ITEM_QUALITY_COLORS[Enum.ItemQuality[slot.quality or "Common"]]
 				row.Text:SetVertexColor(color.r, color.g, color.b) -- LF:493; the rarity stays white
-				self.G.SetItemButtonQuality(row.Item, Enum.ItemQuality[slot.quality or "Common"])
+				self.G.SetItemButtonQuality(row.Item, Enum.ItemQuality[slot.quality or "Common"], link(slot), false, false)
 			end)
 		end,
 	})
@@ -2217,6 +2273,18 @@ function World:showItemTooltip(item, opts)
 		added[#added + 1] = plainText(s.lines[i])
 	end
 	return added
+end
+
+-- The texts TinyTweaks shows on an item button's icon, joined with " / "; nil when it shows none.
+function World:iconDetails(button)
+	local texts = {}
+	for _, child in ipairs(self.ws[button].children) do
+		local s = self.ws[child]
+		if s.kind == "FontString" and not s.blizzard and s.shown and s.text and s.text ~= "" then
+			texts[#texts + 1] = plainText(s.text)
+		end
+	end
+	return #texts > 0 and table.concat(texts, " / ") or nil
 end
 
 -- The texts TinyTweaks shows on a loot row (one of Blizzard's or the preview's), as plain text: on the
@@ -2718,6 +2786,16 @@ function World:loadBlizzardAddon(name)
 			self:createObjectiveTracker()
 		elseif name == "Blizzard_QuestNavigation" then
 			self:createQuestNavigation()
+		elseif name == "Blizzard_InspectUI" then -- load-on-demand; InspectPaperDollFrame.lua:245-268
+			rawset(self.G, "InspectFrame", { unit = "target" })
+			self:guardedGlobal("InspectPaperDollItemSlotButton_Update", function(button)
+				local item = self.tooltipItems[self.worn]
+				if item then
+					self.G.SetItemButtonQuality(button, self.Enum.ItemQuality[item.quality], item.id)
+				else
+					button.IconBorder:Hide()
+				end
+			end)
 		else
 			error("emulator: Blizzard addon " .. name .. " not modelled")
 		end
