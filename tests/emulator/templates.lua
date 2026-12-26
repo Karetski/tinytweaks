@@ -7,7 +7,7 @@ local World = wow.World
 
 -- Templates that add nothing the addon or a test looks at.
 local PLAIN = { InputBoxTemplate = true, UIPanelButtonTemplate = true, UIPanelCloseButtonNoScripts = true,
-	DialogBorderTemplate = true, DialogBorderTranslucentTemplate = true }
+	DialogBorderTranslucentTemplate = true }
 
 function World:applyTemplate(obj, template)
 	local world = self

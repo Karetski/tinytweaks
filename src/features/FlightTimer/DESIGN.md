@@ -43,11 +43,12 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   on what it calls save or drop the draft: `PrepareSystemsForSave` for every save, and for a revert both the button's
   `OnClick` and `RevertAllChanges`, since the button calls the function it was given at load, past any hook.
   Blizzard's question about unsaved changes comes up only for its own, and there is no hook before it closes Edit Mode or
-  switches layouts. So when only the bar has changes, TinyTweaks asks afterwards, in a frame of its own that looks and reads
-  like Blizzard's, but with no way to cancel except opening Edit Mode again. When Blizzard has asked, its answer counts for the bar too.
+  switches layouts. When Blizzard has asked, its answer counts for the bar too. When only the bar has changes, what shows
+  is kept, also on a preset. A question from TinyTweaks was tried and removed: it could only come after Edit Mode
+  had closed, without a way back, and felt out of place. Keeping loses nothing, and reverting takes one click before closing.
+  Changes that lead back to what is saved, such as a reset after a drag, aren't unsaved changes.
   Saving on a preset makes a new layout, as for Blizzard's frames; the draft goes there and the preset keeps what it had.
-  Saving from TinyTweaks' own question is the exception: it stores to the preset, since Blizzard's dialog for a new
-  layout can't be opened from addon code. The check box that turns the timer on or off is account-wide and applies at
-  once, like those of Edit Mode's window. Offsets and typed sizes on Blizzard's frames are still stored at once. On a client without
-  these functions or buttons, so is the bar's look. *Why:* the bar looks like one of Edit Mode's frames, so storing at once
+  The check box that turns the timer on or off is account-wide and applies at once, like those of Edit Mode's window.
+  Offsets and typed sizes on Blizzard's frames are still stored at once, and so is the bar's look on a client without
+  these functions or buttons. *Why:* the bar looks like one of Edit Mode's frames, so storing at once
   read as a bug, and a drag by mistake couldn't be undone.

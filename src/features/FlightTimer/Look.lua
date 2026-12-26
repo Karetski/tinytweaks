@@ -1,6 +1,7 @@
 -- Where the bar is and how it looks, per Edit Mode layout. Changes are kept as a draft until Edit Mode saves, and dropped
--- when it reverts, like those to Blizzard's own frames (decision D27). While there is a draft, Edit Mode's Save and Revert
--- All Changes buttons are enabled; a click on them runs Blizzard's code, and this follows it.
+-- when it reverts, like those to Blizzard's own frames; what is left when Edit Mode closes is kept (decision D27). While
+-- there is a draft, Edit Mode's Save and Revert All Changes buttons are enabled; a click on them runs Blizzard's code, and
+-- this follows it.
 
 local _, ns = ...
 
@@ -11,8 +12,6 @@ local followsSaves = false -- whether this client tells when Edit Mode saves; if
 -- { key = the layout's, look = all of layout.flightTimer as it would be saved }, or nil.
 local draft
 local copied -- the draft when the player asked Blizzard for a copy of the layout, which gets it
-local asked -- a draft that Edit Mode left behind, while the player is asked about it
-local question -- the frame that asks; created the first time
 
 function M.GetLook()
 	if draft and draft.key == ns:GetLayoutKey() then
@@ -51,6 +50,21 @@ function M.HasUnsavedLook()
 	return draft ~= nil
 end
 
+-- Whether two looks have the same values.
+local function IsSame(a, b)
+	for name, value in pairs(a) do
+		if b[name] ~= value then
+			return false
+		end
+	end
+	for name in pairs(b) do
+		if a[name] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 function M.ChangeLook(name, value)
 	local key = ns:GetLayoutKey()
 	if not key then
@@ -66,6 +80,10 @@ function M.ChangeLook(name, value)
 		SetDraft({ key = key, look = CopyTable(M.GetLook() or {}) })
 	end
 	draft.look[name] = value
+	local layout = ns:GetLayoutDB(false)
+	if IsSame(draft.look, layout and layout.flightTimer or {}) then
+		SetDraft(nil) -- back as it was saved
+	end
 end
 
 function M.RevertLook()
@@ -73,72 +91,16 @@ function M.RevertLook()
 	M.PlaceBar()
 end
 
--- Asking -----------------------------------------------------------------------------------------
--- Blizzard asks before unsaved changes are lost only when its own frames have some. When only the bar does, Edit Mode has
--- closed or switched layouts by the time this can ask.
-
-local function Answer(save)
-	if save then
-		Store(asked.key, asked.look)
-	end
-	asked = nil
-	question:Hide()
-	M.PlaceBar()
-end
-
-local function CreateButton(point, x, width, save)
-	local button = CreateFrame("Button", nil, question, "UIPanelButtonTemplate")
-	button:SetSize(width, 22)
-	button:SetPoint(point, x, 25)
-	button:SetScript("OnClick", function()
-		Answer(save)
-	end)
-	return button
-end
-
--- Looks like Blizzard's question (EditModeUnsavedChangesDialog, EditModeDialogs.xml) and is where it shows (StaticPopup.lua,
--- StaticPopup_SetUpPosition), without its Cancel.
-local function CreateQuestion()
-	question = CreateFrame("Frame", nil, UIParent)
-	question:SetFrameStrata("DIALOG")
-	question:SetFrameLevel(100)
-	question:SetSize(450, 130)
-	question:SetPoint("TOP", 0, -135)
-	question:EnableMouse(true)
-	local border = CreateFrame("Frame", nil, question, "DialogBorderTemplate")
-	border:SetAllPoints()
-	question.Title = question:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	question.Title:SetPoint("TOP", 0, -25)
-	question.Title:SetWidth(400)
-	question.Save = CreateButton("BOTTOMLEFT", 25, 160, true)
-	question.Discard = CreateButton("BOTTOMRIGHT", -25, 160, false)
-end
-
--- In Blizzard's words: Edit Mode is still open after another layout was picked, and closed otherwise.
-local function ShowQuestion()
-	if not question then
-		CreateQuestion()
-	end
-	local switched = EditModeManagerFrame:IsShown()
-	question.Title:SetText(switched and HUD_EDIT_MODE_UNSAVED_CHANGES_LAYOUT_CHANGE_DIALOG_TITLE
-		or HUD_EDIT_MODE_UNSAVED_CHANGES_EXIT_DIALOG_TITLE)
-	question.Save:SetText(switched and HUD_EDIT_MODE_SAVE_AND_SWITCH or HUD_EDIT_MODE_SAVE_AND_EXIT)
-	question.Discard:SetText(switched and HUD_EDIT_MODE_SWITCH or HUD_EDIT_MODE_EXIT)
-	question:Show()
-end
-
--- Edit Mode is done with the draft's layout without saving it. Asks about it, unless Blizzard has just asked.
-local function LeaveDraft()
-	local left = draft
-	SetDraft(nil)
-	if EditModeUnsavedChangesDialog and EditModeUnsavedChangesDialog:IsShown() then
-		return
-	end
-	asked = left
-	ShowQuestion()
-end
-
 -- Following Edit Mode ----------------------------------------------------------------------------
+
+-- Edit Mode is done with the draft's layout, without a save: what shows is kept, unless the player has just told Blizzard
+-- to drop the changes. Blizzard asks that only when its own frames have some.
+local function LeaveDraft()
+	if not (EditModeUnsavedChangesDialog and EditModeUnsavedChangesDialog:IsShown()) then
+		Store(draft.key, draft.look)
+	end
+	SetDraft(nil)
+end
 
 -- Blizzard applied a layout, perhaps another one.
 function M.OnLayoutApplied()
@@ -163,16 +125,6 @@ local function OnRevert()
 		M.RevertLook()
 	else
 		LeaveDraft()
-	end
-end
-
--- Opened again with the question unanswered: the changes are back, unsaved.
-local function OnShow()
-	if asked and asked.key == ns:GetLayoutKey() then
-		local back = asked
-		asked = nil
-		question:Hide()
-		SetDraft(back)
 	end
 end
 
@@ -216,7 +168,6 @@ function M.FollowSaves()
 		end
 	end)
 	manager.RevertAllChangesButton:HookScript("OnClick", M.RevertLook)
-	manager:HookScript("OnShow", OnShow)
 	if EditModeUnsavedChangesDialog then
 		-- Switching layouts without saving, which the client may do only after the dialog has closed.
 		EditModeUnsavedChangesDialog.ProceedButton:HookScript("OnClick", M.RevertLook)

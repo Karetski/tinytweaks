@@ -37,20 +37,6 @@ local function button(world, text)
 	end
 end
 
--- TinyTweaks' own question, while it shows.
-local function isAsking(world)
-	for _, frame in ipairs(world.created) do
-		if frame:IsVisible() and world:state(frame).parent == world.UIParent then
-			for _, title in ipairs({ "Unsaved changes. Exit?", "Unsaved changes. Switch?" }) do
-				if world:findText(frame, title) then
-					return true, title
-				end
-			end
-		end
-	end
-	return false
-end
-
 test("given_nothing_changed_when_edit_mode_opens_then_there_is_nothing_to_save_or_revert", function()
 	local world = wow.new()
 	world:loadAddon()
@@ -71,8 +57,6 @@ test("given_the_bar_dragged_when_save_is_clicked_then_its_place_is_stored_and_no
 	A.truthy(stored(world))
 	A.eq(place(world), there)
 	A.falsy(world.manager.SaveChangesButton:IsEnabled(), "nothing left to save")
-	world:leaveEditMode()
-	A.falsy(isAsking(world))
 end)
 
 test("given_the_bar_dragged_when_revert_all_changes_is_clicked_then_it_is_back_as_it_was_saved", function()
@@ -105,38 +89,61 @@ test("given_saved_changes_when_more_are_reverted_from_the_options_then_the_saved
 	A.falsy(world.manager.SaveChangesButton:IsEnabled())
 end)
 
-test("given_unsaved_changes_when_edit_mode_closes_then_it_asks_and_keeps_them_only_if_told_to", function()
-	for _, case in ipairs({ { "Save and Exit", true }, { "Exit", false } }) do
+test("given_unsaved_changes_when_edit_mode_closes_then_what_shows_is_kept_without_a_question", function()
+	-- Given
+	local world, _, there = dragged()
+	local frames = #world.created
+	-- When
+	world:leaveEditMode()
+	-- Then
+	A.truthy(stored(world))
+	A.eq(#world.created, frames, "no popup")
+	world:setEditMode(true)
+	A.eq(place(world), there)
+	A.falsy(world.manager.SaveChangesButton:IsEnabled())
+end)
+
+test("given_changes_that_were_undone_when_edit_mode_closes_then_nothing_was_unsaved_or_is_stored", function()
+	local undo = {
+		["Revert All Changes"] = function(world)
+			world:click(world.manager.RevertAllChangesButton)
+		end,
+		["Revert Changes"] = function(world)
+			world:runScript(H.bar(world), "OnMouseDown", "LeftButton")
+			world:click(button(world, "Revert Changes"))
+		end,
+		["Reset To Default Position"] = function(world)
+			world:runScript(H.bar(world), "OnMouseDown", "LeftButton")
+			world:click(button(world, "Reset To Default Position"))
+		end,
+	}
+	for name, run in pairs(undo) do
 		-- Given
-		local world, before, there = dragged()
+		local world, before = dragged()
 		-- When
-		world:leaveEditMode()
+		run(world)
 		-- Then
-		A.truthy(isAsking(world))
-		A.isNil(stored(world), "nothing yet")
-		world:click(button(world, case[1]))
-		A.falsy(isAsking(world))
-		A.eq(stored(world) ~= nil, case[2], case[1])
-		world:setEditMode(true)
-		A.eq(place(world), case[2] and there or before, case[1])
-		A.falsy(world.manager.SaveChangesButton:IsEnabled())
+		A.eq(place(world), before, name)
+		A.falsy(world.manager.SaveChangesButton:IsEnabled(), name)
+		A.falsy(world.manager.RevertAllChangesButton:IsEnabled(), name)
+		world:leaveEditMode()
+		A.isNil(stored(world), name)
 	end
 end)
 
-test("given_the_question_open_when_edit_mode_opens_again_then_the_changes_are_back_unsaved", function()
+test("given_a_saved_place_when_the_bar_is_dragged_away_and_back_then_there_is_nothing_to_save", function()
 	-- Given
-	local world, _, there = dragged()
-	world:leaveEditMode()
+	local world = dragged()
+	world:saveEditMode()
 	-- When
-	world:setEditMode(true)
-	-- Then
-	A.falsy(isAsking(world))
-	A.eq(place(world), there)
-	A.isNil(stored(world))
+	world:dragFrame(H.bar(world), 40, 0)
 	A.truthy(world.manager.SaveChangesButton:IsEnabled())
+	world:dragFrame(H.bar(world), -40, 0)
+	-- Then
+	A.falsy(world.manager.SaveChangesButton:IsEnabled())
 end)
 
-test("given_changes_to_blizzards_frames_too_when_edit_mode_closes_then_only_blizzard_asks_and_its_answer_counts_for_both", function()
+test("given_changes_to_blizzards_frames_too_when_edit_mode_closes_then_the_answer_to_blizzards_question_counts_for_both", function()
 	for _, case in ipairs({ { "SaveAndProceedButton", true }, { "ProceedButton", false } }) do
 		-- Given
 		local world, before, there = dragged()
@@ -145,34 +152,29 @@ test("given_changes_to_blizzards_frames_too_when_edit_mode_closes_then_only_bliz
 		-- When
 		world:leaveEditMode()
 		A.truthy(world.unsavedDialog:IsShown())
-		A.falsy(isAsking(world), "one question")
 		world:click(world.unsavedDialog[case[1]])
 		-- Then
 		A.falsy(world.manager:IsShown())
-		A.falsy(isAsking(world), case[1])
 		A.eq(stored(world) ~= nil, case[2], case[1])
 		world:setEditMode(true)
 		A.eq(place(world), case[2] and there or before, case[1])
 	end
 end)
 
-test("given_unsaved_changes_when_another_layout_is_picked_then_they_are_kept_for_their_own_layout_only_if_told_to", function()
+test("given_unsaved_changes_when_another_layout_is_picked_then_they_are_kept_for_their_own_layout", function()
 	-- Given
 	local world, before, there = dragged()
 	-- When
 	world:leaveEditMode("Other")
 	-- Then
 	A.eq(place(world), before, "the other layout's place")
-	A.truthy(isAsking(world))
-	A.eq(select(2, isAsking(world)), "Unsaved changes. Switch?")
-	world:click(button(world, "Save and Switch"))
 	A.isNil(stored(world, "1:Other"))
+	A.falsy(world.manager.SaveChangesButton:IsEnabled())
 	world:switchLayout("Main")
 	A.eq(place(world), there)
-	A.falsy(world.manager.SaveChangesButton:IsEnabled())
 end)
 
-test("given_changes_to_blizzards_frames_too_when_another_layout_is_picked_without_saving_then_nothing_asks_again", function()
+test("given_changes_to_blizzards_frames_too_when_another_layout_is_picked_without_saving_then_the_bars_changes_are_dropped_too", function()
 	-- Given
 	local world = dragged()
 	world:nudgeSystem(world:addSystemFrame(wow.frames.target()), 5, 0)
@@ -180,7 +182,6 @@ test("given_changes_to_blizzards_frames_too_when_another_layout_is_picked_withou
 	-- When
 	world:click(world.unsavedDialog.ProceedButton)
 	-- Then
-	A.falsy(isAsking(world))
 	world:switchLayout("Main")
 	A.isNil(stored(world))
 	A.falsy(world.manager.SaveChangesButton:IsEnabled())
@@ -226,7 +227,6 @@ test("given_unsaved_changes_when_the_layout_is_renamed_or_deleted_then_they_go_w
 	deleted:deleteLayout("Main")
 	-- Then
 	A.isNil(stored(deleted))
-	A.falsy(isAsking(deleted))
 end)
 
 test("given_a_client_that_doesnt_tell_when_it_saves_when_the_bar_is_dragged_then_its_place_is_stored_at_once", function()
