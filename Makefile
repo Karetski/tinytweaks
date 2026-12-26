@@ -20,7 +20,7 @@ help:
 	@echo "make test-integration  integration tests (simulated client)"
 	@echo "make test-invariants   performance/behavior invariants"
 	@echo "make lint              luacheck (required)"
-	@echo "make static            TOC, taint-contract and skill checks"
+	@echo "make static            TOC, taint-contract and agent setup checks"
 	@echo "make bench             micro benchmarks"
 	@echo "make dist              dist/$(ADDON)-$(VERSION).zip"
 	@echo "make link              symlink this repo and the dev recorder into \$$WOW_DIR/Interface/AddOns"

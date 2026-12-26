@@ -7,6 +7,7 @@ manual-changelog:
   markup-type: markdown
 
 ignore:
+  - AGENTS.md
   - CLAUDE.md
   - Makefile
   - dev

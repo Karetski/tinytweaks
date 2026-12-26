@@ -2,13 +2,16 @@
 """Mechanical repository checks. Stdlib only. Run from anywhere:
 
     python3 tools/check.py                 all checks
-    python3 tools/check.py --only taint    one check: toc | taint | skills
+    python3 tools/check.py --only taint    one check: agents | toc | taint | skills
 
 Exits non-zero if any ERROR is found. WARNINGs are printed but don't fail.
 
+agents  AGENTS.md holds the instructions for every coding agent, and CLAUDE.md is a symlink to it, so the
+        two can't differ.
+
 toc     The TOC is the addon's manifest: every listed file exists, every addon *.lua at the
         repository root is listed (a file missing from the TOC silently never loads), and the
-        Interface and Version fields are present. Every file it lists is named in CLAUDE.md, so the
+        Interface and Version fields are present. Every file it lists is named in AGENTS.md, so the
         map agents read can't drift from the addon.
 
 taint   The taint contract, as far as text can check it (the simulated client in tests/ enforces
@@ -30,7 +33,7 @@ taint   The taint contract, as far as text can check it (the simulated client in
 skills  Every .claude/skills/<name>/SKILL.md has frontmatter with name == directory name
         (^[a-z0-9-]+$, <= 64 chars), a non-empty description (+ when_to_use) <= 1536 chars,
         context == fork when present; unknown frontmatter keys warn. Every skill is named in
-        CLAUDE.md, so the index agents read can't drift from the skills that exist.
+        AGENTS.md, so the index agents read can't drift from the skills that exist.
 """
 
 import argparse
@@ -56,6 +59,30 @@ def warn(where, message):
 
 def rel(path):
     return os.path.relpath(path, ROOT)
+
+
+# Agent instructions ----------------------------------------------------------------------------
+
+def read_instructions():
+    path = os.path.join(ROOT, "AGENTS.md")
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def check_link(path, target):
+    """path is a symlink with exactly this (relative) target, and the target exists."""
+    if not os.path.islink(path) or os.readlink(path) != target:
+        error(rel(path), f"must be a symlink to {target}")
+    elif not os.path.exists(path):
+        error(rel(path), f"links to {target}, which doesn't exist")
+
+
+def check_agents():
+    if not read_instructions():
+        error("AGENTS.md", "missing or empty")
+    check_link(os.path.join(ROOT, "CLAUDE.md"), "AGENTS.md")
 
 
 # TOC -----------------------------------------------------------------------------------------
@@ -89,13 +116,10 @@ def check_toc():
         if not os.path.isfile(os.path.join(ROOT, f)):
             error("TinyTweaks.toc", f"lists {f}, which doesn't exist")
     listed = set(files)
-    claude_md = os.path.join(ROOT, "CLAUDE.md")
-    if os.path.exists(claude_md):
-        with open(claude_md, encoding="utf-8") as f:
-            index = f.read()
-        for name in files:
-            if f"`{name}`" not in index:
-                error("CLAUDE.md", f"the map doesn't name {name}")
+    index = read_instructions()
+    for name in files:
+        if f"`{name}`" not in index:
+            error("AGENTS.md", f"the map doesn't name {name}")
     for name in sorted(os.listdir(ROOT)):
         if name.endswith(".lua") and not name.startswith(".") and name not in listed:
             error(name, "addon file is not listed in TinyTweaks.toc (it would never load)")
@@ -292,8 +316,7 @@ def check_skills():
     skills_dir = os.path.join(ROOT, ".claude", "skills")
     if not os.path.isdir(skills_dir):
         return
-    claude_md = os.path.join(ROOT, "CLAUDE.md")
-    index = open(claude_md, encoding="utf-8").read() if os.path.exists(claude_md) else ""
+    index = read_instructions()
     for name in sorted(os.listdir(skills_dir)):
         directory = os.path.join(skills_dir, name)
         if not os.path.isdir(directory):
@@ -328,12 +351,12 @@ def check_skills():
         if "context" in fields and fields["context"] != "fork":
             error(where, f"context must be 'fork', got '{fields['context']}'")
         if not re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", index):
-            error(where, f"skill '{name}' is not named in CLAUDE.md")
+            error(where, f"skill '{name}' is not named in AGENTS.md")
 
 
 # Main --------------------------------------------------------------------------------------------
 
-CHECKS = {"toc": check_toc, "taint": check_taint, "skills": check_skills}
+CHECKS = {"agents": check_agents, "toc": check_toc, "taint": check_taint, "skills": check_skills}
 
 
 def main():
