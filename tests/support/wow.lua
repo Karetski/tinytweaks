@@ -208,7 +208,14 @@
 	     world:travel, world:setInQuestArea and world:renderFrames drive it. UnitPosition and
 	     C_Map.GetWorldPosFromMapPos name continents by the same ID (measured in Tanaris: both 1), and
 	     GetQuestUiMapID gives a tracked quest's map there. Assumed from the API documentation, not
-	     measured: C_Minimap.IsInsideQuestBlob and its event work for every quest in the log. UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
+	     measured: C_Minimap.IsInsideQuestBlob and its event work for every quest in the log. The player's
+	     one map pin is client data: C_Map.SetUserWaypoint replaces it, and it is tracked only once
+	     C_SuperTrack.SetSuperTrackedUserWaypoint(true) says so, as Blizzard's map code calls them
+	     (WaypointLocationDataProvider.lua:84-108). Assumed: replacing a tracked pin keeps it tracked
+	     without SUPER_TRACKING_CHANGED, SetSuperTrackedUserWaypoint(false) leaves a tracked quest alone,
+	     dungeon maps take no pin, and map 947 (Azeroth) has every zone below it. USER_WAYPOINT_UPDATED fires
+	     inside the C_Map call (MapDocumentation.lua:634), where an open world map redraws its pin; that redraw
+	     isn't modelled, only whether the map is open (world.worldMap). UpdateAlpha, GetTargetAlpha, SetTargetAlphaForState, ForceTransparentUntil,
 	     InitializeNavigationFrame, ShutdownNavigationFrame and OnUpdate are guarded.
 	 18. Addon windows. Escape runs ToggleGameMenu (Blizzard_GameMenuEsc.lua:109), whose handlers
 	     include the panel manager's CloseAllWindows; that hides every shown frame whose global name
@@ -1746,13 +1753,15 @@ function World:buildGlobals()
 	})
 	-- Where the player and the tracked target are. world.maps lists the maps by ID, each with the
 	-- continent (world map ID) that UnitPosition and GetWorldPosFromMapPos report. world.tracked is
-	-- what world:superTrack set: { kind, map, questID }. world.questAreas[questID] is whether the
+	-- what world:superTrack set: { kind, map, questID }. world.pin is the player's map pin, tracked or
+	-- not, as GetUserWaypoint returns it. world.questAreas[questID] is whether the
 	-- player is inside that quest's area.
 	world.maps = {
-		[1458] = { continent = 0, mapType = world.Enum.UIMapType.Zone }, -- Undercity
-		[1420] = { continent = 0, mapType = world.Enum.UIMapType.Zone }, -- Tirisfal Glades
-		[1446] = { continent = 1, mapType = world.Enum.UIMapType.Zone }, -- Tanaris
-		[219] = { continent = 209, mapType = world.Enum.UIMapType.Dungeon }, -- Zul'Farrak
+		[1458] = { name = "Undercity", continent = 0, mapType = world.Enum.UIMapType.Zone },
+		[1420] = { name = "Tirisfal Glades", continent = 0, mapType = world.Enum.UIMapType.Zone },
+		[1446] = { name = "Tanaris", continent = 1, mapType = world.Enum.UIMapType.Zone },
+		[1413] = { name = "The Barrens", continent = 1, mapType = world.Enum.UIMapType.Zone },
+		[219] = { name = "Zul'Farrak", continent = 209, mapType = world.Enum.UIMapType.Dungeon },
 	}
 	world.playerMap = 1458
 	world.questAreas = {}
@@ -1769,7 +1778,7 @@ function World:buildGlobals()
 	set("C_Map", {
 		GetMapInfo = function(mapID)
 			local map = world.maps[mapID]
-			return map and { mapID = mapID, mapType = map.mapType }
+			return map and { mapID = mapID, name = map.name, mapType = map.mapType }
 		end,
 		GetWorldPosFromMapPos = function(mapID, position)
 			local map = world.maps[mapID]
@@ -1778,18 +1787,64 @@ function World:buildGlobals()
 			end
 		end,
 		GetUserWaypoint = function()
-			local tracked = world.tracked
-			if tracked and tracked.kind == "UserWaypoint" then
-				return { uiMapID = tracked.map, position = { x = 0.5, y = 0.5 } }
+			return world.pin
+		end,
+		GetBestMapForUnit = function(unit)
+			return unit == "player" and world.playerMap or nil
+		end,
+		GetFallbackWorldMapID = function()
+			return 947
+		end,
+		GetMapChildrenInfo = function(mapID, mapType, allDescendants)
+			local children = {}
+			if mapID == 947 and allDescendants then
+				for id, map in pairs(world.maps) do
+					if map.mapType == mapType then
+						children[#children + 1] = { mapID = id, name = map.name, mapType = map.mapType }
+					end
+				end
 			end
+			return children
+		end,
+		CanSetUserWaypointOnMap = function(mapID)
+			local map = world.maps[mapID]
+			return map ~= nil and map.mapType ~= world.Enum.UIMapType.Dungeon
+		end,
+		SetUserWaypoint = function(point)
+			world.pin = point
+			if world.tracked and world.tracked.kind == "UserWaypoint" then
+				world.tracked.map = point.uiMapID
+			end
+			world:fire("USER_WAYPOINT_UPDATED")
+			return true
+		end,
+		ClearUserWaypoint = function()
+			world.pin = nil
+			world:fire("USER_WAYPOINT_UPDATED")
 		end,
 	})
+	set("UiMapPoint", {
+		CreateFromCoordinates = function(mapID, x, y)
+			return { uiMapID = mapID, position = { x = x, y = y } }
+		end,
+	})
+	-- SlashCommandsRegistry.lua:8-17: a plain global table that addons fill, each command with its
+	-- names in the globals SLASH_<KEY>1, SLASH_<KEY>2, …; see world:slash.
+	set("SlashCmdList", {})
 	set("C_SuperTrack", {
 		GetHighestPrioritySuperTrackingType = function()
 			return world.tracked and world.Enum.SuperTrackingType[world.tracked.kind]
 		end,
 		GetSuperTrackedQuestID = function()
 			return world.tracked and world.tracked.questID
+		end,
+		SetSuperTrackedUserWaypoint = function(on)
+			local tracking = world.tracked ~= nil and world.tracked.kind == "UserWaypoint"
+			if on and not tracking and world.pin then
+				world:superTrack("UserWaypoint", world.pin.uiMapID)
+			elseif tracking and not on then
+				world:superTrack(nil)
+			end
 		end,
 	})
 	set("C_Minimap", {
@@ -1991,6 +2046,8 @@ function World:buildGlobals()
 	-- append their frames' names; Blizzard reads the list only inside securecall (CloseWindows), so
 	-- it is a plain table here, not a guarded one.
 	set("UISpecialFrames", {})
+	self.worldMap = self:newWidget("Frame", "WorldMapFrame", uiParent, true)
+	self.ws[self.worldMap].shown = false
 	-- Blizzard_GameMenuEsc.lua:76: stores the handler in a file-local table and bumps a file-local
 	-- counter, as the caller; from addon code both would be tainted for every later Escape.
 	set("RegisterGameMenuEscHandler", function()
@@ -2963,6 +3020,28 @@ function World:loadAddon(opts)
 	self:fire("ADDON_LOADED", "TinyTweaks")
 	self.ns = ns
 	return ns
+end
+
+-- The player's character logs in, or the UI reloads: every enabled addon has loaded.
+function World:login()
+	self:fire("PLAYER_LOGIN")
+end
+
+-- The player types a slash command in chat. Returns false when no addon has it. Blizzard passes the
+-- text after the command, trimmed (ChatFrameEditBox.lua:269-271).
+function World:slash(text)
+	local command, rest = text:match("^(/%S+)%s*(.-)%s*$")
+	for key, handler in pairs(self.G.SlashCmdList) do
+		local i = 1
+		while self.G["SLASH_" .. key .. i] do
+			if self.G["SLASH_" .. key .. i]:lower() == command:lower() then
+				self:addonCall(handler, rest)
+				return true
+			end
+			i = i + 1
+		end
+	end
+	return false
 end
 
 -- SavedVariables as the client would write them on logout.
@@ -3964,12 +4043,16 @@ end
 -- "Quest", …) or nil. Starting creates the navigation frame if there is none and fires
 -- NAVIGATION_FRAME_CREATED; every change fires SUPER_TRACKING_CHANGED (QN:17-27). Stopping leaves the
 -- navigation frame in place with no valid screen position (in game it is destroyed some seconds later).
--- map is the target's map ID (default: the player's map). A tracked quest has the ID TRACKED_QUEST.
+-- map is the target's map ID (default: the player's map). A tracked quest has the ID TRACKED_QUEST. A
+-- tracked map pin is in the middle of its map unless the player has one on that map already.
 local TRACKED_QUEST = 101
 
 function World:superTrack(kind, map)
 	local frame = self.superTrackedFrame
 	self.tracked = kind and { kind = kind, map = map or self.playerMap, questID = kind == "Quest" and TRACKED_QUEST or nil }
+	if kind == "UserWaypoint" and not (self.pin and self.pin.uiMapID == self.tracked.map) then
+		self.pin = { uiMapID = self.tracked.map, position = { x = 0.5, y = 0.5 } }
+	end
 	self:blizzard(function()
 		if kind then
 			self.nav.valid = true
@@ -4518,6 +4601,7 @@ end
 -- (uiOrder 4 of the manager's order) is modelled, tracking the quests given (see trackerQuest).
 function World:enterWorld(quests)
 	self:fire("VARIABLES_LOADED")
+	self:login()
 	self:fire("PLAYER_ENTERING_WORLD")
 	self:blizzard(function()
 		local module = self:createTrackerModule({ name = "QuestObjectiveTracker", header = "Quests", uiOrder = 4,
