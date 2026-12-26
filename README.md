@@ -113,7 +113,7 @@ It's on by default. Turn it off by unchecking **Flight Timer** under **TinyTweak
 The times it starts with come from [InFlight](https://github.com/LudiusMaximus/InFlight) (MIT License; the notice is in `FlightTimes.lua`).
 
 ### Quality glow
-Adds a bright glow in the item's quality color around its icon, on top of the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
+Adds a bright glow in the item's quality color to its icon, just inside the thin border the game draws. It shows on uncommon and better items in your bags, bank and character window, and in most other windows that show items, such as loot, merchant, mail and quest rewards.
 
 It's on by default. Turn it off with **Show quality glow** on the **Items** tab of TinyTweaks settings.
 
@@ -151,7 +151,6 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 - The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
 - The flight timer doesn't snap to other frames in Edit Mode, and shows no preview line while you drag it.
 - The group loot roll windows draw their icons in their own way, so they get no quality glow.
-- While you search your bags, items that don't match are dimmed but keep the outer part of their quality glow.
 - **One price in tooltips** and TinyTweaks' own vendor price only take notice of addons that load before TinyTweaks, in alphabetical order, and that label their price in English or in the game's words.
 - Items in the profession windows, the item picked in the auction house, items shown inside another tooltip and the rewards for queueing in the group finder get no item details on their icons.
 - In the loot window, an item type too long to fit beside the price is cut off.

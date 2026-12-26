@@ -243,6 +243,9 @@
 	     the 39 px icon (IB.xml:165-200, Blizzard_UIPanels_Game/Vanilla/QuestInfo.xml:50). Blizzard colors
 	     a new one before positioning it (QuestInfo.lua:549-582). Inferred from a screenshot: until then
 	     the border's GetSize is that of its texture, 64 px.
+	     An ItemButton's icon is in BORDER and its stack count in ARTWORK (Shared/ItemButtonTemplate.xml:18-23),
+	     a quest reward's icon in BACKGROUND (IB.xml:171). Mail draws its icons in ARTWORK: the inbox as a
+	     texture (MailFrame.xml:88), a new mail's attachments as the button's normal texture (MailFrame.lua:1298).
 	 20. Loot window (Blizzard_UIPanels_Game/Mainline/LootFrame.lua, LF, and .xml). Its rows are pooled;
 	     one is created the first time it is needed and takes its Init from the mixin table then, so a
 	     post-hook on LootFrameItemElementMixin.Init made at load reaches every row. Item and currency
@@ -1033,6 +1036,9 @@ function World:buildMethods()
 		end,
 		GetTexture = function(o)
 			return st(o).texture
+		end,
+		GetDrawLayer = function(o)
+			return st(o).layer or "ARTWORK", st(o).sublevel or 0
 		end,
 		-- Records the four-value form (left, right, top, bottom) as given.
 		SetTexCoord = function(o, ...)
@@ -2025,6 +2031,8 @@ end
 function World:addItemButton(parent, size)
 	return self:blizzard(function()
 		local button = self:newWidget("Button", nil, parent or self.UIParent, true)
+		button.icon = self:newWidget("Texture", nil, button, true)
+		self.ws[button.icon].layer = "BORDER"
 		local border = self:newWidget("Texture", nil, button, true)
 		border:SetSize(size or 37, size or 37)
 		border:Hide()
@@ -2045,11 +2053,24 @@ end
 function World:addRewardButton()
 	local button = self:addItemButton(nil, 64)
 	return self:blizzard(function()
-		local icon = self:newWidget("Texture", nil, button, true)
+		local icon = button.icon
 		icon:SetSize(39, 39)
-		button.Icon = icon
+		self.ws[icon].layer = "BACKGROUND"
+		button.icon, button.Icon = nil, icon
 		button.IconBorder:SetPoint("TOPLEFT", icon)
 		button.IconBorder:SetPoint("BOTTOMRIGHT", icon)
+		return button
+	end)
+end
+
+-- A mail's button: in the inbox its icon is a texture in ARTWORK, where a new mail's attachment shows
+-- its icon as the button's normal texture and has no icon field (header, 19).
+function World:addMailButton(isNew)
+	local button = self:addItemButton()
+	return self:blizzard(function()
+		local icon = button.icon
+		self.ws[icon].layer = "ARTWORK"
+		button.icon, button.Icon = nil, not isNew and icon or nil
 		return button
 	end)
 end

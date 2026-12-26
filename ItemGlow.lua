@@ -1,11 +1,11 @@
 --[[
-	ItemGlow: a glow in the item's quality color around item icons, over the thin border Blizzard
-	draws. On by default; "Show quality glow" on the Items tab of the TinyTweaks settings window turns
-	it off.
+	ItemGlow: a glow in the item's quality color inside the thin border Blizzard draws on item icons.
+	On by default; "Show quality glow" on the Items tab of the TinyTweaks settings window turns it off.
 
 	  * Wherever Blizzard draws a quality border on an item button (bags, bank, character, inspect,
-	    loot, merchant, mail, trade, quest rewards...), the button gets one glow texture, centered on
-	    the border and in proportion to its size.
+	    loot, merchant, mail, trade, quest rewards...), the button gets one glow texture. It is brightest
+	    along the border and fades toward the middle of the icon. Two of its corners are held by the
+	    border's, so it never reaches outside, whatever size Blizzard gives the border and whenever.
 	  * The glow copies the border: its color, and whether it shows. White and gray borders (common
 	    items, read mail) get none, so only colored items stand out.
 	  * Every quality change on an item button ends in Blizzard's globals SetItemButtonBorder and
@@ -16,13 +16,12 @@
 	    that moment get their glow the next time Blizzard updates them.
 
 	Limitation: icons whose border Blizzard draws in another way, such as the group loot roll windows,
-	get no glow. Items a bag search dims keep the part of their glow outside the icon, because Blizzard
-	dims only the icon.
+	get no glow.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.itemGlow = { show = false }, absent while on.
 
 	Taint notes: post-hooks on the two globals and on the SetVertexColor and Hide widget methods of
-	borders with a glow, and reads of IconBorder and its color. TinyTweaks adds a texture to the
+	borders with a glow, and reads of IconBorder, its color and the icon's draw layer. TinyTweaks adds a texture to the
 	button, which no Blizzard code looks for, and keeps it in a local table, never in a field. It
 	never calls Blizzard's SetItemButton* functions. A texture isn't protected, so this applies in
 	combat too. The hooks are added at load, or when the setting is first turned on.
@@ -38,9 +37,10 @@ local M = {}
 table.insert(ns.modules, M)
 
 local TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
-local SCALE = 70 / 37 -- the texture's ring sits on the edge of a 37 px icon when drawn at 70 px
+-- The part of the 64 px texture that isn't empty: a square, brightest at its edge, that fades inward.
+local TEXTURE_BOX = { 14 / 64, 49 / 64, 15 / 64, 50 / 64 }
+local INSET = 1 -- from the border's edge, whose own texture leaves about as much empty
 local ALPHA = 0.8
-local DEFAULT_SIZE = 37 -- an item button's border, for one the client hasn't laid out yet
 
 local glows = {} -- a button's IconBorder → its glow
 local hooked = false
@@ -70,28 +70,22 @@ local function Refresh(border)
 	glow:SetShown(border:IsShown() and IsColored(r, g, b))
 end
 
--- A border stretched between two anchors gets its size from the region it covers. Until the button is
--- positioned, its own GetSize is its texture's, and Blizzard colors new quest rewards before that.
-local function SizeOf(button, border)
-	local region = border
-	while region ~= button and region:GetNumPoints() > 1 do
-		local _, covered = region:GetPoint(1)
-		region = covered or button
-	end
-	return region:GetSize()
+-- Above the button's icon and below its stack count, or just below the border where the icon is in the
+-- count's layer. A button without an icon field shows the item as its normal texture, in that layer too.
+local function LayerOf(button)
+	local icon = button.icon or button.Icon
+	local layer = icon and icon:GetDrawLayer()
+	return (layer == "BACKGROUND" or layer == "BORDER") and "ARTWORK" or "OVERLAY"
 end
 
 local function CreateGlow(button, border)
-	local width, height = SizeOf(button, border)
-	if width == 0 or height == 0 then
-		width, height = DEFAULT_SIZE, DEFAULT_SIZE
-	end
-	local glow = button:CreateTexture(nil, "ARTWORK", nil, -1) -- above the icon, below the stack count
+	local glow = button:CreateTexture(nil, LayerOf(button), nil, -1)
 	glow:SetTexture(TEXTURE)
+	glow:SetTexCoord(unpack(TEXTURE_BOX))
 	glow:SetBlendMode("ADD")
 	glow:SetAlpha(ALPHA)
-	glow:SetPoint("CENTER", border, "CENTER", 0, 0)
-	glow:SetSize(width * SCALE, height * SCALE)
+	glow:SetPoint("TOPLEFT", border, "TOPLEFT", INSET, -INSET)
+	glow:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", -INSET, INSET)
 	glows[border] = glow
 	hooksecurefunc(border, "SetVertexColor", Refresh)
 	hooksecurefunc(border, "Hide", Refresh)
@@ -173,7 +167,7 @@ local settings = {
 		{
 			kind = "toggle",
 			label = "Show quality glow",
-			tooltip = "Adds a bright glow in the quality color around the icons of uncommon and better items, in your bags and wherever else the game shows items.",
+			tooltip = "Adds a bright glow in the quality color inside the border of uncommon and better items, in your bags and wherever else the game shows items.",
 			default = true,
 			get = IsOn,
 			set = Toggle,
