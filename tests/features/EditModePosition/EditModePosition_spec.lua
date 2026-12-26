@@ -108,9 +108,17 @@ test("given_a_pin_made_before_tinytweaks_saw_it_when_selected_then_pinned_to_is_
 	end
 end)
 
+-- A frame that one of Blizzard's containers lines up while it is in its default position.
+local function managed()
+	return wow.frames.durability({ isInDefaultPosition = true, defaultPoint = wow.CENTER })
+end
+
 test("given_frames_that_cannot_take_an_offset_when_selected_then_the_reason_shows_and_the_rows_are_disabled", function()
+	local defaultBar = wow.frames.actionBar()
+	defaultBar.isInDefaultPosition = true -- Blizzard's action bar layout places it
 	local cases = {
-		{ wow.frames.target({ isInDefaultPosition = true }), "Default position", "Drag the frame once to use offsets." },
+		{ defaultBar, "Default position", "Drag the frame once to use offsets." },
+		{ managed(), "Default position", "Drag the frame once to use offsets." },
 		{ wow.frames.target({ anchorInfo2 = { point = "BOTTOMRIGHT", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 10, offsetY = 10 } }), "Two anchor points",
 			"This frame is stretched between two points; it has no single pin." },
 		{ wow.frames.target({ locked = true }), "Locked", "This frame can't be moved." },
@@ -133,7 +141,7 @@ end)
 
 test("given_a_frame_in_its_default_position_when_it_is_dragged_then_the_note_goes_and_the_panel_shrinks", function()
 	-- Given
-	local world, frame = setup(wow.frames.target({ isInDefaultPosition = true }))
+	local world, frame = setup(managed())
 	world:selectSystem(frame)
 	local position = world:findPanel("Position")
 	local note, height = world:findText(position, "Drag the frame once to use offsets."), position:GetHeight()
@@ -371,4 +379,55 @@ test("given_an_offset_when_blizzard_reapplies_the_layout_at_a_new_size_then_the_
 	local _, _, _, x, y = frame:GetPoint(1)
 	A.near(x * frame:GetScale(), 0)
 	A.near(y * frame:GetScale(), -220)
+end)
+
+-- The party frame as Blizzard places it by default, beside the raid frames' manager.
+local DEFAULT_ANCHOR = { point = "TOPLEFT", relativeTo = "CompactRaidFrameManager", relativePoint = "TOPRIGHT", offsetX = 0, offsetY = -7 }
+local function defaultParty(saved)
+	local world = wow.new({ saved = saved })
+	world:loadAddon()
+	world:newWidget("Frame", "CompactRaidFrameManager", world.UIParent, true)
+	local frame = world:addSystemFrame(wow.frames.party({ anchorInfo = DEFAULT_ANCHOR, isInDefaultPosition = true }))
+	return world, frame
+end
+
+test("given_the_party_frame_in_its_default_position_when_typing_an_offset_then_it_moves_and_stays_there", function()
+	-- Given
+	local world, frame = defaultParty()
+	world:selectSystem(frame)
+	A.eq(pinText(world), "Default position")
+	-- When
+	local _, xBox = row(world, "X Offset")
+	local _, yBox = row(world, "Y Offset")
+	world:typeInto(xBox, "30")
+	world:typeInto(yBox, "-20")
+	-- Then: from where Blizzard has it, which Blizzard's layout keeps
+	A.eq({ offset(frame) }, { 30, -27 })
+	A.truthy(frame.systemInfo.isInDefaultPosition, "still Blizzard's default position")
+	A.eq(frame.systemInfo.anchorInfo.offsetY, -7)
+	world:applyLayoutData({})
+	A.eq({ offset(frame) }, { 30, -27 }, "after Blizzard anchors it again")
+	local _, reloaded = defaultParty(world:saved() and { TinyTweaksDB = world:saved() })
+	A.eq({ offset(reloaded) }, { 30, -27 }, "after a reload")
+	-- And 0 puts it back
+	world:typeInto(xBox, "0")
+	world:typeInto(yBox, "0")
+	A.eq({ offset(frame) }, { 0, -7 })
+end)
+
+test("given_an_offset_from_the_default_position_when_the_frame_is_dragged_and_reset_then_the_offset_is_gone", function()
+	-- Given
+	local world, frame = defaultParty()
+	world:selectSystem(frame)
+	local _, xBox = row(world, "X Offset")
+	world:typeInto(xBox, "30")
+	-- When
+	world:dragSystem(frame, { point = "CENTER", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 40, offsetY = 0 })
+	-- Then
+	A.eq({ offset(frame) }, { 40, 0 })
+	A.eq(record(world, frame).x, 0)
+	-- And back at Blizzard's default position
+	world:state(frame).defaultPoint = DEFAULT_ANCHOR
+	world:resetToDefaultPosition(frame)
+	A.eq({ offset(frame) }, { 0, -7 })
 end)

@@ -6,6 +6,8 @@
 	unchanged. TinyTweaks stores an X/Y offset from the pin per layout and frame, and applies it after
 	Blizzard positions the frame. Offset 0/0 is exactly the pin.
 
+	  * A frame in its default position has a pin too if Blizzard keeps it there by its anchor alone: the
+	    party, raid, player, target and focus frames. Others need to be dragged once first.
 	  * Moving the frame in Edit Mode (drag, arrow keys) makes a new pin and resets the offset to 0.
 	  * The offset only applies while Blizzard's stored anchor still equals the pin it was made for;
 	    resetting or re-pinning the frame drops it.
@@ -48,9 +50,16 @@ local function GetRecords(create)
 	return layout.positions
 end
 
+-- Whether Blizzard places the frame by its stored anchor alone also in its default position (decision D26). It lines up
+-- managed frames in containers then, and works out where action bars go.
+local function KeepsDefaultAnchor(frame)
+	return frame.system == Enum.EditModeSystem.UnitFrame and not frame.isManagedFrame
+end
+
+-- Blizzard's anchor for the frame, the pin; nil when it doesn't have one that decides its place.
 local function GetAnchorInfo(frame)
 	local info = frame.systemInfo
-	if not info or info.isInDefaultPosition or info.anchorInfo2 or not info.anchorInfo then
+	if not info or info.anchorInfo2 or not info.anchorInfo or info.isInDefaultPosition and not KeepsDefaultAnchor(frame) then
 		return nil
 	end
 	return info.anchorInfo
@@ -184,6 +193,9 @@ end
 local function GetPinLabel(frame, anchorInfo)
 	local records = GetRecords(false)
 	local record = records and records[ns.SystemKey(frame)]
+	if frame.systemInfo.isInDefaultPosition then
+		return "Default position"
+	end
 	if record and record.label and SamePin(record.pin, anchorInfo) then
 		return record.label
 	end
@@ -243,7 +255,7 @@ local function GetBlockedReason(frame)
 	if frame.isLocked or not frame.systemInfo then
 		return "Locked", "This frame can't be moved."
 	end
-	if frame.systemInfo.isInDefaultPosition then
+	if frame.systemInfo.isInDefaultPosition and not KeepsDefaultAnchor(frame) then
 		return "Default position", "Blizzard positions this frame. Drag it once to pin it, then adjust the offset here.",
 			"Drag the frame once to use offsets."
 	end

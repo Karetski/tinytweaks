@@ -67,6 +67,8 @@ player can notice; development tooling and refactors don't belong here.
 - Number boxes in Edit Mode only take plain numbers, and the raid grid's spacing boxes take a decimal comma.
 - Renaming an Edit Mode layout keeps its typed values, offsets, raid group grid and flight timer. A copy of
   a layout gets them too, and deleting a layout removes them.
+- Position offset: the party, raid, player, target and focus frames can be offset from their default position,
+  without dragging them first.
 - Position offset: when a frame can't take an offset, the Position panel now says why below the sliders.
 - Raid group grid: with *Down*, Columns now steps through every count from 1 to 8 instead of
   jumping from 4 to 8. With 5 to 7 columns, the first columns hold one group more than the rest.
