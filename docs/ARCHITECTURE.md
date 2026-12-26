@@ -622,6 +622,14 @@ made; change an entry only by superseding it.
   much of the flight is left, so it is dropped. *Why:* it gives a
   countdown from the first flight without touching Blizzard's Edit Mode state.
 
+- **D21. Per-layout data follows its layout.** Storage is keyed by the layout's name (D5), because Blizzard
+  gives layouts no lasting ID. So a rename moves the data, a copy (saving changes to a preset included)
+  gets its own, a delete removes it, and an imported layout starts without any. `Core` notes the layouts
+  when Blizzard's manager opens the dialog for one of these, and compares them with the layouts at the next
+  save, in a post-hook on `PrepareSystemsForSave`. *Why:* that is the save's first step, so the data is in
+  place before the client applies the layouts; a post-hook on `RenameLayout` or `MakeNewLayout` runs after
+  the save, and could be too late.
+
 ## Sources
 
 - Chris Lattner, "LLVM", *The Architecture of Open Source Applications* (library-based

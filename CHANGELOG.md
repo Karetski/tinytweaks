@@ -59,6 +59,8 @@ player can notice; development tooling and refactors don't belong here.
   their larger size or lock the cast bar to the Player Frame.
 - A cast bar locked to the Player Frame no longer ends up over what shows below that frame.
 - Number boxes in Edit Mode only take plain numbers, and the raid grid's spacing boxes take a decimal comma.
+- Renaming an Edit Mode layout keeps its typed values, offsets, raid group grid and flight timer. A copy of
+  a layout gets them too, and deleting a layout removes them.
 - Raid group grid: with *Down*, Columns now steps through every count from 1 to 8 instead of
   jumping from 4 to 8. With 5 to 7 columns, the first columns hold one group more than the rest.
 - Raid group grid: the note at the bottom of the Group Layout panel no longer overlaps its border.

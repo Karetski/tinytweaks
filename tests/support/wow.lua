@@ -99,6 +99,9 @@
 	  8. MinimalSliderWithSteppers:Init sets the value before installing its OnValueChanged script, so
 	     the first Init fires nothing and a later Init fires through the previous script when the value
 	     changes (MinimalSlider.lua:126).
+	 8a. Layouts: renaming, copying, importing and deleting one each open a dialog from the manager
+	     (EM:1684-1712), change the manager's list, then SaveLayouts, whose first step is
+	     PrepareSystemsForSave (EM:1575-1668). Two layouts can't have the same name (EM:1290).
 	  9. Raid container, discrete mode: LayoutFrames hides what it flowed, re-adds only used groups
 	     (generating them on first use), flows at 3000x3000, sizes to its shown children, and resizes
 	     from the visible bounds one frame later (C:233-345, C:162-192). flowMaxPerLine is 5 in the
@@ -528,6 +531,7 @@ function wow.new(opts)
 		layoutType = opts.layoutType or world.Enum.EditModeLayoutType.Account,
 		layoutName = opts.layoutName or "Main",
 	}
+	world.layouts = { world.layout } -- every layout the client has; world.layout is the active one
 	world:buildMethods()
 	world:buildGlobals()
 	live[#live + 1] = world
@@ -2930,6 +2934,51 @@ function World:createEditMode()
 	self:defineMethod(manager, "GetActiveLayoutInfo", function()
 		return { layoutType = world.layout.layoutType, layoutName = world.layout.layoutName }
 	end, false)
+	self:defineMethod(manager, "GetLayouts", function() -- EM:1069
+		return world.layouts
+	end, false)
+	-- EM:1684-1712: each opens a dialog with the layout it is about; the new-layout one is for the active
+	-- layout unless told otherwise.
+	self:defineMethod(manager, "ShowNewLayoutDialog", function(_, info)
+		world.dialogLayout = info or world.layout
+	end, true)
+	self:defineMethod(manager, "ShowImportLayoutDialog", function()
+		world.dialogLayout = { layoutType = 0, layoutName = "", imported = true }
+	end, true)
+	for _, name in ipairs({ "ShowRenameLayoutDialog", "ShowDeleteLayoutDialog" }) do
+		self:defineMethod(manager, name, function(_, index)
+			world.dialogLayoutIndex = index
+		end, true)
+	end
+	-- EM:1655-1668: the manager prepares its frames, then hands the layouts to the client, which reports
+	-- them back with EDIT_MODE_LAYOUTS_UPDATED. Whether that comes before SaveLayouts returns isn't known;
+	-- here it does, which leaves an addon the least time.
+	self:defineMethod(manager, "PrepareSystemsForSave", function() end, true)
+	self:defineMethod(manager, "SaveLayouts", function(this)
+		this:PrepareSystemsForSave()
+		world:applyLayoutData({})
+	end, true)
+	-- EM:1575: reverts unsaved changes, adds the layout, saves and switches to it.
+	self:defineMethod(manager, "MakeNewLayout", function(this, info, layoutType, name)
+		world:applyLayoutData({})
+		info.layoutType, info.layoutName = layoutType, name
+		table.insert(world.layouts, info)
+		this:SaveLayouts()
+		world.layout = info
+		world:applyLayoutData({})
+	end, true)
+	self:defineMethod(manager, "RenameLayout", function(this, index, name) -- EM:1615, in place
+		world.layouts[index].layoutName = name
+		this:SaveLayouts()
+	end, true)
+	-- EM:1599. Without its active layout the client switches to a preset (assumed).
+	self:defineMethod(manager, "DeleteLayout", function(this, index)
+		local removed = table.remove(world.layouts, index)
+		if removed == world.layout then
+			world.layout = { layoutType = world.Enum.EditModeLayoutType.Preset, layoutName = "Modern" }
+		end
+		this:SaveLayouts()
+	end, true)
 	-- EM:1084-1109, EM:1790: the grid is a child frame, shown while "Show grid" is checked.
 	local grid = self:newWidget("Frame", nil, manager, true)
 	self.ws[grid].shown = false
@@ -4886,9 +4935,55 @@ function World:applyLayoutData(changes)
 	end)
 end
 
+function World:layoutIndex(name)
+	for i, layout in ipairs(self.layouts) do
+		if layout.layoutName == name then
+			return i
+		end
+	end
+end
+
+-- Switches to a layout, which is made first if there is none with that name.
 function World:switchLayout(name, layoutType, changes)
-	self.layout = { layoutName = name, layoutType = layoutType or self.Enum.EditModeLayoutType.Account }
+	local index = self:layoutIndex(name)
+	if not index then
+		index = #self.layouts + 1
+		self.layouts[index] = { layoutName = name, layoutType = layoutType or self.Enum.EditModeLayoutType.Account }
+	end
+	self.layout = self.layouts[index]
 	self:applyLayoutData(changes)
+end
+
+-- What the player does with a layout in Edit Mode's list: the dialog opens, then is accepted.
+function World:renameLayout(name, newName)
+	self:blizzard(function()
+		local index = self:layoutIndex(name)
+		self.manager:ShowRenameLayoutDialog(index, self.layouts[index])
+		self.manager:RenameLayout(self.dialogLayoutIndex, newName)
+	end)
+end
+
+function World:deleteLayout(name)
+	self:blizzard(function()
+		local index = self:layoutIndex(name)
+		self.manager:ShowDeleteLayoutDialog(index, self.layouts[index])
+		self.manager:DeleteLayout(self.dialogLayoutIndex)
+	end)
+end
+
+-- name = nil copies the active layout, as saving changes to a preset does.
+function World:copyLayout(name, newName, layoutType)
+	self:blizzard(function()
+		self.manager:ShowNewLayoutDialog(name and self.layouts[self:layoutIndex(name)])
+		self.manager:MakeNewLayout(deepcopy(self.dialogLayout), layoutType or self.Enum.EditModeLayoutType.Account, newName)
+	end)
+end
+
+function World:importLayout(newName)
+	self:blizzard(function()
+		self.manager:ShowImportLayoutDialog()
+		self.manager:MakeNewLayout({}, self.Enum.EditModeLayoutType.Account, newName)
+	end)
 end
 
 -- The settings dialog's Revert button (EM:407 RevertSystemChanges): one frame's saved systemInfo goes
