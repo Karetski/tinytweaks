@@ -54,9 +54,9 @@ local TOLERANCE = 2
 local PERK_NODE, PERK_SPEED = 110300, 1.2 -- Frequent Flier in the Adventure Legacy tree, from InFlight
 local SAMPLE = { name = "Destination", duration = 100, left = 60 }
 
-local HEIGHT = 16
+local HEIGHT = 11 -- Blizzard's cast bar's; its art gets blurry when drawn larger
+local TEXT_SCALE = 0.9 -- the small font at 9 points instead of 10
 local TOP_GAP = 70 -- from the top of the screen to the bar's center: above Edit Mode's window, which starts at 100
-local ART_SCALE = HEIGHT / 11 -- Blizzard's cast bar is 11 tall; its frame reaches 2 out of it, its background 1
 local FILL = "ui-castingbar-filling-standard" -- gold; shown gray and tinted with COLOR
 local COLOR = { 1, 0.5, 0.1 } -- orange
 local SECTION_HEIGHT = 90 -- of TinyTweaks' part of Edit Mode's window
@@ -461,11 +461,13 @@ local function CreateBar()
 	end)
 	bar:SetScript("OnDragStop", OnDragStop)
 	bar:Hide()
-	AddArt("ui-castingbar-background", "BACKGROUND", 2, ART_SCALE)
-	AddArt("ui-castingbar-frame", "ARTWORK", 4, 2 * ART_SCALE)
+	AddArt("ui-castingbar-background", "BACKGROUND", 2, 1)
+	AddArt("ui-castingbar-frame", "ARTWORK", 4, 2)
 
 	bar.Name = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	bar.Time = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	bar.Name:SetTextScale(TEXT_SCALE)
+	bar.Time:SetTextScale(TEXT_SCALE)
 	bar.Name:SetPoint("LEFT", 6, 0)
 	bar.Name:SetPoint("RIGHT", bar.Time, "LEFT", -6, 0)
 	bar.Name:SetJustifyH("LEFT")

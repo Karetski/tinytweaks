@@ -144,6 +144,26 @@ test("given_a_flight_when_the_bar_shows_then_it_is_orange_without_the_gold_of_bl
 	A.truthy(bar(world):IsStatusBarDesaturated(), "the art's own color is removed")
 end)
 
+test("given_the_bar_when_it_shows_then_blizzards_art_isnt_enlarged_and_the_text_fits", function()
+	-- Given: art drawn larger than Blizzard's cast bar, 11 tall, is blurry
+	local world = setup()
+	-- When
+	takeOff(world, CROSSROADS)
+	-- Then
+	A.eq(bar(world):GetHeight(), 11)
+	local art = 0
+	for _, obj in ipairs(world:descendants(bar(world))) do
+		local s = world:state(obj)
+		if s.kind == "Texture" and s.atlas then
+			art = art + 1
+			A.eq(s.scale, 1, s.atlas)
+		elseif s.kind == "FontString" and s.text then
+			A.truthy(s.textScale and s.textScale < 1, "smaller text")
+		end
+	end
+	A.eq(art, 2, "background and border")
+end)
+
 test("given_a_flight_longer_than_expected_when_time_runs_out_then_the_countdown_stays_at_zero", function()
 	-- Given
 	local world = setup()
@@ -645,7 +665,7 @@ test("given_the_grid_when_the_bar_is_dropped_near_its_lines_then_it_snaps_to_the
 	local world = setup()
 	world:setEditModeGrid(100)
 	-- When / Then: its center to both
-	A.eq({ dropAt(world, 203, -97) }, { 200, -100 })
+	A.eq({ dropAt(world, 203, -98) }, { 200, -100 })
 	A.truthy(world:findText(position(world), "Grid lines"))
 	-- Its left side, 110 from its center, to the line at 300; its height matches no line
 	A.eq({ dropAt(world, 413, -140) }, { 410, -140 })
@@ -659,21 +679,21 @@ test("given_the_grid_when_the_bar_is_dropped_near_its_lines_then_it_snaps_to_the
 end)
 
 test("given_a_scaled_bar_when_dropped_near_a_grid_line_then_its_side_on_screen_snaps", function()
-	-- Given: 330 wide and 24 tall at 150%
+	-- Given: 330 wide and 16.5 tall at 150%
 	local world = setup()
 	world:setEditModeGrid(100)
 	world:setEditMode(true)
 	selectBar(world)
 	world:typeInto(numberBox(world, "Scale"), "150")
 	-- When / Then: left side to the line at 100, top to the one at -100
-	A.eq({ dropAt(world, 268, -115) }, { 265, -112 })
+	A.eq({ dropAt(world, 268, -112) }, { 265, -108 })
 end)
 
 test("given_no_grid_when_the_bar_is_dropped_near_the_screens_center_or_edge_then_it_snaps_there", function()
 	-- Given
 	local world = setup()
 	-- When / Then
-	A.eq({ dropAt(world, 4, -3) }, { 0, 0 })
+	A.eq({ dropAt(world, 4, -2) }, { 0, 0 })
 	A.truthy(world:findText(position(world), "Screen center"))
 	A.eq({ dropAt(world, 205, 300) }, { 205, 300 }, "no grid line there")
 	A.truthy(world:findText(position(world), "Nothing (placed freely)"))
