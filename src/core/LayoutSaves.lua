@@ -234,6 +234,9 @@ local function FollowSaves()
 	if not HasMethods(manager, { "PrepareSystemsForSave", "GetLayouts" }) then
 		return
 	end
+	-- As Blizzard prepares its frames for the save it pins some again, which changes the layout's data before OnSave.
+	-- After a rename that must already be under the new name.
+	Draft.BeforeChange(MoveLayoutData)
 	hooksecurefunc(manager, "PrepareSystemsForSave", OnSave)
 	for method, note in pairs({ ShowRenameLayoutDialog = NoteLayouts, ShowDeleteLayoutDialog = NoteLayouts,
 		ShowImportLayoutDialog = NoteLayouts, ShowNewLayoutDialog = NoteCopiedLayout }) do

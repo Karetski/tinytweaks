@@ -378,6 +378,19 @@ test("given_unsaved_changes_when_the_layout_is_renamed_copied_or_deleted_then_th
 	renamed:renameLayout("Main", "Renamed")
 	A.truthy(layoutData(renamed, "1:Renamed").groupGrid)
 	A.isNil(layoutData(renamed))
+	-- Also with the raid frames moved, which Blizzard pins again during the save, under the new name
+	for _, unsaved in ipairs({ true, false }) do
+		renamed, target = open()
+		renamed:dragSystem(renamed.container, { point = "TOPLEFT", relativeTo = "UIParent", relativePoint = "TOPLEFT", offsetX = 20, offsetY = -150 })
+		changeAll(renamed, target)
+		if not unsaved then
+			renamed:saveEditMode()
+		end
+		renamed:renameLayout("Main", "Renamed")
+		local data = layoutData(renamed, "1:Renamed")
+		A.truthy(data.groupGrid and data.overrides and data.flightTimer and data.positions["3:5"])
+		A.isNil(layoutData(renamed))
+	end
 	-- A copy gets them, and the original goes back
 	local copied
 	copied, target = open()

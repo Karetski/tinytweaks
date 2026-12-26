@@ -61,6 +61,7 @@ ns.IsSameData = IsSame
 -- { key = the layout's, data = all its data as it would be stored, changed = whether there is something to save }, or nil.
 local draft
 local usesDrafts = false
+local beforeChange -- see Draft.BeforeChange
 local listeners = {}
 
 local Draft = {} -- for LayoutSaves.lua and the question about unsaved changes
@@ -69,6 +70,11 @@ ns.LayoutDraft = Draft
 -- Calls fn() after each change to the draft.
 function Draft.OnChanged(fn)
 	table.insert(listeners, fn)
+end
+
+-- Calls fn() before each change, to bring what is stored in line with a layout that has just been renamed.
+function Draft.BeforeChange(fn)
+	beforeChange = fn
 end
 
 function Draft.Enable()
@@ -117,6 +123,9 @@ function ns:GetLayoutDB()
 end
 
 local function Change(isFollowUp, fn, ...)
+	if beforeChange then
+		beforeChange()
+	end
 	local key = ns:GetLayoutKey()
 	if not key then
 		return
