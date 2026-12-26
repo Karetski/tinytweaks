@@ -91,7 +91,7 @@ local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Class
 local VALUE_WIDTH = 32 -- "100%" at the right end of the bar
 -- A group role's icon (PlayerFrame.lua, PartyMemberFrame.lua); "NONE" has none.
 local ROLE_ATLASES = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
--- The number settings: stored under `key`, whole numbers from min to max, absent at the default.
+-- The number settings: stored under `key`, whole numbers from min to max.
 local PADDING = { key = "padding", min = -100, max = 100, default = 2 }
 -- At its minimum a name keeps 40 pixels between the class and role icons.
 local WIDTH = { key = "width", min = 100, max = 300, default = 116 }
@@ -173,20 +173,13 @@ local IsSecret = ns.IsSecret
 
 -- Storage ---------------------------------------------------------------------------------------
 
-local function Get(key)
-	local db = ns.db.threatMeter
-	return db and db[key]
-end
-
--- Stores one value (nil clears it) and drops the table once nothing differs from the defaults.
-local function Set(key, value)
-	local db = ns.db.threatMeter or {}
-	db[key] = value
-	ns.db.threatMeter = next(db) ~= nil and db or nil
-end
+local Get, Set = ns.AccountSettings("threatMeter", {
+	enabled = true, side = DEFAULT_SIDE.key, padding = PADDING.default, rows = ROWS.default, width = WIDTH.default,
+	pets = true, roles = true,
+})
 
 local function IsEnabled()
-	return Get("enabled") ~= false
+	return Get("enabled")
 end
 
 local function GetSide()
@@ -195,19 +188,15 @@ end
 
 -- Within the setting's range, should a stored value be from a time the range was wider.
 local function GetNumber(spec)
-	local value = Get(spec.key)
-	if value == nil then
-		return spec.default
-	end
-	return math.max(spec.min, math.min(spec.max, value))
+	return math.max(spec.min, math.min(spec.max, Get(spec.key)))
 end
 
 local function IncludesPets()
-	return Get("pets") ~= false
+	return Get("pets")
 end
 
 local function ShowsRoles()
-	return Get("roles") ~= false
+	return Get("roles")
 end
 
 local function GetRowLimit()
@@ -678,8 +667,7 @@ end
 
 -- Settings ----------------------------------------------------------------------------------------
 
--- A number setting: stored under spec.key, absent at its default; apply() puts a new value into
--- effect.
+-- A number setting, stored under spec.key; apply() puts a new value into effect.
 local function NumberSetting(spec, label, tooltip, apply)
 	return {
 		kind = "number",
@@ -692,7 +680,7 @@ local function NumberSetting(spec, label, tooltip, apply)
 			return GetNumber(spec)
 		end,
 		set = function(value)
-			Set(spec.key, value ~= spec.default and value or nil)
+			Set(spec.key, value)
 			apply()
 		end,
 	}
@@ -705,11 +693,7 @@ local enable = {
 	default = true,
 	get = IsEnabled,
 	set = function(on)
-		if on then
-			Set("enabled", nil)
-		else
-			Set("enabled", false)
-		end
+		Set("enabled", on)
 		SetWatching(on)
 	end,
 }
@@ -738,8 +722,7 @@ settings = {
 				return GetSide().key
 			end,
 			set = function(key)
-				local side = SIDE_BY_KEY[key]
-				Set("side", side ~= DEFAULT_SIDE and key or nil)
+				Set("side", key)
 				Place()
 			end,
 		},
@@ -751,12 +734,7 @@ settings = {
 			default = true,
 			get = IncludesPets,
 			set = function(on)
-				-- Stored only while off: absent means the default, included.
-				if on then
-					Set("pets", nil)
-				else
-					Set("pets", false)
-				end
+				Set("pets", on)
 				Update()
 			end,
 		},
@@ -767,12 +745,7 @@ settings = {
 			default = true,
 			get = ShowsRoles,
 			set = function(on)
-				-- Stored only while off: absent means the default, shown.
-				if on then
-					Set("roles", nil)
-				else
-					Set("roles", false)
-				end
+				Set("roles", on)
 				Update()
 			end,
 		},
