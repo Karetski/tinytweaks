@@ -149,7 +149,7 @@ test("given_the_tracker_shown_when_compact_is_turned_on_then_it_is_compact_at_on
 	setCompact(world, true)
 	-- Then
 	assertCompact(world, reference)
-	A.eq(world:saved().questTracker, { completed = false, count = false })
+	A.eq(world:saved().questTracker, { completed = false, count = false, scroll = false })
 end)
 
 test("given_compact_on_when_it_is_turned_off_then_the_tracker_is_blizzards_again_at_once_and_after_a_layout", function()
@@ -160,7 +160,7 @@ test("given_compact_on_when_it_is_turned_off_then_the_tracker_is_blizzards_again
 	setCompact(world, false)
 	-- Then
 	assertBlizzards(world, reference)
-	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, scroll = false })
 	both({ world, reference }, function(w)
 		w:trackQuest(w.tracker.modules[1], "Lost Letters", 30)
 		w:nextFrame()
@@ -344,7 +344,7 @@ test("given_compact_on_when_completed_quests_is_not_turned_on_then_a_completed_q
 	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
 	A.eq(questHeight(world, "Lost Letters"), 32)
 	A.falsy(completedCheckbox(world):GetChecked())
-	A.eq(world:saved().questTracker, { completed = false, count = false })
+	A.eq(world:saved().questTracker, { completed = false, count = false, scroll = false })
 end)
 
 test("given_a_completed_quest_between_others_when_completed_quests_is_turned_on_then_only_its_title_is_left_and_the_rest_moves_up", function()
@@ -358,7 +358,7 @@ test("given_a_completed_quest_between_others_when_completed_quests_is_turned_on_
 	A.eq(questHeight(world, "A Fine Mess"), 30)
 	A.eq(questHeight(world, "Into the Woods"), 44)
 	assertShorterBy(world, reference, 18)
-	A.eq(world:saved().questTracker, { count = false })
+	A.eq(world:saved().questTracker, { count = false, scroll = false })
 end)
 
 test("given_completed_quests_compact_when_the_game_reloads_then_they_are_compact_from_the_start", function()
@@ -382,7 +382,7 @@ test("given_completed_quests_compact_when_it_is_turned_off_then_their_lines_and_
 	-- Then
 	A.eq(world:questLines("Lost Letters"), { "Ready for turn-in" })
 	assertBlizzards(world, reference)
-	A.eq(world:saved().questTracker, { completed = false, count = false })
+	A.eq(world:saved().questTracker, { completed = false, count = false, scroll = false })
 end)
 
 test("given_completed_quests_compact_when_the_whole_feature_is_turned_off_and_on_then_blizzards_tracker_returns_and_the_choice_is_kept", function()
@@ -674,7 +674,7 @@ test("given_quests_in_the_log_when_the_count_is_turned_on_then_the_quests_header
 	A.eq(countText(world), "12/40")
 	A.isNil(H.addonHeaderText(world, campaign.Header), "only the Quests header has it")
 	assertBlizzards(world, reference)
-	A.eq(world:saved().questTracker, { compact = false, completed = false })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, scroll = false })
 	-- When
 	world:setQuestLogCount(13)
 	-- Then
@@ -710,7 +710,7 @@ test("given_the_count_on_when_the_game_reloads_then_it_shows_from_the_start_and_
 	world:click(world:settingCheckbox("Map & Quests", COUNT_LABEL))
 	-- Then
 	A.isNil(countText(world))
-	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, scroll = false })
 end)
 
 test("given_the_count_on_when_compact_is_turned_on_and_off_then_the_count_stays", function()
@@ -724,7 +724,7 @@ test("given_the_count_on_when_compact_is_turned_on_and_off_then_the_count_stays"
 		-- Then
 		A.eq(countText(world), "7/40")
 	end
-	A.eq(world:saved().questTracker, { compact = false, completed = false })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, scroll = false })
 end)
 
 test("given_the_settings_window_when_hovering_the_quest_count_then_it_says_what_it_counts", function()
@@ -784,7 +784,7 @@ end
 -- A world with these quests that a player left with this saved data (default: only grouping is on).
 local function zonedWorld(quests, saved, atlases)
 	local world = wow.new({ saved = saved
-		or wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, zones = true } }) })
+		or wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, scroll = false, zones = true } }) })
 	for atlas, info in pairs(atlases or {}) do
 		world.atlases[atlas] = info
 	end
@@ -845,7 +845,7 @@ test("given_quests_in_two_zones_when_grouping_is_turned_on_then_they_are_under_t
 	-- Then
 	assertRows(world, GROUPED)
 	A.eq(questHeight(world, "Kobolds"), 46)
-	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, scroll = false, zones = true })
 end)
 
 test("given_grouping_on_when_the_game_lays_out_again_and_reloads_then_the_quests_stay_grouped", function()
@@ -914,7 +914,7 @@ test("given_the_player_in_the_last_zone_when_current_zone_first_is_turned_on_and
 	-- Then
 	assertRows(world, WESTFALL_FIRST)
 	A.eq(world:saved().questTracker,
-		{ compact = false, completed = false, count = false, zones = true, currentZoneFirst = true })
+		{ compact = false, completed = false, count = false, scroll = false, zones = true, currentZoneFirst = true })
 	-- When / Then: after a reload
 	local reloaded = wow.new({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
 	reloaded.zone = "Westfall"
@@ -924,7 +924,7 @@ test("given_the_player_in_the_last_zone_when_current_zone_first_is_turned_on_and
 	-- When / Then: off again
 	toggleCurrentFirst(world)
 	assertRows(world, GROUPED)
-	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, scroll = false, zones = true })
 end)
 
 test("given_grouping_off_when_hovering_current_zone_first_then_it_is_disabled_and_says_why", function()
@@ -1144,7 +1144,7 @@ test("given_grouping_on_when_a_zones_name_is_clicked_then_its_quests_collapse_an
 	A.eq(questHeight(world, "Kobolds"), 46)
 	A.eq(world:questLines("Kobolds"), { "0/1 objective" })
 	A.near(world:trackerBottom(), bottom, 0.01)
-	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, scroll = false, zones = true })
 end)
 
 test("given_a_collapsed_zone_when_a_quest_there_makes_progress_then_the_game_can_still_animate_it", function()
@@ -1459,7 +1459,7 @@ end)
 test("given_a_client_that_does_not_tell_a_quests_header_when_grouping_was_on_then_there_is_no_setting_and_the_tracker_is_blizzards", function()
 	-- Given
 	local world, reference = wow.new({ saved = wow.featuresOff({
-		questTracker = { compact = false, completed = false, count = false, zones = true } }) }), blizzardQuests(ZONED)
+		questTracker = { compact = false, completed = false, count = false, scroll = false, zones = true } }) }), blizzardQuests(ZONED)
 	rawset(world.G.C_QuestLog, "GetHeaderIndexForQuest", nil)
 	-- When
 	world:loadAddon()

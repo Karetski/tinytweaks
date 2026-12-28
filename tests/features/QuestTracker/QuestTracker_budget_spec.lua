@@ -173,9 +173,9 @@ end
 
 local ZONED = { { "Wolves", 32, zone = "Westfall" }, { "Kobolds", 32, zone = "Elwynn Forest" }, { "Candles", 32, zone = "Westfall" } }
 
-local function zonedWorld(zones)
-	local world = wow.new({ saved = zones ~= nil
-		and wow.featuresOff({ questTracker = { compact = false, completed = false, count = false, zones = zones } }) or nil })
+local function zonedWorld(zones, scroll)
+	local world = wow.new({ saved = zones ~= nil and wow.featuresOff({ questTracker = { compact = false, completed = false,
+		count = false, scroll = scroll or false, zones = zones } }) or nil })
 	if zones ~= nil then
 		world:loadAddon()
 	else
@@ -267,6 +267,35 @@ test("given_grouping_on_when_the_tracker_lays_out_again_and_again_then_a_quests_
 	-- Then
 	A.eq(lookups, 0)
 	A.eq(#contents.children, children)
+end)
+
+test("given_scrolling_on_when_all_quests_fit_then_a_layout_only_places_each_quest_once_more", function()
+	-- Given
+	local world, reference = zonedWorld(false, true), zonedWorld(nil)
+	-- When
+	local calls, expected = questCalls(world, questChange), questCalls(reference, questChange)
+	-- Then
+	expected.SetPoint = expected.SetPoint + 3
+	A.eq(calls, expected)
+end)
+
+test("given_a_full_tracker_when_the_wheel_turns_then_each_quest_is_placed_once_and_blizzard_lays_out_nothing", function()
+	-- Given
+	local world = zonedWorld(false, true)
+	world.ws[world.tracker].height = 170
+	questChange(world)
+	questChange(world)
+	local contents = world.ws[world.G.QuestObjectiveTracker.ContentsFrame]
+	local children = #contents.children
+	for _, delta in ipairs({ -1, 1, -1 }) do
+		-- When
+		local calls = questCalls(world, function(w)
+			A.truthy(w:turnWheel(w.tracker, delta))
+		end)
+		-- Then
+		A.eq(calls, { SetPoint = 3, ClearAllPoints = 0, SetHeight = 0, Show = 0, Hide = 0 })
+		A.eq(#contents.children, children)
+	end
 end)
 
 test("given_the_quest_count_when_the_quest_log_updates_without_a_new_count_then_its_text_isnt_set_again", function()

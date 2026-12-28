@@ -71,7 +71,7 @@ function M.ReadFromBlizzard()
 	end
 	for section in pairs(sections) do
 		ReadSection(section)
-		if not M.IsGrouped(section) then
+		if not M.IsPlaced(section) then
 			M.ReadHeight(section)
 		end
 	end
@@ -132,7 +132,7 @@ end
 
 local function ApplySection(section)
 	M.FitBlocks(section)
-	if M.IsGrouped(section) then
+	if M.IsPlaced(section) then
 		M.PlaceBlocks(section)
 	end
 	M.SizeSection(section)
@@ -156,7 +156,7 @@ function M.ApplyAll()
 end
 
 -- Blizzard hooks --------------------------------------------------------------------------------
--- While compact and grouping are off they make no widget call: TinyTweaks then leaves the tracker to
+-- While compact, scrolling and grouping are off they make no widget call: TinyTweaks then leaves the tracker to
 -- Blizzard.
 
 -- Blizzard anchored a header: keep the anchor, and divide its offsets by the scale.

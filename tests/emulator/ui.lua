@@ -50,6 +50,18 @@ function World:click(button)
 	self:runScript(button, "PostClick", "LeftButton", false)
 end
 
+-- Turns the mouse wheel over a region: 1 is a step up, -1 a step down. The frame in it that takes the wheel gets it,
+-- whatever takes clicks above or below that frame. Returns whether there was one; if not, the camera zooms.
+function World:turnWheel(region, delta)
+	for _, obj in ipairs(self:descendants(region)) do
+		if self.ws[obj].mouseWheel and obj:IsVisible() then
+			self:runScript(obj, "OnMouseWheel", delta)
+			return true
+		end
+	end
+	return false
+end
+
 -- Hovers a region and returns the tooltip lines it showed.
 function World:hover(region)
 	self:runScript(region, "OnEnter")

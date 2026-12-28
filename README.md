@@ -98,8 +98,13 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 
 **Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
+### Scrolling quests
+When not all your tracked quests fit in the objective tracker, turn the mouse wheel over the quests to scroll the "Quests" section, one quest at a time. A line such as "5 more" above or below the quests says how many are out of sight; click it to move further at once. While all quests fit, the mouse wheel zooms the camera as usual.
+
+It's on by default. Turn it off with **Scroll quests** on the **Map & Quests** tab of TinyTweaks settings. It works with or without the compact quest tracker and quests by zone.
+
 ### Quests by zone
-Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon. When the tracker is too short for all your tracked quests, the ones further up go first: a quest that's too long for the room left is skipped, and shorter ones below it still show.
+Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon. When the tracker is too short for all your tracked quests, you can scroll them. With **Scroll quests** off, the ones further up go first: a quest that's too long for the room left is skipped, and shorter ones below it still show.
 
 Click a zone's name to collapse its quests, and click it again to bring them back. A collapsed zone stays collapsed, on all your characters.
 
@@ -172,8 +177,8 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 ## Limitations
 - Raid frames are protected in combat. If the roster changes during combat, the affected groups use Blizzard's layout until combat ends.
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
-- The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then. The same goes for turning **Group quests by zone** on or off.
-- With **Group quests by zone** on and so many tracked quests that the gaps between them alone fill the tracker, the game picks which ones show. With a gamepad, you move through the quests in the game's order, including the ones you can't see because their zone is collapsed or they don't fit.
+- The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then. The same goes for turning **Scroll quests** or **Group quests by zone** on or off.
+- With so many tracked quests that the gaps between them alone fill the tracker, the game leaves some out, and you can't scroll to those. In a tracker of average height that takes about 30 quests. With a gamepad, you move through the quests in the game's order, including the ones you can't see because their zone is collapsed or they're scrolled out of sight.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
 - The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
 - The flight timer doesn't snap to other frames in Edit Mode.

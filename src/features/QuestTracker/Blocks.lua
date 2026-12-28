@@ -138,7 +138,7 @@ local function CutToRoom(text, line)
 	end
 end
 
--- Makes Blizzard count another height for a quest's title than its own, where grouping needs that.
+-- Makes Blizzard count another height for a quest's title than its own, where placing the quests needs that.
 local function CountTitle(title, block)
 	local full = title:GetHeight()
 	local counted = M.CountedTitleHeight(block, full)
@@ -200,13 +200,13 @@ local function OnTitleText(title, value)
 		M.Run(Unsize, title)
 	end
 	cut[block], titleHeights[block] = nil, nil
-	if value ~= "" and M.IsGrouped(block.parentModule) then
+	if value ~= "" and M.IsPlaced(block.parentModule) then
 		M.Run(CountTitle, title, block)
 	end
 end
 
 -- Blizzard set a line's text and measures it next. Anything cut from an earlier text is over, also while
--- compact and grouping are off. The same goes for other addons as for a title.
+-- everything is off. The same goes for other addons as for a title.
 local function OnLineText(text, value)
 	local line = lines[text]
 	local block = line.parentBlock
@@ -217,21 +217,20 @@ local function OnLineText(text, value)
 		M.Run(Unsize, text)
 	end
 	cut[line] = nil
-	local grouped = M.IsGrouped(block.parentModule)
-	if grouped and M.IsZoneCollapsed(M.ZoneOf(block)) then
+	local section = block.parentModule
+	if M.IsGrouped(section) and M.IsZoneCollapsed(M.ZoneOf(block)) then
 		M.Run(CutText, text, line, 0)
 	elseif M.IsCompletedCompact() then
 		M.Run(CutTurnInLine, text, line, value)
 	end
-	if grouped and not cut[line] then
+	if M.IsPlaced(section) and not cut[line] then
 		M.Run(CutToRoom, text, line)
 	end
 end
 
 -- Blizzard takes a line for a block, right before it sets the line's text.
 local function OnGetLine(block, key)
-	local grouped = M.IsGrouped(block.parentModule)
-	if grouped then
+	if M.IsPlaced(block.parentModule) then
 		M.TakeLineGap()
 	elseif not (M.IsCompletedCompact() and TURN_IN_LINES[key]) then
 		return
@@ -246,11 +245,11 @@ end
 -- Blizzard takes a block for a quest, right before it fills it. Other kinds of block have no
 -- SetPOIInfo. The sections share their blocks; a block's parentModule is the one that uses it now.
 function M.OnGetBlock(section, id, template)
-	if not M.IsCompletedCompact() and not M.IsGrouped(section) then
+	if not M.IsCompletedCompact() and not M.IsPlaced(section) then
 		return
 	end
 	local block = section:GetExistingBlock(id, template)
-	if block and M.IsGrouped(section) then
+	if block and M.IsPlaced(section) then
 		M.ReserveRoom(section, block)
 	end
 	if block and not blocks[block] and block.SetPOIInfo and block.HeaderText and type(block.GetLine) == "function" then
@@ -263,7 +262,7 @@ end
 
 -- Blizzard laid out a quest (or another kind of block) in a section, at its own height; it sizes the
 -- section after the last one. A block that didn't fit isn't used. This runs with only the headers
--- compact, or only grouping on, too: Blizzard reuses blocks, and FitBlock clears what a block gave up for an earlier quest.
+-- compact, or only scrolling or grouping on, too: Blizzard reuses blocks, and FitBlock clears what a block gave up for an earlier quest.
 function M.OnLayoutBlock(section, block)
 	M.NoteFilled(section, block)
 	if M.IsAdjusted(section) and block.used then

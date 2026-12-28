@@ -1,4 +1,5 @@
--- Quests under the name of their zone: which zone each is in, a row for each zone's name, and collapsing them.
+-- Placing the quests: the room Blizzard is to count so that it lays out all of them, and which of them go where. With
+-- grouping on that is under the name of their zone: which zone each is in, a row for each zone's name, and collapsing them.
 
 local _, ns = ...
 
@@ -15,15 +16,15 @@ local zoneNames = {} -- quest ID → the name of its zone
 local zones = {} -- the names of the zones in the tracker, in order
 local current -- the zone that comes first whatever its name, if any
 local zoneRows = {} -- their rows, a button each, made as more are needed
--- Quest block → what grouping takes off its section's height for it: all of it while it's out of sight, less
--- the room of the zone's row for the first one in a zone.
+-- Quest block → what placing the quests takes off its section's height for it: all of it while it's out of sight,
+-- less the room of a row TinyTweaks adds, which is counted with one of the blocks.
 local givenUp = {}
 local fixedHeights = {} -- quest ID → what Blizzard counted for it that can't be cut
 -- While Blizzard lays out quests, what it has yet to count at least: for the quests after this one, and for this one.
 local reserved, ownFixed = 0, 0
 local placedRoom = 0 -- the room for a section's quests when they were last placed
 local roomLeft = 0 -- while placing them: the room for those still to be placed
-local laidOut = false -- whether Blizzard has laid out quests since they were last grouped
+local laidOut = false -- whether Blizzard has laid out quests since they were last placed
 
 function M.GivenUp(block)
 	return givenUp[block] or 0
@@ -36,18 +37,25 @@ end
 
 -- Read ------------------------------------------------------------------------------------------
 
-function M.CanGroup()
-	return C_QuestLog ~= nil and type(C_QuestLog.GetHeaderIndexForQuest) == "function"
-		and type(C_QuestLog.GetInfo) == "function" and type(C_QuestLog.GetNumQuestWatches) == "function"
+function M.CanPlace()
+	return C_QuestLog ~= nil and type(C_QuestLog.GetNumQuestWatches) == "function"
 		and type(C_QuestLog.GetQuestIDForQuestWatchIndex) == "function"
 		and type(C_QuestLog.GetNumQuestObjectives) == "function"
-		and type(GetRealZoneText) == "function"
 end
 
--- The zone or category a quest's block belongs to, by its header in the quest log. Nil for other kinds of
--- block, such as the popup of an automatic quest.
+function M.CanGroup()
+	return C_QuestLog ~= nil and type(C_QuestLog.GetHeaderIndexForQuest) == "function"
+		and type(C_QuestLog.GetInfo) == "function" and type(GetRealZoneText) == "function"
+end
+
+-- Whether a block is a quest's. Other kinds, such as the popup of an automatic quest, have no SetPOIInfo.
+local function IsQuest(block)
+	return block.SetPOIInfo ~= nil
+end
+
+-- The zone or category a quest's block belongs to, by its header in the quest log. Nil for other kinds of block.
 function M.ZoneOf(block)
-	if not block.SetPOIInfo then
+	if not IsQuest(block) then
 		return nil
 	end
 	local name = zoneNames[block.id]
@@ -167,7 +175,7 @@ function M.ReserveRoom(section, block)
 		end
 	end
 	ownFixed = 0
-	if M.ZoneOf(block) then
+	if IsQuest(block) then
 		ownFixed = FixedHeight(block.id)
 		reserved = math.max(0, reserved - gap - ownFixed)
 	end
@@ -184,15 +192,19 @@ function M.RoomFor(block, above)
 	return section.availableHeight - section.contentsHeight + section.fromBlockOffsetY - above - ownFixed - reserved
 end
 
--- What Blizzard is to count for a quest's title of height `full`: the row of the zone too with the title of the
--- zone's first quest, almost nothing for a title in a collapsed zone, and never more than there is room for.
+-- What Blizzard is to count for a quest's title of height `full`: never more than there is room for. While grouped,
+-- the row of the zone too with the title of the zone's first quest, and almost nothing for a title in a collapsed zone.
 function M.CountedTitleHeight(block, full)
-	local section, zone = block.parentModule, M.ZoneOf(block)
-	local collapsed = M.IsZoneCollapsed(zone)
-	local counted = collapsed and M.LEAST_HEIGHT or full
-	if not HasZone(section, zone) then
-		-- The gap Blizzard counts for the quest is the row's while the quest is out of sight.
-		counted = counted + ZONE_HEIGHT * M.HeaderScale() + (collapsed and 0 or -section.fromBlockOffsetY)
+	local section = block.parentModule
+	local counted = full
+	if M.IsGrouped(section) then
+		local zone = M.ZoneOf(block)
+		local collapsed = M.IsZoneCollapsed(zone)
+		counted = collapsed and M.LEAST_HEIGHT or full
+		if not HasZone(section, zone) then
+			-- The gap Blizzard counts for the quest is the row's while the quest is out of sight.
+			counted = counted + ZONE_HEIGHT * M.HeaderScale() + (collapsed and 0 or -section.fromBlockOffsetY)
+		end
 	end
 	return math.max(M.LEAST_HEIGHT, math.min(counted, M.RoomFor(block, 0)))
 end
@@ -252,7 +264,7 @@ local function ZoneRow(section, i)
 end
 
 -- Hangs a quest's block or a zone's row from the one above it, or puts it at the top of the section.
-local function PlaceRow(section, row, above)
+function M.PlaceRow(section, row, above)
 	local scale = row:GetScale() -- a scaled frame's offsets scale with it
 	if above then
 		row:SetPoint("TOP", above, "BOTTOM", 0, section.fromBlockOffsetY / scale)
@@ -286,7 +298,29 @@ local function PlaceZoneRow(section, i, above)
 		row:SetScale(scale)
 	end
 	row:Show()
-	return PlaceRow(section, row, above)
+	return M.PlaceRow(section, row, above)
+end
+
+local function HideZoneRow(i)
+	if zoneRows[i] then
+		zoneRows[i]:Hide()
+	end
+end
+
+-- The room a quest takes, with the gap above it.
+local function QuestRoom(section, block)
+	return block.height - M.ShortenedBy(block) - section.fromBlockOffsetY
+end
+
+-- The room of a zone's row, with the gap above it.
+local function ZoneRowRoom(section)
+	return ZONE_HEIGHT * M.HeaderScale() - section.fromBlockOffsetY
+end
+
+-- Puts a quest out of sight, and off its section's height.
+local function PutAway(section, block)
+	block:SetPoint("TOP", section.ContentsFrame, "TOP", 0, OFF_SCREEN)
+	givenUp[block] = M.GivenUp(block) + QuestRoom(section, block)
 end
 
 -- A zone's row with the quests below it that fit; the others, and all of them while it's collapsed, are out of sight.
@@ -294,8 +328,7 @@ end
 local function PlaceZone(section, i, above)
 	local zone = zones[i]
 	local collapsed = M.IsZoneCollapsed(zone)
-	local gap = -section.fromBlockOffsetY
-	local rowRoom = ZONE_HEIGHT * M.HeaderScale() + gap
+	local rowRoom = ZoneRowRoom(section)
 	local hasRow = collapsed and TakeRoom(rowRoom)
 	if hasRow then
 		above = PlaceZoneRow(section, i, above)
@@ -305,32 +338,106 @@ local function PlaceZone(section, i, above)
 	while block do
 		if M.ZoneOf(block) == zone then
 			first = first or block
-			local height = block.height - M.ShortenedBy(block) + gap
-			if not collapsed and TakeRoom(height + (hasRow and 0 or rowRoom)) then
+			if not collapsed and TakeRoom(QuestRoom(section, block) + (hasRow and 0 or rowRoom)) then
 				if not hasRow then
 					hasRow = true
 					above = PlaceZoneRow(section, i, above)
 				end
-				above = PlaceRow(section, block, above)
+				above = M.PlaceRow(section, block, above)
 				givenUp[block] = 0
 			else
-				block:SetPoint("TOP", section.ContentsFrame, "TOP", 0, OFF_SCREEN)
-				givenUp[block] = height
+				PutAway(section, block)
 			end
 		end
 		block = block.nextBlock
 	end
 	if hasRow then
 		givenUp[first] = givenUp[first] - rowRoom
-	elseif zoneRows[i] then
-		zoneRows[i]:Hide()
+	else
+		HideZoneRow(i)
 	end
 	return above
 end
 
--- Hangs a section's quests from each other by zone, or in Blizzard's order while they aren't grouped.
-function M.PlaceBlocks(section)
+-- For Scroll.lua: the list a section's quests make when there is room for all of them. A row is a quest's block, or the
+-- index of a zone for the row with its name.
+
+-- Fills `rows` with the list, from the top. The quests of a collapsed zone aren't in it: they are put out of sight.
+function M.ListRows(section, rows)
+	for i = #rows, 1, -1 do
+		rows[i] = nil
+	end
 	local grouped = M.IsGrouped(section)
+	for i = 1, grouped and #zones or 1 do
+		local collapsed = false
+		if grouped then
+			collapsed = M.IsZoneCollapsed(zones[i])
+			table.insert(rows, i)
+		end
+		local block = section.firstBlock
+		while block do
+			if IsQuest(block) and (not grouped or M.ZoneOf(block) == zones[i]) then
+				if collapsed then
+					PutAway(section, block)
+				else
+					table.insert(rows, block)
+				end
+			end
+			block = block.nextBlock
+		end
+	end
+end
+
+-- Whether a row is the name of a zone with its quests below it.
+function M.IsExpandedZone(row)
+	return type(row) == "number" and not M.IsZoneCollapsed(zones[row])
+end
+
+-- How many quests a row stands for: its own, or those of a collapsed zone.
+function M.QuestsIn(section, row)
+	if type(row) ~= "number" then
+		return 1
+	end
+	local count = 0
+	if M.IsZoneCollapsed(zones[row]) then
+		local block = section.firstBlock
+		while block do
+			count = count + (M.ZoneOf(block) == zones[row] and 1 or 0)
+			block = block.nextBlock
+		end
+	end
+	return count
+end
+
+function M.RowRoom(section, row)
+	return type(row) == "number" and ZoneRowRoom(section) or QuestRoom(section, row)
+end
+
+-- Counts a row TinyTweaks adds in its section's height.
+function M.AddRoom(section, room)
+	givenUp[section.firstBlock] = M.GivenUp(section.firstBlock) - room
+end
+
+function M.ShowRow(section, row, above)
+	if type(row) == "number" then
+		M.AddRoom(section, ZoneRowRoom(section))
+		return PlaceZoneRow(section, row, above)
+	end
+	return M.PlaceRow(section, row, above)
+end
+
+function M.HideRow(section, row)
+	if type(row) == "number" then
+		HideZoneRow(row)
+	else
+		PutAway(section, row)
+	end
+end
+
+-- Hangs a section's quests from each other: those that fit, by zone while they are grouped, or all of them in
+-- Blizzard's order while TinyTweaks doesn't place them.
+function M.PlaceBlocks(section)
+	local placed, grouped = M.IsPlaced(section), M.IsGrouped(section)
 	for block in pairs(givenUp) do
 		givenUp[block] = nil
 	end
@@ -339,28 +446,31 @@ function M.PlaceBlocks(section)
 	local above
 	local block = section.firstBlock
 	while block do
-		if not grouped or not M.ZoneOf(block) then
-			above = PlaceRow(section, block, above)
+		if not placed or not IsQuest(block) then
+			above = M.PlaceRow(section, block, above)
 			roomLeft = roomLeft - block.height + section.fromBlockOffsetY
 		end
 		block = block.nextBlock
 	end
-	local shown = 0
 	if grouped then
 		ListZones(section)
-		shown = #zones
-		for i = 1, shown do
+	end
+	if M.IsScrolled(section) then
+		M.PlaceScrolled(section, above, roomLeft)
+	else
+		M.HideScrolling()
+		for i = 1, grouped and #zones or 0 do
 			above = PlaceZone(section, i, above)
 		end
 	end
-	for i = shown + 1, #zoneRows do
-		zoneRows[i]:Hide()
+	for i = (grouped and #zones or 0) + 1, #zoneRows do
+		HideZoneRow(i)
 	end
 end
 
 -- Blizzard laid out a quest at its own height: what it gives up is set again when the section's quests are placed.
 function M.NoteLaidOut(section, block)
-	laidOut = laidOut or M.IsGrouped(section)
+	laidOut = laidOut or M.IsPlaced(section)
 	givenUp[block] = nil
 	if block.cached then
 		reserved = math.max(0, reserved - block.height + section.fromBlockOffsetY)
@@ -369,63 +479,65 @@ end
 
 -- Blizzard is done with a quest's block in a layout, whether it fitted or not.
 function M.NoteFilled(section, block)
-	if M.IsGrouped(section) and M.ZoneOf(block) and not block.cached then
+	if M.IsPlaced(section) and IsQuest(block) and not block.cached then
 		NoteFixedHeight(block)
 	end
 end
 
 -- Places a section's quests if Blizzard has laid them out since they were last placed.
 function M.PlaceIfLaidOut(section)
-	if laidOut and M.IsGrouped(section) then
+	if laidOut and M.IsPlaced(section) then
 		laidOut = false
 		M.PlaceBlocks(section)
 	end
 end
 
-local function ArrangeZones(section)
+local function Arrange(section)
 	M.PlaceBlocks(section)
 	M.SizeSection(section)
 end
 
 -- Blizzard placed a section, as it does in every pass over the tracker, also when it didn't lay the section out.
 function M.PlaceIfRoomChanged(section)
-	if M.IsGrouped(section) and math.abs(Room(section) - placedRoom) > 0.5 then
-		M.Run(ArrangeZones, section)
+	if M.IsPlaced(section) and math.abs(Room(section) - placedRoom) > 0.5 then
+		M.Run(Arrange, section)
 	end
 end
 
-local function ArrangeAgain()
-	if M.IsGrouped(QuestObjectiveTracker) and M.IsFollowed(QuestObjectiveTracker) then
-		M.Run(ArrangeZones, QuestObjectiveTracker)
+function M.ArrangeAgain()
+	if M.IsPlaced(QuestObjectiveTracker) and M.IsFollowed(QuestObjectiveTracker) then
+		M.Run(Arrange, QuestObjectiveTracker)
 	end
 end
 
-function M.SetByZone(on)
-	M.Set("zones", on)
+-- Turns a setting on or off that has TinyTweaks place the quests.
+function M.SetPlacing(key, on)
 	local section = QuestObjectiveTracker
+	local wasAdjusted = M.IsAdjusted(section)
+	M.Set(key, on)
 	if not M.IsFollowed(section) then
 		return
 	end
-	if on and not M.IsCompact() then
+	if not wasAdjusted then
 		M.ReadHeight(section)
 	end
 	M.Run(M.FitBlocks, section)
-	M.Run(ArrangeZones, section)
+	M.Run(Arrange, section)
 end
 
 function M.SetCollapsedZones(collapsed)
 	M.Set("collapsed", collapsed)
-	ArrangeAgain()
+	M.ArrangeAgain()
 end
 
 function M.SetCurrentFirst(on)
 	M.Set("currentZoneFirst", on)
-	ArrangeAgain()
+	M.ArrangeAgain()
 end
 
 function M.OnZoneChanged()
 	if M.IsCurrentFirst() then
-		ArrangeAgain()
+		M.ArrangeAgain()
 	end
 end
 

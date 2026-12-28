@@ -35,6 +35,7 @@ src\features\QuestTracker\QuestTracker.lua
 src\features\QuestTracker\Sections.lua
 src\features\QuestTracker\Blocks.lua
 src\features\QuestTracker\Zones.lua
+src\features\QuestTracker\Scroll.lua
 src\features\QuestTracker\Count.lua
 src\features\WaypointMarker\WaypointMarker.lua
 src\features\Waypoints\Waypoints.lua

@@ -597,6 +597,9 @@ local function frameMethods(world, kit, region)
 		EnableMouse = function(o, enabled)
 			st(o).mouse = enabled
 		end,
+		EnableMouseWheel = function(o, enabled) -- apart from EnableMouse: clicks go through such a frame
+			st(o).mouseWheel = enabled
+		end,
 		SetMouseMotionEnabled = function(o, enabled)
 			st(o).mouseMotion = enabled
 		end,

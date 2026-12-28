@@ -82,3 +82,21 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   cut so that other quests get the room; the gaps (10 a quest, 4 a line) stay counted. Collapsed zones are
   account-wide like every setting in the window, by name. Known limit: a gamepad follows Blizzard's own list of
   quests, so it can select a quest of a collapsed zone, out of sight.
+
+- **D28. The quests scroll by whole quests, without a scroll frame.** Blizzard's tracker has no scrolling: it stops at
+  the first quest that doesn't fit. Real scrolling needs a frame that clips, and Blizzard's blocks can't be moved
+  into one of TinyTweaks' without breaking Blizzard's layout. Clipping the section's `ContentsFrame` is possible, but it starts
+  at the tracker's left edge, and the quests' icons stick out about 7 further, so they would lose their side. So
+  the list moves by whole quests with what D23 already does: Blizzard lays out all quests, TinyTweaks hangs the ones that
+  show from each other and places the others far above the screen. Nothing is cut off, a step costs one `SetPoint` a
+  quest, and no Blizzard code runs. The price is a gap at the end when the next quest is too long for it: unlike in
+  D23, shorter quests below don't fill the room, since a list that is scrolled through has to keep its order.
+  D23's rule stays for grouping with scrolling off.
+  Scrolling works without grouping too, because the quests that Blizzard leaves out are the reason for it; the quests then
+  keep Blizzard's order. It covers only the Quests section: sections below it get no room from Blizzard while the quests
+  fill the tracker, so there is nothing of theirs to scroll to.
+  The lines with the numbers take room from the quests, but only while some are out of sight, and they are the only sign
+  that there are more. A zone's name scrolls together with its first quest: a step that hides only the name would show no
+  more quests and leave the first one without it. The wheel is taken by a frame of TinyTweaks' over the quests, shown only
+  while there is something to scroll, so that the camera zooms as usual otherwise. It ignores clicks, which reach the
+  quests below it. That was checked in game, as the emulator doesn't model which frame is on top.

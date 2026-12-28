@@ -13,7 +13,7 @@ function wow.featuresOff(changes)
 		layouts = {},
 		threatMeter = { enabled = false },
 		petFrame = { buffs = false, castBar = false },
-		questTracker = { compact = false, completed = false, count = false },
+		questTracker = { compact = false, completed = false, count = false, scroll = false },
 		waypointMarker = { show = false },
 		itemGlow = { show = false },
 		lootInfo = { show = false, icons = false, tooltip = false, onePrice = false, level = false, price = false },

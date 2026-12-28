@@ -20,11 +20,12 @@ function H.addonHeaderText(world, header)
 	return s and { text = s.text, color = s.textColor } or nil
 end
 
--- The addon's own rows among a module's quests that the player sees: its zone names.
+-- The addon's own rows among a module's quests that the player sees: its zone names, and the lines that say how many
+-- quests there are to scroll to.
 function H.zoneHeaders(world, module)
 	local headers = {}
 	for _, child in ipairs(world.ws[module.ContentsFrame].children) do
-		if not world.ws[child].blizzard and child:IsVisible() then
+		if not world.ws[child].blizzard and child:IsVisible() and world:findKind(child, "FontString") then
 			headers[#headers + 1] = child
 		end
 	end

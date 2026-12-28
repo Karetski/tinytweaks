@@ -39,6 +39,12 @@
 	    numbers are the ones Blizzard's quest log shows (QuestLogQuests_ShowQuestCount in
 	    Camelot/QuestMapFrameUtils.lua).
 
+	  * "Scroll quests", on by default and independent of the others, lets the player scroll the quests of the Quests
+	    section with the mouse wheel while not all of them fit. The list moves by whole quests: the ones that show
+	    hang from each other, and the others are placed far above the screen, so nothing is cut off. A line above
+	    and below ("5 more") counts the quests that are out of sight, and a click on it moves the list by what fits.
+	    Popups of automatic quests stay above the list. The place in the list isn't stored. While all quests fit, the
+	    wheel zooms the camera as usual.
 	  * "Group quests by zone", off by default and independent of the others, puts the quests of the Quests
 	    section under the name of their zone. The zone is the header the quest is under in the quest log,
 	    so it can be a category too (a class, a dungeon). The zones are in alphabetical order, so they
@@ -52,9 +58,11 @@
 	  * A click on a zone's name collapses it or expands it. The blocks of a collapsed zone aren't
 	    hidden but placed far above the screen: Blizzard waits for the animations of finished objectives,
 	    which need a visible line, and a quest's item button and bars hang from its block, so they go along.
-	  * When not all quests fit, those further up in the tracker go first, whatever Blizzard's order: from the top, each
+	  * Grouped quests scroll by the same steps, and a zone's name goes out of sight together with its first quest.
+	    With scrolling off, those further up in the tracker go first, whatever Blizzard's order: from the top, each
 	    quest shows if there is room left for it, so a short one can show below a longer one that is left out.
-	    Blizzard stops at the first quest that doesn't fit, so it is made to lay out all of them: a post-hook
+	  * Blizzard stops at the first quest that doesn't fit, so with scrolling or grouping on it is made to lay out all of
+	    them: a post-hook
 	    on SetText changes the height of a text right before Blizzard measures it, as with completed quests.
 	    A text counts for no more than the room left, once what Blizzard counts in any case for the quests to
 	    come (gaps, bars, and the blocks of quests just turned in) is set aside. The title of a
@@ -66,12 +74,12 @@
 
 	Limitations: Blizzard still counts its own header sizes and the 4 above a hidden line, so a quest can be left
 	out a little before the tracker is full. It also counts the gaps between and inside all tracked quests: with so many
-	that the gaps alone fill the tracker, it leaves out quests in its own order. A gamepad moves through the
+	that the gaps alone fill the tracker, it leaves out quests in its own order, which can't be scrolled to. A gamepad moves through the
 	quests in Blizzard's order, those that are out of sight included.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = false?,
-	completed = false?, count = false?, zones = true?, currentZoneFirst = true?,
-	collapsed = { [zone name] = true }? }, each key absent while at its default (the first three on, zones and
+	completed = false?, count = false?, scroll = false?, zones = true?, currentZoneFirst = true?,
+	collapsed = { [zone name] = true }? }, each key absent while at its default (the first four on, zones and
 	currentZoneFirst off, no zone collapsed), the table absent while all are.
 
 	Taint notes: TinyTweaks only makes widget calls (SetScale, SetPoint, SetHeight, Show, Hide) on the
@@ -85,9 +93,10 @@
 	frame. ObjectiveTrackerFrame itself, an Edit Mode system frame whose SetPoint and SetScale are
 	Blizzard overrides, is never moved or scaled. The quest count is TinyTweaks' own font string on the
 	Quests header, a region that no Blizzard code walks, kept in a local; Blizzard's title isn't
-	touched. The zones' rows are TinyTweaks' own buttons on the Quests section's ContentsFrame, a plain
+	touched. The zones' rows and the lines for scrolling are TinyTweaks' own buttons on the Quests section's ContentsFrame, a plain
 	frame that lays nothing out by its children, so they show, hide and scale with the section; Blizzard
-	never anchors anything to them. Only gamepad navigation walks the children, to find the buttons it can
+	never anchors anything to them. So is the frame over the quests that takes the mouse wheel, which has no mouse
+	otherwise; Blizzard's tracker has no use for the wheel. Only gamepad navigation walks the children, to find the buttons it can
 	select. It expects addon frames there (Blizzard_GamepadSmartNavigation/Utility.lua reads what they hold
 	behind securecallfunction), so a gamepad can reach the zones' names. Blizzard clears a block's points
 	before it places it, and only hangs it from blocks it has already placed in the same layout, so the
@@ -95,8 +104,8 @@
 	is protected, so all of this applies in combat too.
 
 	Files, each with the hooks on what it keeps track of: Sections.lua has the headers and the sections' places and
-	heights, Blocks.lua the quests' blocks and the texts Blizzard measures, Zones.lua the grouping, and Count.lua
-	the quest count. This one has the settings and finds the tracker.
+	heights, Blocks.lua the quests' blocks and the texts Blizzard measures, Zones.lua the quests' places and their zones,
+	Scroll.lua the scrolling, and Count.lua the quest count. This one has the settings and finds the tracker.
 ]]
 
 local _, ns = ...
@@ -114,12 +123,13 @@ M.LEAST_HEIGHT = 1 -- of a text: the client has no less than a pixel, and 0 lets
 
 local LABEL = "Compact quest tracker"
 
-local canGroup = false -- whether the client tells a quest's zone
+local canPlace = false -- whether the client tells which quests are tracked
+local canGroup = false -- whether it tells a quest's zone too
 
 -- Storage ---------------------------------------------------------------------------------------
 
 local Get, Set = ns.AccountSettings("questTracker",
-	{ compact = true, completed = true, count = true, zones = false, currentZoneFirst = false })
+	{ compact = true, completed = true, count = true, scroll = true, zones = false, currentZoneFirst = false })
 M.Get, M.Set = Get, Set
 
 function M.IsCompact()
@@ -138,6 +148,10 @@ function M.IsCountOn()
 	return Get("count")
 end
 
+local function IsScrollChosen()
+	return Get("scroll")
+end
+
 local function IsByZone()
 	return Get("zones")
 end
@@ -151,9 +165,19 @@ function M.IsGrouped(section)
 	return canGroup and section == QuestObjectiveTracker and IsByZone()
 end
 
+-- Whether a section's quests scroll when not all of them fit.
+function M.IsScrolled(section)
+	return canPlace and section == QuestObjectiveTracker and IsScrollChosen()
+end
+
+-- Whether TinyTweaks decides which of a section's quests show, and where.
+function M.IsPlaced(section)
+	return M.IsGrouped(section) or M.IsScrolled(section)
+end
+
 -- Whether TinyTweaks changes a section's height.
 function M.IsAdjusted(section)
-	return M.IsCompact() or M.IsGrouped(section)
+	return M.IsCompact() or M.IsPlaced(section)
 end
 
 -- Runs fn(...) with TinyTweaks' own widget calls hidden from its hooks.
@@ -192,6 +216,17 @@ local count = { -- added only on a client that tells the numbers
 	end,
 }
 
+local scroll = { -- added only on a client that tells the tracked quests
+	kind = "toggle",
+	label = "Scroll quests",
+	tooltip = "Lets you scroll the quests in the tracker with the mouse wheel when not all of them fit. A line above or below them says how many more there are.",
+	default = true,
+	get = IsScrollChosen,
+	set = function(on)
+		M.SetPlacing("scroll", on)
+	end,
+}
+
 local byZone = { -- added only on a client that tells a quest's zone
 	kind = "toggle",
 	label = "Group quests by zone",
@@ -199,7 +234,7 @@ local byZone = { -- added only on a client that tells a quest's zone
 	default = false,
 	get = IsByZone,
 	set = function(on)
-		M.SetByZone(on)
+		M.SetPlacing("zones", on)
 	end,
 }
 
@@ -255,7 +290,8 @@ end
 -- Blizzard_ObjectiveTracker isn't load-on-demand, so it has loaded before TinyTweaks; its sections
 -- usually come later (FollowSection).
 function M:Init()
-	canGroup = M.CanGroup()
+	canPlace = M.CanPlace()
+	canGroup = canPlace and M.CanGroup()
 	ns:WhenLoaded("Blizzard_ObjectiveTracker", function()
 		if not HasTracker() then
 			return
@@ -273,6 +309,9 @@ function M:Init()
 		if M.HasQuestCount() then
 			table.insert(settings.controls, count)
 			ns:On("QUEST_LOG_UPDATE", M.UpdateCount)
+		end
+		if canPlace then
+			table.insert(settings.controls, scroll)
 		end
 		if canGroup then
 			table.insert(settings.controls, byZone)
