@@ -78,13 +78,16 @@ function World:queueLayoutData(changes)
 end
 
 -- A layout load, layout switch or Revert All (EM:1010 UpdateLayoutInfo): new systemInfo for every
--- frame, InitSystemAnchors, then UpdateSystems.
+-- frame, InitSystemAnchors, then UpdateSystems; the action bars are stacked last.
 function World:applyLayoutData(changes)
 	self:queueLayoutData(changes)
 	self:blizzard(function()
+		self.manager.layoutApplyInProgress = true
 		self.manager:InitSystemAnchors()
 		self.manager:UpdateSystems()
 		self.manager:SetHasActiveChanges(false) -- ClearActiveChangesFlags (EM:1034)
+		self.manager.layoutApplyInProgress = false
+		self.manager:UpdateActionBarPositions()
 	end)
 end
 

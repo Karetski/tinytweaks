@@ -28,7 +28,8 @@
 	    ClearAllPoints overrides, UpdateSystem, UpdateSystemSetting*, UpdateSystemSettingValue,
 	    ApplySystemAnchor, SnapToFrame, BreakFrameSnap, OnSystemPositionChange and the snap
 	    bookkeeping; on the manager and dialog UpdateSystems, InitSystemAnchors,
-	    OnSystemSettingChange, OnSystemPositionChange, UpdateRaidContainerFlow, AttachToSystemFrame,
+	    OnSystemSettingChange, OnSystemPositionChange, UpdateRaidContainerFlow, UpdateActionBarLayout,
+	    UpdateActionBarPositions, UpdateBottomActionBarPositions, UpdateRightActionBarPositions, AttachToSystemFrame,
 	    UpdateSettings, UpdateDialog, OnSettingValueChanged and RegisterSystemFrame; on the raid
 	    container and groups LayoutFrames and updateLayoutFunc; and the globals
 	    CompactRaidGroup_GenerateForGroup and ManageFramePositions; on the objective tracker and its
@@ -79,6 +80,7 @@ require("emulator.ui")
 require("emulator.edit_mode")
 require("emulator.edit_mode_player")
 require("emulator.edit_mode_frames")
+require("emulator.action_bars")
 require("emulator.raid_frames")
 require("emulator.navigation")
 require("emulator.flights")

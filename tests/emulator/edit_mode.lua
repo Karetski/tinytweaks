@@ -298,6 +298,7 @@ function World:createEditMode()
 		end
 	end, true)
 	self:createUnsavedChanges(manager)
+	self:createActionBarLayout(manager)
 	-- EM:1575: reverts unsaved changes, adds the layout, saves and switches to it.
 	self:defineMethod(manager, "MakeNewLayout", function(this, info, layoutType, name)
 		this:RevertAllChanges()
@@ -391,6 +392,7 @@ function World:createEditMode()
 			world.ws[frame].changed = true
 			this:SetHasActiveChanges(true)
 			info.isInDefaultPosition = false
+			this:UpdateActionBarLayout(frame)
 			if world.dialog then
 				world.dialog:UpdateDialog(frame)
 			end
@@ -594,7 +596,8 @@ function World:addSystemFrame(spec)
 	local displayInfo = {}
 	self:blizzard(function()
 		frame.system = system
-		frame.systemIndex = spec.index and Enum.EditModeUnitFrameSystemIndices[spec.index] or nil
+		local indices = spec.system == "ActionBar" and Enum.EditModeActionBarSystemIndices or Enum.EditModeUnitFrameSystemIndices
+		frame.systemIndex = spec.index and indices[spec.index] or nil
 		frame.systemNameString = spec.systemName or spec.name
 		frame.isLocked = spec.locked or nil
 		frame.isManagedFrame = spec.managed or nil
@@ -830,7 +833,8 @@ function World:addSystemFrame(spec)
 		end
 	end, true)
 	-- ET:350 ApplySystemAnchor: a managed frame in its default position is placed by its container;
-	-- otherwise the anchors from systemInfo at the frame's scale, through the overrides. The cast bar
+	-- otherwise the anchors from systemInfo at the frame's scale, through the overrides, except for an action bar that
+	-- Blizzard stacks (action_bars.lua). The cast bar
 	-- re-applies its size after anchoring (ET:1853).
 	self:defineMethod(frame, "ApplySystemAnchor", function(this)
 		local info = this.systemInfo
@@ -841,8 +845,15 @@ function World:addSystemFrame(spec)
 		else
 			this:ClearAllPoints()
 			local scale = this:GetScale()
-			for _, a in ipairs({ info.anchorInfo, info.anchorInfo2 }) do
-				this:SetPoint(a.point, a.relativeTo, a.relativePoint, a.offsetX / scale, a.offsetY / scale)
+			if world:isStackedBar(this) then
+				this:SetPoint("TOPLEFT", world.UIParent, "TOPLEFT", 0, 0)
+			else
+				for _, a in ipairs({ info.anchorInfo, info.anchorInfo2 }) do
+					this:SetPoint(a.point, a.relativeTo, a.relativePoint, a.offsetX / scale, a.offsetY / scale)
+				end
+			end
+			if world.manager then
+				world.manager:UpdateActionBarLayout(this)
 			end
 		end
 		if this.system == Enum.EditModeSystem.CastBar and this.UpdateSystemSettingBarSize then

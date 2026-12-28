@@ -36,6 +36,24 @@ local function unitFrame(name, index, extra)
 	return spec
 end
 
+local function anchor(point, relativePoint, offsetX, offsetY)
+	return { point = point, relativeTo = "UIParent", relativePoint = relativePoint, offsetX = offsetX, offsetY = offsetY }
+end
+
+-- Mainline/EditModePresetLayouts.lua with the Forever client's constants. Action Bar 1 hangs from the micro menu there.
+local DEFAULT_BARS = {
+	MainActionBar = { index = "MainBar", systemName = "Action Bar 1", anchor = anchor("BOTTOMRIGHT", "BOTTOM", -38.5, 2) },
+	MultiBarBottomLeft = { index = "Bar2", systemName = "Action Bar 2", anchor = anchor("BOTTOM", "BOTTOM", 0, 0) },
+	MultiBarBottomRight = { index = "Bar3", systemName = "Action Bar 3", anchor = anchor("BOTTOM", "BOTTOM", 0, 0) },
+	MultiBarRight = { index = "RightBar1", systemName = "Action Bar 4", anchor = anchor("RIGHT", "RIGHT", -5, -77),
+		width = 45, height = 562 },
+	MultiBarLeft = { index = "RightBar2", systemName = "Action Bar 5", anchor = anchor("RIGHT", "RIGHT", -5, -77),
+		width = 45, height = 562 },
+	MultiBar7 = { index = "ExtraBar3", systemName = "Action Bar 8", anchor = anchor("TOP", "CENTER", 0, -100) },
+	PetActionBar = { index = "PetActionBar", systemName = "Pet Bar", anchor = anchor("BOTTOM", "BOTTOM", 0, -4),
+		width = 318, height = 30 },
+}
+
 wow.frames = {
 	target = function(extra)
 		return unitFrame("TargetFrame", "Target", extra)
@@ -102,6 +120,16 @@ wow.frames = {
 				{ key = "IconSize", value = 100, min = 50, max = 200, step = 10 },
 				opacitySetting(),
 			},
+		}
+	end,
+	-- An action bar in its default position, as big as the client's with 12 buttons: MainActionBar, MultiBarBottomLeft
+	-- (Bar 2), MultiBarBottomRight (3), MultiBarRight (4), MultiBarLeft (5), MultiBar7 (8) or PetActionBar.
+	defaultBar = function(name)
+		local bar = assert(DEFAULT_BARS[name], "no spec of " .. tostring(name))
+		return {
+			name = name, system = "ActionBar", index = bar.index, systemName = bar.systemName, protected = true,
+			isInDefaultPosition = true, defaultPoint = bar.anchor, width = bar.width or 562, height = bar.height or 45,
+			settings = {},
 		}
 	end,
 	actionBar = function()

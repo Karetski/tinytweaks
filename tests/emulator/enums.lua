@@ -11,6 +11,8 @@ return function()
 			SwingTimer = 24,
 		},
 		EditModeUnitFrameSystemIndices = { Player = 1, Target = 2, Focus = 3, Party = 4, Raid = 5, Boss = 6, Arena = 7, Pet = 8 },
+		EditModeActionBarSystemIndices = { MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4, RightBar2 = 5, ExtraBar1 = 6, ExtraBar2 = 7,
+			ExtraBar3 = 8, StanceBar = 11, PetActionBar = 12, PossessActionBar = 13 },
 		EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Server = 3 },
 		EditModeSettingDisplayType = { Dropdown = 0, Checkbox = 1, Slider = 2 },
 		EditModeActionBarSetting = { Orientation = 0, NumRows = 1, NumIcons = 2, IconSize = 3, IconPadding = 4 },
