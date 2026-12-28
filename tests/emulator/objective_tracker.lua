@@ -33,8 +33,8 @@
 	    world.questLogCount and Constants.QuestLogConsts, changed by world:setQuestLogCount(). A block is
 	    anchored when Blizzard takes it, before it is filled, and again when it is added, each time after
 	    ClearAllPoints and only to a block already added in the same layout (OM:276-281, OM:422). Popups of
-	    automatic quests come before the quests and are blocks of another kind, without SetPOIInfo
-	    (Blizzard_AutoQuestPopUpTracker.lua:16-81). The block of a quest that is turned in stays, as it was last laid
+	    automatic quests come before the quests and are blocks of another kind, without SetPOIInfo, from GetBlock with a
+	    template of their own (Blizzard_AutoQuestPopUpTracker.lua:16-81). The block of a quest that is turned in stays, as it was last laid
 	    out, until its animation ends, although the quest is no longer tracked: a layout puts it back before the
 	    quest that followed it, or at the end (OM:660-755), without GetBlock. A quest's header in the quest log
 	    (GetHeaderIndexForQuest, then GetInfo's title; QuestMapFrame.lua:1273) names its zone or
@@ -49,6 +49,7 @@ local wow = require("emulator.base")
 local World = wow.World
 
 local TRACKER_BASE_TOP_PADDING = 38 -- OC:15, a file local
+local POPUP_TEMPLATE = "AutoQuestPopUpBlockTemplate"
 local QUEST_TITLE_HEIGHT = 14 -- one line of text
 local QUEST_LINE_SPACING = 4 -- OM lineSpacing
 
@@ -276,10 +277,14 @@ function World:createTrackerModule(spec)
 	-- OM:254 GetBlock: the quest's block, kept while the quest is shown, or one from the pool that all modules
 	-- share (ObjectiveTrackerManager.lua:61-84), reset and anchored before it is filled.
 	local used, free = {}, self.trackerFreeBlocks
-	self:defineMethod(module, "GetExistingBlock", function(_, id) -- OM:287
-		return used[id]
+	local popupBlocks, popupBlock = {}, nil -- by ID; popups have a template of their own
+	self:defineMethod(module, "GetExistingBlock", function(_, id, template) -- OM:287
+		return (template == POPUP_TEMPLATE and popupBlocks or used)[id]
 	end)
-	self:defineMethod(module, "GetBlock", function(this, id)
+	self:defineMethod(module, "GetBlock", function(this, id, template)
+		if template == POPUP_TEMPLATE then
+			return popupBlock(id)
+		end
 		local b = used[id] or table.remove(free)
 		if not b then
 			b = world:newWidget("Frame", nil, this.ContentsFrame, true)
@@ -462,17 +467,16 @@ function World:createTrackerModule(spec)
 
 	-- The block of an automatic quest's popup, 68 tall (Blizzard_AutoQuestPopUpTracker.lua:16-81). It comes
 	-- before the quests, and has no title of its own kind, no SetPOIInfo and no lines.
-	local popupBlocks = {}
-	local function popupBlock(title)
-		local b = popupBlocks[title]
+	popupBlock = function(id)
+		local b = popupBlocks[id]
 		if not b then
 			b = world:newWidget("Frame", nil, module.ContentsFrame, true)
 			world:bset(b, "usedLines", {})
 			world:bset(b, "isPopup", true)
 			world:bset(b, "height", 68)
-			world:bset(b, "id", title .. "COMPLETE")
-			world.ws[world:newWidget("FontString", nil, b, true)].text = title
-			popupBlocks[title] = b
+			world:bset(b, "id", id)
+			world.ws[world:newWidget("FontString", nil, b, true)].text = id:gsub("COMPLETE$", "")
+			popupBlocks[id] = b
 			module.blocks[#module.blocks + 1] = b
 		end
 		anchorBlock(b)
@@ -484,8 +488,9 @@ function World:createTrackerModule(spec)
 		b:Hide()
 	end
 	for _, title in ipairs(this.popups) do
-		local isNew = not popupBlocks[title]
-		local b = popupBlock(title)
+		local id = title .. "COMPLETE"
+		local isNew = not popupBlocks[id]
+		local b = this:GetBlock(id, POPUP_TEMPLATE)
 		this:LayoutBlock(b)
 		if isNew then -- AutoQuestPopUpTracker.lua:27, SlideIn: sizes the module before its quests are laid out
 			b:SetHeight(0)
