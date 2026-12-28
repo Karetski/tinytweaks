@@ -6,8 +6,11 @@
 	unchanged. TinyTweaks stores an X/Y offset from the pin per layout and frame, and applies it after
 	Blizzard positions the frame. Offset 0/0 is exactly the pin.
 
-	  * A frame in its default position has a pin too if Blizzard keeps it there by its anchor alone: the
-	    party, raid, player, target and focus frames. Others need to be dragged once first.
+	  * In their default position, the party, raid, player, target and focus frames and the action bars have a pin
+	    too. Other frames need to be dragged once first.
+	  * Blizzard stacks most action bars that are in their default position, again each time one is shown or resized. The
+	    offset counts from the bar's place in the stack and is applied again after that. In combat that has to wait: the bar
+	    is without its offset until combat ends.
 	  * Moving the frame in Edit Mode (drag, arrow keys) makes a new pin and resets the offset to 0.
 	  * The offset only applies while Blizzard's stored anchor still equals the pin it was made for;
 	    resetting or re-pinning the frame drops it.
@@ -51,16 +54,23 @@ local function StoreRecord(layout, key, record)
 	layout.positions = next(records) and records or nil
 end
 
--- Whether Blizzard places the frame by its stored anchor alone also in its default position (decision D26). It lines up
--- managed frames in containers then, and works out where action bars go.
-local function KeepsDefaultAnchor(frame)
-	return frame.system == Enum.EditModeSystem.UnitFrame and not frame.isManagedFrame
+-- Whether the frame takes an offset in its default position too (decision D26). Blizzard lines up managed frames in
+-- containers then.
+local function HasDefaultPin(frame)
+	return (frame.system == Enum.EditModeSystem.UnitFrame or frame.system == Enum.EditModeSystem.ActionBar)
+		and not frame.isManagedFrame
 end
 
--- Blizzard's anchor for the frame, the pin; nil when it doesn't have one that decides its place.
+-- Whether Blizzard's stacking of the action bars decides the frame's place now, instead of its stored anchor.
+local function IsStacked(frame)
+	return frame.system == Enum.EditModeSystem.ActionBar and frame:IsInDefaultPosition()
+		and (EditModeUtil:IsRightAnchoredActionBar(frame) or EditModeUtil:IsBottomAnchoredActionBar(frame))
+end
+
+-- Blizzard's anchor for the frame, the pin; nil when it doesn't have one.
 local function GetAnchorInfo(frame)
 	local info = frame.systemInfo
-	if not info or info.anchorInfo2 or not info.anchorInfo or info.isInDefaultPosition and not KeepsDefaultAnchor(frame) then
+	if not info or info.anchorInfo2 or not info.anchorInfo or info.isInDefaultPosition and not HasDefaultPin(frame) then
 		return nil
 	end
 	return info.anchorInfo
@@ -97,22 +107,26 @@ end
 
 -- Applying -------------------------------------------------------------------------------
 
-local moved = setmetatable({}, { __mode = "k" }) -- frames that are away from their pin now → true
+local moved = setmetatable({}, { __mode = "k" }) -- frames that are away from their pin now → by how much, { x, y }
 
--- Puts the frame at its pin plus the offset. Blizzard's anchor (the pin) must already be applied.
+-- Puts the frame at its pin plus the offset. Blizzard must already have placed it.
 local function MoveToOffset(frame, anchorInfo, dx, dy)
 	if frame:GetNumPoints() ~= 1 then
 		return
 	end
-	local point, relativeTo, relativePoint = frame:GetPoint(1)
-	if point ~= anchorInfo.point or relativePoint ~= anchorInfo.relativePoint then
-		return
-	end
+	local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
 	-- anchorInfo offsets are at 1.0 scale; the frame's point offsets are in its own scale.
 	local scale = frame:GetScale()
+	local pinX, pinY = anchorInfo.offsetX, anchorInfo.offsetY
+	if IsStacked(frame) then
+		local offset = moved[frame]
+		pinX, pinY = x * scale - (offset and offset.x or 0), y * scale - (offset and offset.y or 0)
+	elseif point ~= anchorInfo.point or relativePoint ~= anchorInfo.relativePoint then
+		return
+	end
 	local setPoint = frame.SetPointBase or frame.SetPoint
-	setPoint(frame, point, relativeTo, relativePoint, (anchorInfo.offsetX + dx) / scale, (anchorInfo.offsetY + dy) / scale)
-	moved[frame] = (dx ~= 0 or dy ~= 0) or nil
+	setPoint(frame, point, relativeTo, relativePoint, (pinX + dx) / scale, (pinY + dy) / scale)
+	moved[frame] = (dx ~= 0 or dy ~= 0) and { x = dx, y = dy } or nil
 end
 
 -- After Blizzard anchored the frame. Without an offset it is where it belongs: Blizzard doesn't always
@@ -247,8 +261,10 @@ local function HookSystemFrame(frame)
 	end
 	hookedFrames[frame] = true
 	hooksecurefunc(frame, "ApplySystemAnchor", function(self)
-		moved[self] = nil
-		ApplyOffset(self)
+		if not IsStacked(self) then -- the hooks on the stacking see to those
+			moved[self] = nil
+			ApplyOffset(self)
+		end
 	end)
 	if type(frame.SnapToFrame) == "function" then
 		hooksecurefunc(frame, "SnapToFrame", OnSnapToFrame)
@@ -259,6 +275,22 @@ local function HookSystemFrame(frame)
 	ApplyOffset(frame) -- it may already be positioned (addon loaded after Edit Mode set it up)
 end
 
+-- After Blizzard stacked the bars that getBars returns, with a manager's method: the shown ones in their default
+-- position are at their place in the stack now, without an offset.
+local function HookStacking(method, getBars)
+	hooksecurefunc(EditModeManagerFrame, method, function(manager)
+		if not next(moved) and not GetRecords() or not manager:IsInitialized() or manager.layoutApplyInProgress then
+			return
+		end
+		for _, bar in ipairs(getBars(manager)) do
+			if bar.system == Enum.EditModeSystem.ActionBar and bar:IsShown() and bar:IsInDefaultPosition() then
+				moved[bar] = nil
+				ApplyOffset(bar)
+			end
+		end
+	end)
+end
+
 -- Panel -------------------------------------------------------------------------------------
 
 -- Why a frame can't take an offset: in a word or two, explained, and what to do about it if that is something else.
@@ -267,7 +299,7 @@ local function GetBlockedReason(frame)
 	if frame.isLocked or not frame.systemInfo then
 		return "Locked", "This frame can't be moved."
 	end
-	if frame.systemInfo.isInDefaultPosition and not KeepsDefaultAnchor(frame) then
+	if frame.systemInfo.isInDefaultPosition and not HasDefaultPin(frame) then
 		return "Default position", "Blizzard positions this frame. Drag it once to pin it, then adjust the offset here.",
 			"Drag the frame once to use offsets."
 	end
@@ -318,6 +350,12 @@ end
 function M:Init()
 	ns:WhenLoaded("Blizzard_EditMode", function()
 		ns:ForEachSystemFrame(HookSystemFrame)
+		HookStacking("UpdateBottomActionBarPositions", function()
+			return EditModeUtil:GetBottomActionBars()
+		end)
+		HookStacking("UpdateRightActionBarPositions", function(manager)
+			return manager:GetRightActionBars()
+		end)
 		ns:AddFramePart(function(frame)
 			return "positions", ns.SystemKey(frame)
 		end, function(frame)

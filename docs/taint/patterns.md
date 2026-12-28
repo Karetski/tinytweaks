@@ -42,6 +42,9 @@ Blizzard overrides `SetPoint` on system frames; calling the override runs Blizza
 from addon code. Anchor offsets in `anchorInfo` are at scale 1.0; divide by
 `frame:GetScale()`. Live example: `ApplyOffset` in `EditModePosition.lua`.
 
+Action bars in their default position are placed by the manager's `UpdateBottomActionBarPositions` and
+`UpdateRightActionBarPositions` instead: post-hook those and count from the point the bar has then (`HookStacking`).
+
 ## Defer protected work until combat ends
 
 ```lua

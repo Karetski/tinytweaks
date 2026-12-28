@@ -114,10 +114,7 @@ local function managed()
 end
 
 test("given_frames_that_cannot_take_an_offset_when_selected_then_the_reason_shows_and_the_rows_are_disabled", function()
-	local defaultBar = wow.frames.actionBar()
-	defaultBar.isInDefaultPosition = true -- Blizzard's action bar layout places it
 	local cases = {
-		{ defaultBar, "Default position", "Drag the frame once to use offsets." },
 		{ managed(), "Default position", "Drag the frame once to use offsets." },
 		{ wow.frames.target({ anchorInfo2 = { point = "BOTTOMRIGHT", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 10, offsetY = 10 } }), "Two anchor points",
 			"This frame is stretched between two points; it has no single pin." },
@@ -430,4 +427,142 @@ test("given_an_offset_from_the_default_position_when_the_frame_is_dragged_and_re
 	world:state(frame).defaultPoint = DEFAULT_ANCHOR
 	world:resetToDefaultPosition(frame)
 	A.eq({ offset(frame) }, { 0, -7 })
+end)
+
+-- Action bars in their default position, where Blizzard stacks them; returns them in the order of the names.
+local function defaultBars(names, saved)
+	local world = wow.new({ saved = saved })
+	world:loadAddon()
+	local bars = {}
+	for i, name in ipairs(names) do
+		bars[i] = world:addSystemFrame(wow.frames.defaultBar(name))
+	end
+	return world, unpack(bars)
+end
+
+local function typeOffset(world, frame, x, y)
+	world:selectSystem(frame)
+	local _, xBox = row(world, "X Offset")
+	local _, yBox = row(world, "Y Offset")
+	world:typeInto(xBox, tostring(x))
+	world:typeInto(yBox, tostring(y))
+end
+
+test("given_an_action_bar_in_its_default_position_when_typing_an_offset_then_it_moves_and_stays_there", function()
+	local cases = {
+		{ "MainActionBar", { -38.5, 2 } },
+		{ "MultiBarBottomLeft", { 22, 49 } }, -- above Action Bar 1
+		{ "MultiBarBottomRight", { 606, 49 } },
+		{ "PetActionBar", { 30, 98 } }, -- above Action Bar 2
+		{ "MultiBarRight", { -5, -77 } },
+		{ "MultiBarLeft", { -55, -77 } }, -- left of Action Bar 4
+		{ "MultiBar7", { 0, -100 } }, -- in no stack
+	}
+	local names = {}
+	for i, case in ipairs(cases) do
+		names[i] = case[1]
+	end
+	for _, case in ipairs(cases) do
+		-- Given
+		local name, default = case[1], case[2]
+		local world = defaultBars(names)
+		local bar = world.G[name]
+		world:setEditMode(true)
+		world:selectSystem(bar)
+		A.eq(pinText(world), "Default position", name)
+		A.eq({ offset(bar) }, default, name .. ": where Blizzard puts it")
+		-- When
+		typeOffset(world, bar, 10, -20)
+		-- Then
+		local moved = { default[1] + 10, default[2] - 20 }
+		A.eq({ offset(bar) }, moved, name)
+		A.truthy(bar.systemInfo.isInDefaultPosition, name .. ": still Blizzard's default position")
+		for i, other in ipairs(cases) do
+			if other[1] ~= name then
+				A.eq({ offset(world.G[other[1]]) }, cases[i][2], other[1] .. " stays when " .. name .. " moves")
+			end
+		end
+		world:blizzard(function()
+			world.manager:UpdateActionBarPositions()
+			world.manager:UpdateActionBarPositions()
+		end)
+		A.eq({ offset(bar) }, moved, name .. ": after Blizzard stacks the bars again")
+		world:saveEditMode()
+		world:applyLayoutData({})
+		A.eq({ offset(bar) }, moved, name .. ": after saving and a layout update")
+		A.eq(bar:GetNumPoints(), 1, name)
+		-- And after a reload
+		local reloaded = defaultBars(names, { TinyTweaksDB = world:saved() })
+		A.eq({ offset(reloaded.G[name]) }, moved, name .. ": after a reload")
+		-- And 0 puts it back
+		typeOffset(world, bar, 0, 0)
+		A.eq({ offset(bar) }, default, name .. ": back at 0")
+	end
+end)
+
+test("given_an_offset_action_bar_when_the_bars_below_it_change_then_it_keeps_its_offset_from_its_new_place", function()
+	-- Given: an offset as tall as a bar of the stack
+	local world, _, bar2, pet = defaultBars({ "MainActionBar", "MultiBarBottomLeft", "PetActionBar" })
+	typeOffset(world, pet, 0, 49)
+	A.eq({ offset(pet) }, { 30, 147 })
+	-- When
+	world:setBarShown(bar2, false)
+	-- Then
+	A.eq({ offset(pet) }, { 30, 98 })
+	world:setBarShown(bar2, true)
+	A.eq({ offset(pet) }, { 30, 147 })
+end)
+
+test("given_an_offset_action_bar_when_blizzard_stacks_the_bars_in_combat_then_the_offset_returns_after_combat", function()
+	-- Given
+	local world, _, bar2, pet = defaultBars({ "MainActionBar", "MultiBarBottomLeft", "PetActionBar" })
+	typeOffset(world, bar2, 10, 5)
+	world:setCombat(true)
+	-- When: the pet dies
+	world:setBarShown(pet, false)
+	-- Then: an addon can't move the bar now
+	A.eq({ offset(bar2) }, { 22, 49 })
+	world:setCombat(false)
+	A.eq({ offset(bar2) }, { 32, 54 })
+end)
+
+test("given_an_offset_action_bar_when_dragged_and_reset_then_the_offset_is_gone", function()
+	-- Given
+	local world, right, left = defaultBars({ "MultiBarRight", "MultiBarLeft" })
+	typeOffset(world, right, 10, 5)
+	-- When
+	world:dragSystem(right, { point = "CENTER", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 40, offsetY = 0 })
+	-- Then: Blizzard closes the gap
+	A.eq({ offset(right) }, { 40, 0 })
+	A.eq({ offset(left) }, { -5, -77 })
+	world:resetToDefaultPosition(right)
+	A.eq({ offset(right) }, { -5, -77 })
+	A.eq({ offset(left) }, { -55, -77 })
+end)
+
+test("given_an_offset_action_bar_when_switching_to_a_layout_without_one_then_offsets_there_start_at_the_default_position", function()
+	-- Given
+	local world, right = defaultBars({ "MultiBarRight" })
+	world:setEditMode(true)
+	typeOffset(world, right, 10, 5)
+	world:saveEditMode()
+	-- When
+	world:switchLayout("Raid")
+	-- Then
+	A.eq({ offset(right) }, { -5, -77 })
+	typeOffset(world, right, 1, 2)
+	A.eq({ offset(right) }, { -4, -75 })
+	world:switchLayout("Main")
+	A.eq({ offset(right) }, { 5, -72 })
+end)
+
+test("given_an_unsaved_offset_of_an_action_bar_when_reverted_then_it_is_back_at_its_default_position", function()
+	-- Given
+	local world, right = defaultBars({ "MultiBarRight" })
+	world:setEditMode(true)
+	typeOffset(world, right, 10, 5)
+	-- When
+	world:click(world.manager.RevertAllChangesButton)
+	-- Then
+	A.eq({ offset(right) }, { -5, -77 })
 end)

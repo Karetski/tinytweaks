@@ -30,7 +30,8 @@ For example, drag a frame until it snaps to the screen center, then set Y Offset
 - Dragging or nudging the frame pins it again and resets the offset to 0.
 - Offsets are saved per Edit Mode layout. Blizzard's layout keeps only the pin, so without TinyTweaks the frame sits at its pin.
 - When you save, the game pins the party and raid frames to where they are on screen, unless they're in their default position. Their offset is then 0 again, and they stay where they are.
-- The party, raid, player, target and focus frames can be offset from their default position too. Other frames in their default position have no pin until you drag them once; the panel says so.
+- The party, raid, player, target and focus frames and the action bars can be offset from their default position too. The bars above Action Bar 1 move with it. Other frames in their default position have no pin until you drag them once; the panel says so.
+- Addons can't move action bars in combat. If the game lines up the bars again during a fight, such as when you change stance or your pet's bar appears, a bar with an offset from its default position goes back there until combat ends. Drag the bar once to avoid that.
 
 ### Raid group grid
 Arrange the raid groups (1–8) in a grid instead of a single row or column.

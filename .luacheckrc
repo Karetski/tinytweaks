@@ -61,6 +61,7 @@ read_globals = {
 	"EditModeManagerFrame",
 	"EditModeSystemSettingsDialog",
 	"EditModeUnsavedChangesDialog",
+	"EditModeUtil",
 	"Enum",
 	"EnumerateFrames",
 	"ERR_NOT_IN_COMBAT",
