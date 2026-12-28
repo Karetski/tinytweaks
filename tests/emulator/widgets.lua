@@ -217,7 +217,7 @@ local function regionMethods(world, kit)
 	function region.GetNumPoints(o)
 		return #st(o).points
 	end
-	-- Rect in the frame's own units (bottom-left origin), for frames whose first point is on UIParent.
+	-- Rect in the frame's own units (bottom-left origin), from its first point: on UIParent, or on a frame that is.
 	local FX = { LEFT = 0, CENTER = 0.5, RIGHT = 1, TOP = 0.5, BOTTOM = 0.5 }
 	local FY = { TOP = 1, CENTER = 0.5, BOTTOM = 0, LEFT = 0.5, RIGHT = 0.5 }
 	local function fraction(point)
@@ -225,16 +225,27 @@ local function regionMethods(world, kit)
 		local h = point:match("(LEFT)$") or point:match("(RIGHT)$")
 		return h and FX[h] or 0.5, v and FY[v] or 0.5
 	end
-	local function rect(o)
+	local rect
+	-- The same in UIParent's units.
+	local function screenRect(o)
+		local ui = world.UIParent
+		if o == ui then
+			return 0, 0, st(ui).width, st(ui).height
+		end
+		assert(st(o).parent == ui, "emulator: geometry only for children of UIParent")
+		local left, bottom, width, height = rect(o)
+		local scale = st(o).scale
+		return left * scale, bottom * scale, width * scale, height * scale
+	end
+	function rect(o)
 		local s = st(o)
 		local p = assert(s.points[1], "emulator: frame has no point")
-		local ui = world.UIParent
-		assert(p[2] == ui, "emulator: geometry only for frames anchored to UIParent")
+		local us = st(world.UIParent)
 		local scale = s.scale
 		local rfx, rfy = fraction(p[3])
 		local pfx, pfy = fraction(p[1])
-		local us = st(ui)
-		local ax, ay = rfx * us.width + p[4] * scale, rfy * us.height + p[5] * scale
+		local relLeft, relBottom, relWidth, relHeight = screenRect(p[2])
+		local ax, ay = relLeft + rfx * relWidth + p[4] * scale, relBottom + rfy * relHeight + p[5] * scale
 		local left = ax - pfx * s.width * scale
 		local bottom = ay - pfy * s.height * scale
 		if s.clampedToScreen and s.height < 0 then

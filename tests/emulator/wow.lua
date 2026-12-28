@@ -73,6 +73,7 @@ local wow = require("emulator.base")
 
 require("emulator.widgets")
 require("emulator.templates")
+require("emulator.secure_handlers")
 require("emulator.globals")
 require("emulator.events")
 require("emulator.loading")

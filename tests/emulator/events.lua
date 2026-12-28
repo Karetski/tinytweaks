@@ -68,10 +68,12 @@ function World:setCombat(inCombat)
 		return
 	end
 	if inCombat then
+		self:stackBarsForCombat()
 		self:fire("PLAYER_REGEN_DISABLED")
 		self.combat = true
 	else
 		self.combat = false
+		self:stackBarsForCombat()
 		self:fire("PLAYER_REGEN_ENABLED")
 	end
 end

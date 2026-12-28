@@ -216,6 +216,7 @@ function World:buildGlobals()
 		end
 	end)
 
+	self:createSecureHandlers()
 	self:createAddOnList()
 	self:createEditModeGlobals()
 	self:createQuestLog()

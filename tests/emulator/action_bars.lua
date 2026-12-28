@@ -133,6 +133,16 @@ function World:isStackedBar(frame)
 		and (util:IsRightAnchoredActionBar(frame) or util:IsBottomAnchoredActionBar(frame))
 end
 
+-- Each bar updates whether it is shown when combat starts, before the lockdown, and when it has ended, and has its stack
+-- placed again (ActionBar.lua:285). The bars got these events before any addon registered for them.
+function World:stackBarsForCombat()
+	if self.manager and rawget(self.G, "EditModeUtil") then
+		self:blizzard(function()
+			self.manager:UpdateActionBarPositions()
+		end)
+	end
+end
+
 -- Shows or hides a bar, as its settings, a stance or a pet do: also in combat (ActionBar.lua:339 UpdateVisibility).
 function World:setBarShown(bar, shown)
 	self:blizzard(function()

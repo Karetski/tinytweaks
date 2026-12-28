@@ -30,6 +30,10 @@ function World:applyOneTemplate(obj, template)
 		end
 		return
 	end
+	if template == "SecureHandlerStateTemplate" then
+		self:makeSecureHandler(obj)
+		return
+	end
 	-- Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3: fills its parent, hidden until it runs.
 	if template == "DisableUntrustedLayoutScriptsTemplate" then
 		self.ws[obj].noLayoutScripts = true
