@@ -52,17 +52,19 @@
 	  * A click on a zone's name collapses it or expands it. The blocks of a collapsed zone aren't
 	    hidden but placed far above the screen: Blizzard waits for the animations of finished objectives,
 	    which need a visible line, and a quest's item button and bars hang from its block, so they go along.
-	  * Blizzard has to count the zones' rows, and not the collapsed quests, when it decides which quests
-	    fit. As with completed quests, a post-hook on SetText changes the height of a text right before
-	    Blizzard measures it: the title of a zone's first quest gets the room of the zone's row on top of
-	    its own height, and the texts of a collapsed zone's quests almost none. The texts get their own
-	    height back as soon as Blizzard has counted the quest.
+	  * When not all quests fit, the last ones in the tracker are left out, wherever they are in Blizzard's order.
+	    Blizzard stops at the first quest that doesn't fit, so it is made to lay out all of them: a post-hook
+	    on SetText changes the height of a text right before Blizzard measures it, as with completed quests.
+	    A text counts for no more than the room left, once the gaps of the quests to come are set aside. The title of a
+	    zone's first quest gets the room of the zone's row on top of its own height, and the texts of a
+	    collapsed zone's quests almost none. The texts get their own height back as soon as Blizzard has counted
+	    the quest, and TinyTweaks then places the quests from the top while they fit; the others go where
+	    those of a collapsed zone are.
 
-	Limitations: Blizzard still counts its own header sizes, the 4 above a hidden line, and the gaps
-	between and inside a collapsed zone's quests when it decides which quests fit, so a quest can be left
-	out a little before the tracker is full. Which quests fit is decided in Blizzard's order, not by zone,
-	and a gamepad moves through the quests in that order too, those of a collapsed zone included, though they
-	are out of sight.
+	Limitations: Blizzard still counts its own header sizes and the 4 above a hidden line, so a quest can be left
+	out a little before the tracker is full. It also counts the gaps between and inside all tracked quests: with so many
+	that the gaps alone fill the tracker, it leaves out quests in its own order. A gamepad moves through the
+	quests in Blizzard's order, those that are out of sight included.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = false?,
 	completed = false?, count = false?, zones = true?, currentZoneFirst = true?,
@@ -104,6 +106,7 @@ table.insert(ns.modules, M)
 -- makes the widget calls its own hooks watch.
 
 M.COUNT_RIGHT = 20 -- where text ends on a header, from its right edge: clear of its collapse button
+M.LINE_SPACING = 4 -- above each line (Blizzard_ObjectiveTrackerModule.lua, lineSpacing)
 M.NO_HEIGHT = 0.001 -- 0 would let a text decide its height
 
 local LABEL = "Compact quest tracker"

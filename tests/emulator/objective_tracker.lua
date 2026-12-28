@@ -55,6 +55,29 @@ function World:createQuestLog()
 	local set = self:globalSetter()
 	world.questLogCount = 0
 	set("C_QuestLog", {
+		GetNumQuestWatches = function() -- the tracked quests, whether they fit the tracker or not (OQ:187)
+			return #world.G.QuestObjectiveTracker.quests
+		end,
+		GetQuestIDForQuestWatchIndex = function(index)
+			local quest = world.G.QuestObjectiveTracker.quests[index]
+			return quest and quest.title
+		end,
+		IsComplete = function(questID)
+			for _, quest in ipairs(world.G.QuestObjectiveTracker.quests) do
+				if quest.title == questID then
+					return quest.complete
+				end
+			end
+			return false
+		end,
+		GetNumQuestObjectives = function(questID)
+			for _, quest in ipairs(world.G.QuestObjectiveTracker.quests) do
+				if quest.title == questID then
+					return #quest.lines
+				end
+			end
+			return 0
+		end,
 		GetNumQuestLogEntries = function() -- the rows shown (quests and headers), then the quests
 			return world.questLogCount + 1, world.questLogCount
 		end,
@@ -163,6 +186,9 @@ function World:createObjectiveTracker()
 				module:SetPoint("LEFT", this, "LEFT", 0, 0)
 				prev = module
 			end
+			if module.hasSkippedBlocks and not module.isCollapsed then -- OC:112: nothing goes below a full section
+				availableHeight = 0
+			end
 		end
 		if prev then
 			this.NineSlice:SetPoint("BOTTOM", prev, "BOTTOM", 0, -this.bottomModulePadding)
@@ -232,6 +258,7 @@ function World:createTrackerModule(spec)
 	self:bset(module, "fromBlockOffsetY", -10)
 	self:bset(module, "bottomSpacing", 0)
 	self:bset(module, "contentsHeight", 0)
+	self:bset(module, "availableHeight", 0) -- OM:33
 	self:bset(module, "displayable", false)
 	self:bset(module, "complete", false)
 	self:bset(module, "isCollapsed", false)
@@ -298,7 +325,7 @@ function World:createTrackerModule(spec)
 		end
 		used[id] = b
 		b.id, b.parentModule = id, this
-		b.used, b.nextBlock, b.rightEdgeFrame = false, nil, nil -- OB:24 Reset
+		b.used, b.nextBlock, b.rightEdgeFrame, b.height = false, nil, nil, 0 -- OB:24 Reset
 		for _, line in pairs(b.usedLines) do
 			line.used = nil
 		end
@@ -408,6 +435,28 @@ function World:createTrackerModule(spec)
 		return b
 	end
 
+	local function layOutPopups(this)
+	for _, b in pairs(popupBlocks) do
+		b:Hide()
+	end
+	for _, title in ipairs(this.popups) do
+		local isNew = not popupBlocks[title]
+		local b = popupBlock(title)
+		this:LayoutBlock(b)
+		if isNew then -- AutoQuestPopUpTracker.lua:27, SlideIn: sizes the module before its quests are laid out
+			b:SetHeight(0)
+			this.heightModifier = -b.height
+			this:UpdateHeight()
+			world:runNextFrame(function() -- the end of the slide, 0.4 s later in the client
+				b:SetHeight(b.height)
+				this.heightModifier = 0
+				this:UpdateHeight()
+				this:MarkDirty()
+			end)
+		end
+	end
+	end
+
 	-- OM:126 Update: BeginLayout (OM:169), LayoutContents adding blocks while they fit (OM:349-420),
 	-- EndLayout (OM:201). A collapsed module counts as having contents when its first block would fit,
 	-- but lays none out (OM:391). A dirty update of a clean, complete module that fits changes nothing.
@@ -417,31 +466,18 @@ function World:createTrackerModule(spec)
 			return this:GetContentsHeight()
 		end
 		this.isDirty = false
+		if availableHeight <= 0 then -- OM:145: skipped
+			this.displayable, this.complete = false, false
+			this:Hide()
+			return 0
+		end
 		this.contentsHeight, this.availableHeight = this.headerHeight, availableHeight
 		this.firstBlock, this.lastBlock = nil, nil
 		this.hasContents, this.hasSkippedBlocks = false, false
 		for _, b in pairs(used) do
 			b.used = nil
 		end
-		for _, b in pairs(popupBlocks) do
-			b:Hide()
-		end
-		for _, title in ipairs(this.popups) do
-			local isNew = not popupBlocks[title]
-			local b = popupBlock(title)
-			this:LayoutBlock(b)
-			if isNew then -- AutoQuestPopUpTracker.lua:27, SlideIn: sizes the module before its quests are laid out
-				b:SetHeight(0)
-				this.heightModifier = -b.height
-				this:UpdateHeight()
-				world:runNextFrame(function() -- the end of the slide, 0.4 s later in the client
-					b:SetHeight(b.height)
-					this.heightModifier = 0
-					this:UpdateHeight()
-					this:MarkDirty()
-				end)
-			end
-		end
+		layOutPopups(this)
 		for _, quest in ipairs(this.quests) do
 			local b = this:GetBlock(quest.title)
 			fillBlock(b, quest)

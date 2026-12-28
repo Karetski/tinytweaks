@@ -53,8 +53,16 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   select (`Utility.FindButtons` in `Blizzard_GamepadSmartNavigation`). It expects addon frames and reads their
   fields and scripts behind `securecallfunction`; that this leaves no taint is read from the source, not checked
   in game with a gamepad.
-  For Blizzard to count the zones' rows before it decides what fits, a post-hook on a title's `SetText` makes
-  the first title of each zone taller while Blizzard measures it, the counterpart of the cut in D12. Another
+  Blizzard stops at the first quest that doesn't fit, in its own order, so a quest of the first zone could be missing
+  while others showed below it. TinyTweaks decides instead: it needs all quests laid out to know their heights, and
+  then places them from the top until one doesn't fit. A strict cut, not filling the rest with shorter quests, so
+  that what is missing is always at the end. To get them all laid out, a post-hook on `SetText` of the titles and
+  lines lets Blizzard measure no more than the room left after the fixed gaps of the quests still to come, the
+  counterpart of the cut in D12. While everything fits, each text counts in full (the first title of a zone with
+  the zone's row on top); once it doesn't, the count ends up at the tracker's height, so the sections below don't
+  take the room of quests that show. Setting off a layout again, or sorting the player's tracked quests with
+  `SortQuestWatches`, was rejected: the first is Blizzard's layout run as addon code, the second only helps with quests
+  nearby. Another
   addon may set the same text again before Blizzard measures it (seen in game: ForeverQuestTint marks titles with
   two more `SetText` calls), so the hook first takes back the height it gave, or it would measure its own room as
   text and leave a hole that size. A text set after the layout changes nothing, since Blizzard has counted it.

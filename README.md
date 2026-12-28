@@ -98,7 +98,7 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 **Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
 ### Quests by zone
-Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon.
+Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon. When the tracker is too short for all your tracked quests, the ones at the bottom of the list are left out.
 
 Click a zone's name to collapse its quests, and click it again to bring them back. A collapsed zone stays collapsed, on all your characters.
 
@@ -171,8 +171,8 @@ TinyTweaks settings open in their own window, which works in combat too. Open it
 ## Limitations
 - Raid frames are protected in combat. If the roster changes during combat, the affected groups use Blizzard's layout until combat ends.
 - Typed values on protected frames (such as unit frames) can't change during combat; they apply when combat ends.
-- The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then. The same goes for turning **Group quests by zone** on, and for collapsing or expanding a zone.
-- When not all tracked quests fit, the game picks which ones show in its own order, not by zone. With a gamepad, you also move through the quests in that order, including the ones in a collapsed zone, which you can't see.
+- The game still counts its own size for the tracker's headers when it decides which quests fit, so the compact quest tracker can leave out a quest a few pixels before the tracker is full. After you change **Compact completed quests**, quests that newly fit appear the next time the game updates the quest list, for example when you make progress on a quest. If you turn it off while the tracker is full, the list can run past its end until then. The same goes for turning **Group quests by zone** on or off.
+- With **Group quests by zone** on and so many tracked quests that the gaps between them alone fill the tracker, the game picks which ones show. With a gamepad, you move through the quests in the game's order, including the ones you can't see because their zone is collapsed or they don't fit.
 - For about a second after a new tank takes over, for example your pet, the game can report your threat at around 200%. The meter shows it as the game reports it.
 - The flight timer comes back after you reload the UI during a flight, but not after you log out and in. A flight with a reload, a loading screen or an early landing isn't used to learn its time.
 - The flight timer doesn't snap to other frames in Edit Mode.

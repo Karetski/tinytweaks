@@ -222,6 +222,21 @@ test("given_a_collapsed_zone_when_the_tracker_lays_out_then_its_quests_cost_a_fe
 	A.eq(calls, expected)
 end)
 
+-- A full tracker costs the most per quest: texts are cut before Blizzard measures them and restored after.
+test("given_a_full_tracker_when_it_lays_out_then_each_quest_costs_a_few_calls_and_no_more_the_next_time", function()
+	-- Given
+	local world = zonedWorld(true)
+	world.ws[world.tracker].height = 170
+	questChange(world)
+	questChange(world) -- the first layout follows the lines
+	-- When
+	local calls = questCalls(world, questChange)
+	-- Then: at most 8 heights a quest: 2 of Blizzard's texts, a cut and a restored title and text, the line's and block's
+	A.truthy(calls.SetHeight <= 3 * (4 + 6), "SetHeight: " .. calls.SetHeight)
+	A.truthy(calls.SetPoint <= 3 * 4, "SetPoint: " .. calls.SetPoint)
+	A.eq(questCalls(world, questChange), calls)
+end)
+
 test("given_grouping_on_when_the_section_only_changes_height_then_the_quests_are_left_alone", function()
 	-- Given
 	local world = zonedWorld(true)

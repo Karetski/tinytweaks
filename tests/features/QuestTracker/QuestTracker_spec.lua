@@ -1172,7 +1172,7 @@ test("given_every_zone_collapsed_when_grouping_is_turned_off_then_every_quest_is
 	assertBlizzards(world, reference)
 end)
 
-test("given_a_tracker_with_just_enough_room_when_grouped_then_the_zone_names_dont_push_quests_past_its_end", function()
+test("given_a_tracker_with_just_enough_room_when_grouped_then_the_last_zone_makes_room_for_the_zone_names", function()
 	-- Given: Blizzard's own rows for the four quests end at the tracker's end
 	local world, reference = zonedWorld(ZONED), blizzardQuests(ZONED)
 	local height = reference:trackerBottom() - 10
@@ -1186,27 +1186,111 @@ test("given_a_tracker_with_just_enough_room_when_grouped_then_the_zone_names_don
 	A.eq(#texts(reference), 2 + #ZONED)
 	local rows = H.trackerRows(world)
 	A.truthy(rows[#rows][3] <= height, "the last quest ends within the tracker")
-	A.truthy(rowOf(world, "Wolves") and rowOf(world, "Kobolds"), "quests of both zones are listed")
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles" })
 end)
 
-test("given_a_crowded_tracker_when_a_zone_is_collapsed_then_the_game_lists_a_quest_it_left_out", function()
-	-- Given: room for every row but those of the collapsed quests
-	local height = 258
-	local world = zonedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES })
+-- A grouped tracker with only this much room.
+local function crowdedWorld(quests, height)
+	local world = zonedWorld(quests)
 	world.ws[world.tracker].height = height
 	layOutAgain(world)
-	layOutAgain(world)
-	A.isNil(rowOf(world, "Candles"))
+	layOutAgain(world) -- the game's first layout after the login counts the room above the first section too
+	return world
+end
+
+test("given_a_crowded_tracker_when_grouped_then_the_quests_that_dont_fit_are_the_last_ones_shown_in_the_tracker", function()
+	-- Given: the game lists Westfall's quests first, but its zone is the last one
+	for _, quests in ipairs({ { WOLVES, BANDANAS, KOBOLDS, CANDLES }, { WOLVES, KOBOLDS, BANDANAS, CANDLES } }) do
+		-- When / Then: room for all but one, then without the last zone's name, then for a single quest
+		local world = crowdedWorld(quests, 285)
+		assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves" })
+		A.eq(questHeight(world, "Kobolds"), 46)
+		A.eq(questHeight(world, "Wolves"), 32)
+		A.truthy(world:trackerBottom() <= 285 + 10, "the quests stay within the tracker")
+		assertRows(crowdedWorld(quests, 250), { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles" })
+		assertRows(crowdedWorld(quests, 180), { "All Objectives", "Quests", "Elwynn Forest", "Kobolds" })
+	end
+end)
+
+test("given_a_full_tracker_when_the_game_lists_the_first_zones_long_quest_last_then_it_shows", function()
+	-- Given
+	local long = { "Long List", zone = "Elwynn Forest", lines = {} }
+	for i = 1, 7 do
+		long.lines[i] = { i, "0/1 Item " .. i }
+	end
 	-- When
-	clickZone(world, "Westfall")
-	layOutAgain(world)
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, long }, 305)
 	-- Then
-	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall" })
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Long List" })
+	A.eq(questHeight(world, "Long List"), TITLE + 7 * 18)
+end)
+
+test("given_a_full_tracker_when_a_quest_in_the_first_zone_is_tracked_then_it_shows_and_the_last_quest_makes_room", function()
+	-- Given
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS }, 290)
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Westfall", "Wolves", "Red Bandanas" })
+	-- When: the game puts it after the others
+	world:blizzard(function()
+		table.insert(world.G.QuestObjectiveTracker.quests, world:trackerQuest(CANDLES))
+		world.G.QuestObjectiveTracker:MarkDirty()
+	end)
+	world:nextFrame()
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves" })
+	-- When / Then: untracked again
+	world:changeQuest(world.G.QuestObjectiveTracker, "Candles", nil)
+	world:nextFrame()
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Westfall", "Wolves", "Red Bandanas" })
+end)
+
+test("given_a_crowded_tracker_when_current_zone_first_and_the_player_changes_zone_then_that_zones_quests_show_at_once", function()
+	-- Given
+	local world = crowdedWorld({ KOBOLDS, CANDLES, WOLVES, BANDANAS }, 250)
+	toggleCurrentFirst(world)
+	-- When
+	world:enterZone("Westfall")
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas" })
+	world:nextFrame()
+	assertRows(world, { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas" })
+end)
+
+test("given_a_crowded_tracker_when_a_zone_is_collapsed_and_expanded_then_the_quests_that_fit_show_at_once", function()
+	-- Given: room for every row but the last quest's
+	local height = 285
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES }, height)
+	local crowded = { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves" }
+	assertRows(world, crowded)
+	-- When
+	clickZone(world, "Elwynn Forest")
+	-- Then
+	local collapsed = { "All Objectives", "Quests", "Elwynn Forest", "Westfall", "Wolves", "Red Bandanas" }
+	assertRows(world, collapsed)
+	layOutAgain(world)
+	assertRows(world, collapsed)
+	-- When / Then
+	clickZone(world, "Elwynn Forest")
+	assertRows(world, crowded)
 	A.eq(questHeight(world, "Candles"), 32)
 	A.truthy(world:trackerBottom() <= height + 10, "the quests stay within the tracker")
-	-- When / Then: a quest the game counted as collapsed has its own height again
-	clickZone(world, "Westfall")
-	A.eq(questHeight(world, "Wolves"), 32)
+end)
+
+test("given_a_crowded_tracker_with_another_section_below_when_grouped_then_that_section_only_shows_if_it_fits", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	world:addTrackerModule(ACHIEVEMENTS)
+	world:nextFrame()
+	A.truthy(rowOf(world, "Achievements"))
+	-- When: the quests alone need more than this
+	world.ws[world.tracker].height = 285
+	layOutAgain(world)
+	layOutAgain(world)
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves" })
+	-- When / Then: room for everything again
+	world.ws[world.tracker].height = 800
+	layOutAgain(world)
+	A.truthy(rowOf(world, "Red Bandanas") and rowOf(world, "Achievements"))
 end)
 
 test("given_grouping_on_when_compact_and_completed_quests_are_turned_on_and_off_then_both_apply_and_leave", function()

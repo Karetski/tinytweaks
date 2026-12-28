@@ -6,7 +6,6 @@ local M = ns.QuestTracker
 
 -- The lines Blizzard gives a quest that is ready to turn in, by their key in the block's usedLines.
 local TURN_IN_LINES = { QuestComplete = true, Waypoint = true }
-local LINE_SPACING = 4 -- above each line (Blizzard_ObjectiveTrackerModule.lua, lineSpacing)
 
 local blocks = {} -- each quest block followed → true
 local titles = {} -- the text of each followed block's title → the block
@@ -125,7 +124,17 @@ end
 local function CutTurnInLine(text, line, value)
 	if IsTurnInLine(line, value) then
 		local block = line.parentBlock
-		CutText(text, line, TitleHeight(block) - OwnTitleHeight(block) - LINE_SPACING)
+		CutText(text, line, TitleHeight(block) - OwnTitleHeight(block) - M.LINE_SPACING)
+	end
+end
+
+-- Gives a line's text no more height than there is room for, so that Blizzard goes on to the next quest: which ones
+-- show is decided once it has laid them all out.
+local function CutToRoom(text, line)
+	local block = line.parentBlock
+	local room = M.RoomFor(block, block.height + M.LINE_SPACING)
+	if text:GetHeight() > room then
+		CutText(text, line, room)
 	end
 end
 
@@ -209,18 +218,23 @@ local function OnLineText(text, value)
 		M.Run(Unsize, text)
 	end
 	cut[line] = nil
-	if M.IsGrouped(block.parentModule) and M.IsZoneCollapsed(M.ZoneOf(block)) then
+	local grouped = M.IsGrouped(block.parentModule)
+	if grouped and M.IsZoneCollapsed(M.ZoneOf(block)) then
 		M.Run(CutText, text, line, 0)
 	elseif M.IsCompletedCompact() then
 		M.Run(CutTurnInLine, text, line, value)
+	end
+	if grouped and not cut[line] then
+		M.Run(CutToRoom, text, line)
 	end
 end
 
 -- Blizzard takes a line for a block, right before it sets the line's text.
 local function OnGetLine(block, key)
-	local canCut = M.IsCompletedCompact() and TURN_IN_LINES[key]
-		or M.IsGrouped(block.parentModule) and M.IsZoneCollapsed(M.ZoneOf(block))
-	if not canCut then
+	local grouped = M.IsGrouped(block.parentModule)
+	if grouped then
+		M.TakeLineGap()
+	elseif not (M.IsCompletedCompact() and TURN_IN_LINES[key]) then
 		return
 	end
 	local line = block.usedLines[key]
@@ -237,6 +251,9 @@ function M.OnGetBlock(section, id, template)
 		return
 	end
 	local block = section:GetExistingBlock(id, template)
+	if block and M.IsGrouped(section) then
+		M.ReserveRoom(section, block)
+	end
 	if block and not blocks[block] and block.SetPOIInfo and block.HeaderText and type(block.GetLine) == "function" then
 		blocks[block] = true
 		titles[block.HeaderText] = block
