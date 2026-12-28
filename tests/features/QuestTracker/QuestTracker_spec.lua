@@ -572,7 +572,7 @@ test("given_directions_on_a_completed_quest_when_it_becomes_unfinished_after_sev
 	local world = completedWorld({ { "Lost Letters", complete = true, lines = { { "Waypoint", "Go to Goldshire" } } } })
 	layOutAgain(world)
 	layOutAgain(world)
-	A.near(world.G.QuestObjectiveTracker.blocks[1].height, 18, 0.01, "counted as compact")
+	A.near(world.G.QuestObjectiveTracker.blocks[1].height, TITLE + 4 + 1, 0.01, "counted as compact, with a pixel for its line")
 	-- When
 	world:changeQuest(world.G.QuestObjectiveTracker, "Lost Letters",
 		{ "Lost Letters", lines = { { "Waypoint", "Go to Goldshire" }, { 1, "7/8 Letters" } } })
@@ -1212,6 +1212,16 @@ test("given_a_crowded_tracker_when_grouped_then_the_quests_that_dont_fit_are_the
 	end
 end)
 
+test("given_a_quest_too_long_for_the_room_left_when_shorter_ones_below_it_fit_then_they_show", function()
+	-- Given
+	local long = { "Long List", 120, zone = "Elwynn Forest" }
+	-- When / Then: below it in its own zone, and in the next one
+	assertRows(crowdedWorld({ long, WOLVES, CANDLES }, 215),
+		{ "All Objectives", "Quests", "Elwynn Forest", "Candles", "Westfall", "Wolves" })
+	-- When / Then: a zone none of whose quests fit has no name
+	assertRows(crowdedWorld({ long, WOLVES }, 180), { "All Objectives", "Quests", "Westfall", "Wolves" })
+end)
+
 test("given_a_full_tracker_when_the_game_lists_the_first_zones_long_quest_last_then_it_shows", function()
 	-- Given
 	local long = { "Long List", zone = "Elwynn Forest", lines = {} }
@@ -1249,10 +1259,11 @@ test("given_a_crowded_tracker_when_current_zone_first_and_the_player_changes_zon
 	toggleCurrentFirst(world)
 	-- When
 	world:enterZone("Westfall")
-	-- Then
-	assertRows(world, { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas" })
+	-- Then: with the room left, only the shorter quest of the other zone
+	local westfallFirst = { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas", "Elwynn Forest", "Candles" }
+	assertRows(world, westfallFirst)
 	world:nextFrame()
-	assertRows(world, { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas" })
+	assertRows(world, westfallFirst)
 end)
 
 test("given_a_crowded_tracker_when_a_zone_is_collapsed_and_expanded_then_the_quests_that_fit_show_at_once", function()
@@ -1273,6 +1284,83 @@ test("given_a_crowded_tracker_when_a_zone_is_collapsed_and_expanded_then_the_que
 	assertRows(world, crowded)
 	A.eq(questHeight(world, "Candles"), 32)
 	A.truthy(world:trackerBottom() <= height + 10, "the quests stay within the tracker")
+end)
+
+test("given_a_full_tracker_when_texts_are_measured_at_a_pixel_at_least_then_the_quests_have_their_own_heights", function()
+	-- Given / When
+	local lines = { { 1, "0/1 Claw" }, { 2, "0/1 Fang" }, { 3, "0/1 Pelt" } }
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, { "Trophies", zone = "Elwynn Forest", lines = lines } }, 235)
+	-- Then
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Trophies" })
+	A.near(questHeight(world, "Trophies"), TITLE + 3 * 18, 0.01)
+	A.near(questHeight(world, "Kobolds"), 46, 0.01)
+end)
+
+-- Blizzard skips the layout of a section whose quests all fitted when only the tracker or another section changes.
+test("given_a_crowded_tracker_when_it_gets_taller_and_shorter_then_the_quests_that_fit_show_without_a_quest_changing", function()
+	-- Given
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES }, 180)
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds" })
+	for _, compact in ipairs({ false, true }) do
+		setCompact(world, compact)
+		-- When / Then
+		world:resizeTracker(400)
+		world:nextFrame()
+		assertRows(world, GROUPED)
+		-- When / Then
+		world:resizeTracker(180)
+		world:nextFrame()
+		assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds" })
+	end
+end)
+
+test("given_a_crowded_tracker_when_a_section_above_takes_room_and_gives_it_back_then_the_quests_that_fit_show", function()
+	-- Given
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES }, 400)
+	world:addTrackerModule(CAMPAIGN)
+	world:nextFrame()
+	local campaign = world.G.CampaignQuestObjectiveTracker
+	-- When
+	world:changeQuest(campaign, "The Call", { "The Call", 150 })
+	world:nextFrame()
+	-- Then
+	A.isNil(rowOf(world, "Wolves"))
+	A.truthy(rowOf(world, "Candles"))
+	-- When / Then
+	world:changeQuest(campaign, "The Call", { "The Call", 30 })
+	world:nextFrame()
+	A.truthy(rowOf(world, "Wolves"))
+end)
+
+test("given_a_full_tracker_when_a_quest_with_many_objectives_is_completed_then_no_other_quest_disappears_while_they_fade", function()
+	-- Given
+	local lines = {}
+	for i = 1, 6 do
+		lines[i] = { i, "1/1 Item " .. i }
+	end
+	local rows = { "All Objectives", "Quests", "Elwynn Forest", "Long List", "Candles" }
+	local world = crowdedWorld({ WOLVES, { "Long List", zone = "Elwynn Forest", lines = lines }, BANDANAS, CANDLES }, 270)
+	assertRows(world, rows)
+	-- When
+	world:changeQuest(world.G.QuestObjectiveTracker, "Long List",
+		{ "Long List", zone = "Elwynn Forest", complete = true, lines = lines })
+	world:nextFrame()
+	-- Then
+	assertRows(world, rows)
+end)
+
+test("given_a_full_tracker_when_a_quest_is_turned_in_then_no_other_quest_disappears_during_its_animation", function()
+	-- Given
+	local world = crowdedWorld({ WOLVES, BANDANAS, KOBOLDS, CANDLES }, 285)
+	-- When
+	world:turnInQuest("Kobolds")
+	world:nextFrame()
+	-- Then: its block is still there
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves" })
+	-- When / Then
+	world:endTurnIn("Kobolds")
+	world:nextFrame()
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Candles", "Westfall", "Wolves", "Red Bandanas" })
 end)
 
 test("given_a_crowded_tracker_with_another_section_below_when_grouped_then_that_section_only_shows_if_it_fits", function()

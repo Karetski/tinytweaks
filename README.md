@@ -99,7 +99,7 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 **Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
 ### Quests by zone
-Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon. When the tracker is too short for all your tracked quests, the ones at the bottom of the list are left out.
+Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon. When the tracker is too short for all your tracked quests, the ones further up go first: a quest that's too long for the room left is skipped, and shorter ones below it still show.
 
 Click a zone's name to collapse its quests, and click it again to bring them back. A collapsed zone stays collapsed, on all your characters.
 

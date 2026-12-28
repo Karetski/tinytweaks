@@ -98,9 +98,11 @@ end
 
 -- Apply -----------------------------------------------------------------------------------------
 
+-- Returns the height the text has now: the client rounds it to whole pixels, and up to one.
 local function Resize(text, height)
 	text:SetHeight(height)
 	resized[text] = true
+	return text:GetHeight()
 end
 
 -- As tall as its text again.
@@ -114,9 +116,7 @@ end
 -- Gives a line's text less height, so that Blizzard counts less for it.
 local function CutText(text, line, room)
 	local full = text:GetHeight()
-	local height = math.max(M.NO_HEIGHT, math.min(full, room))
-	Resize(text, height)
-	cut[line] = full - height
+	cut[line] = full - Resize(text, math.max(M.LEAST_HEIGHT, math.min(full, room)))
 end
 
 -- Cuts the text of a line that only says a quest can be turned in, but leaves the quest the room its
@@ -143,8 +143,7 @@ local function CountTitle(title, block)
 	local full = title:GetHeight()
 	local counted = M.CountedTitleHeight(block, full)
 	if counted ~= full then
-		Resize(title, counted)
-		cut[block], titleHeights[block] = full - counted, full
+		cut[block], titleHeights[block] = full - Resize(title, counted), full
 	end
 end
 
@@ -266,6 +265,7 @@ end
 -- section after the last one. A block that didn't fit isn't used. This runs with only the headers
 -- compact, or only grouping on, too: Blizzard reuses blocks, and FitBlock clears what a block gave up for an earlier quest.
 function M.OnLayoutBlock(section, block)
+	M.NoteFilled(section, block)
 	if M.IsAdjusted(section) and block.used then
 		M.NoteLaidOut(section, block)
 		M.Run(FitBlock, block)

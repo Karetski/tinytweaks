@@ -50,7 +50,8 @@ player can notice; development tooling and refactors don't belong here.
 - Quests by zone: the quests in the objective tracker under the name of their zone, in alphabetical
   order. Click a zone's name to collapse or expand it. Off by default; turn it on with **Group quests by
   zone** on the Map & Quests tab. **Current zone first** below it, also off by default, keeps the zone you're in
-  at the top. When not all quests fit, the last ones in the list are left out.
+  at the top. When not all quests fit, the ones further up
+  in the list go first.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
   on your target while you're in combat, and your own threat, each player with their class icon
   and group role.

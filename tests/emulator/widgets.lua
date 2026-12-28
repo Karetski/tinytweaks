@@ -6,6 +6,7 @@
 	whose visibility changes).
 ]]
 
+local FONT_PIXEL = 0.9993 -- a pixel of the screen in the units of a font string's height, on the client measured
 local wow = require("emulator.base")
 local World = wow.World
 
@@ -380,10 +381,14 @@ end
 local function fontStringMethods(kit, region)
 	local st, count = kit.st, kit.count
 	return extend(region, {
-		-- A height of 0 lets the text decide (s.textHeight, set where a test needs one); any other wins.
+		-- A height of 0 lets the text decide (s.textHeight, set where a test needs one); any other wins, in whole
+		-- pixels and at least one (measured in game).
 		GetHeight = function(o)
 			local s = st(o)
-			return s.height > 0 and s.height or s.textHeight or 0
+			if s.height > 0 then
+				return math.max(1, math.floor(s.height / FONT_PIXEL + 0.5)) * FONT_PIXEL
+			end
+			return s.textHeight or 0
 		end,
 		SetText = function(o, text)
 			text = wow.reveal(text)

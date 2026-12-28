@@ -52,14 +52,17 @@
 	  * A click on a zone's name collapses it or expands it. The blocks of a collapsed zone aren't
 	    hidden but placed far above the screen: Blizzard waits for the animations of finished objectives,
 	    which need a visible line, and a quest's item button and bars hang from its block, so they go along.
-	  * When not all quests fit, the last ones in the tracker are left out, wherever they are in Blizzard's order.
+	  * When not all quests fit, those further up in the tracker go first, whatever Blizzard's order: from the top, each
+	    quest shows if there is room left for it, so a short one can show below a longer one that is left out.
 	    Blizzard stops at the first quest that doesn't fit, so it is made to lay out all of them: a post-hook
 	    on SetText changes the height of a text right before Blizzard measures it, as with completed quests.
-	    A text counts for no more than the room left, once the gaps of the quests to come are set aside. The title of a
+	    A text counts for no more than the room left, once what Blizzard counts in any case for the quests to
+	    come (gaps, bars, and the blocks of quests just turned in) is set aside. The title of a
 	    zone's first quest gets the room of the zone's row on top of its own height, and the texts of a
 	    collapsed zone's quests almost none. The texts get their own height back as soon as Blizzard has counted
-	    the quest, and TinyTweaks then places the quests from the top while they fit; the others go where
-	    those of a collapsed zone are.
+	    the quest, and TinyTweaks then places the quests that fit from the top; the others go where
+	    those of a collapsed zone are. They are placed again whenever the room changes: with the tracker's height
+	    or a section above, for which Blizzard doesn't lay out the quests again, since to it they all fitted.
 
 	Limitations: Blizzard still counts its own header sizes and the 4 above a hidden line, so a quest can be left
 	out a little before the tracker is full. It also counts the gaps between and inside all tracked quests: with so many
@@ -107,7 +110,7 @@ table.insert(ns.modules, M)
 
 M.COUNT_RIGHT = 20 -- where text ends on a header, from its right edge: clear of its collapse button
 M.LINE_SPACING = 4 -- above each line (Blizzard_ObjectiveTrackerModule.lua, lineSpacing)
-M.NO_HEIGHT = 0.001 -- 0 would let a text decide its height
+M.LEAST_HEIGHT = 1 -- of a text: the client has no less than a pixel, and 0 lets the text decide
 
 local LABEL = "Compact quest tracker"
 

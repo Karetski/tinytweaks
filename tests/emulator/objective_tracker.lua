@@ -34,7 +34,9 @@
 	    anchored when Blizzard takes it, before it is filled, and again when it is added, each time after
 	    ClearAllPoints and only to a block already added in the same layout (OM:276-281, OM:422). Popups of
 	    automatic quests come before the quests and are blocks of another kind, without SetPOIInfo
-	    (Blizzard_AutoQuestPopUpTracker.lua:16-81). A quest's header in the quest log
+	    (Blizzard_AutoQuestPopUpTracker.lua:16-81). The block of a quest that is turned in stays, as it was last laid
+	    out, until its animation ends, although the quest is no longer tracked: a layout puts it back before the
+	    quest that followed it, or at the end (OM:660-755), without GetBlock. A quest's header in the quest log
 	    (GetHeaderIndexForQuest, then GetInfo's title; QuestMapFrame.lua:1273) names its zone or
 	    category. Entering a zone sorts the tracked quests again (OT:24, C_QuestLog.SortQuestWatches).
 	    The quest log's headers have no lasting order: opening the log sorts them for the map it shows
@@ -61,14 +63,6 @@ function World:createQuestLog()
 		GetQuestIDForQuestWatchIndex = function(index)
 			local quest = world.G.QuestObjectiveTracker.quests[index]
 			return quest and quest.title
-		end,
-		IsComplete = function(questID)
-			for _, quest in ipairs(world.G.QuestObjectiveTracker.quests) do
-				if quest.title == questID then
-					return quest.complete
-				end
-			end
-			return false
 		end,
 		GetNumQuestObjectives = function(questID)
 			for _, quest in ipairs(world.G.QuestObjectiveTracker.quests) do
@@ -264,6 +258,7 @@ function World:createTrackerModule(spec)
 	self:bset(module, "isCollapsed", false)
 	self:bset(module, "isDirty", false)
 	self:bset(module, "quests", {})
+	self:bset(module, "numCachedBlocks", 0)
 	self:bset(module, "heightModifier", 0) -- of a popup sliding in
 	self:bset(module, "popups", {}) -- titles of automatic quests offered or completed (GetNumAutoQuestPopUps)
 	self:bset(module, "blocks", {})
@@ -378,7 +373,56 @@ function World:createTrackerModule(spec)
 		b:SetPOIInfo(quest.title, quest.complete) -- after the lines, as OQ:378
 	end
 
+	local function updateCachedOrderList(this) -- OM:689, before the last layout's blocks are forgotten
+		this.cachedOrderList, this.cacheIndex = nil, 1
+		if this.numCachedBlocks > 0 then
+			this.cachedOrderList = {}
+			local b = this.firstBlock
+			while b do
+				table.insert(this.cachedOrderList, b.cached and b or b.id)
+				b = b.nextBlock
+			end
+		end
+	end
+
+	local function freeUnusedBlocks(this) -- OM:305
+		for title, b in pairs(used) do
+			if not b.used then
+				if b.cached then
+					b.cached = nil
+					this.numCachedBlocks = this.numCachedBlocks - 1
+				end
+				freeBlock(title)
+			end
+		end
+	end
+
+	-- OM:709: lays out the cached blocks that were before the upcoming one, or all that are left without one.
+	local function checkCachedBlocks(this, upcoming)
+		local list = this.cachedOrderList
+		local last = list and #list or 0
+		if upcoming then
+			last = 0
+			for i = this.cacheIndex or 1, list and #list or 0 do
+				if list[i] == upcoming.id then
+					last = i
+					break
+				end
+			end
+		end
+		for i = this.cacheIndex or 1, last do
+			local item = list[i]
+			if type(item) == "table" and not item.used and not this:LayoutBlock(item) then
+				break
+			end
+		end
+		this.cacheIndex = math.max(this.cacheIndex or 1, last + 1)
+	end
+
 	self:defineMethod(module, "LayoutBlock", function(this, b) -- OM:349, AddBlock, InternalAddBlock
+		if not b.cached then
+			checkCachedBlocks(this, b)
+		end
 		b:SetHeight(b.height)
 		local offsetY = this.lastBlock and this.fromBlockOffsetY or this.fromHeaderOffsetY
 		if this.contentsHeight + b.height - offsetY > this.availableHeight then -- OM:385 CanFitBlock
@@ -472,6 +516,7 @@ function World:createTrackerModule(spec)
 			return 0
 		end
 		this.contentsHeight, this.availableHeight = this.headerHeight, availableHeight
+		updateCachedOrderList(this)
 		this.firstBlock, this.lastBlock = nil, nil
 		this.hasContents, this.hasSkippedBlocks = false, false
 		for _, b in pairs(used) do
@@ -485,11 +530,8 @@ function World:createTrackerModule(spec)
 				break
 			end
 		end
-		for title, b in pairs(used) do
-			if not b.used then
-				freeBlock(title)
-			end
-		end
+		checkCachedBlocks(this)
+		freeUnusedBlocks(this)
 		this.displayable = this.hasContents
 		this.complete = not this.hasSkippedBlocks
 		if this.displayable and not this.parentContainer:IsCollapsed() then
@@ -589,6 +631,41 @@ function World:changeQuest(module, title, spec)
 			end
 		end
 		module:MarkDirty()
+	end)
+end
+
+-- The player turns in a tracked quest: it is no longer tracked, and its block stays until endTurnIn(title), the end
+-- of its animation (Blizzard_ObjectiveTrackerAnimTemplates.lua). Both lay out again on the next frame.
+function World:turnInQuest(title)
+	self:blizzard(function()
+		local module = self.G.QuestObjectiveTracker
+		local block = module:GetExistingBlock(title)
+		if block and block.used and not block.cached then
+			block.cached = true
+			module.numCachedBlocks = module.numCachedBlocks + 1
+		end
+	end)
+	self:changeQuest(self.G.QuestObjectiveTracker, title, nil)
+end
+
+function World:endTurnIn(title)
+	self:blizzard(function()
+		local module = self.G.QuestObjectiveTracker
+		local block = module:GetExistingBlock(title)
+		if block and block.cached then
+			block.cached = nil
+			module.numCachedBlocks = module.numCachedBlocks - 1
+			module:MarkDirty()
+		end
+	end)
+end
+
+-- The tracker gets another height, in Edit Mode or as other frames come and go: it lays out again on the next frame,
+-- but its sections aren't dirty (OC:29).
+function World:resizeTracker(height)
+	self:blizzard(function()
+		self.tracker:SetHeight(height)
+		self.tracker:MarkDirty()
 	end)
 end
 

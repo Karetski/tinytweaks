@@ -180,7 +180,11 @@ end
 -- Blizzard places the first section with SetPoint("TOP", 0, -topModulePadding) and every later one
 -- below the one before (Blizzard_ObjectiveTrackerContainer.lua, ObjectiveTrackerContainerMixin:Update).
 local function OnSectionSetPoint(section, point, a, b)
-	if M.busy or not M.IsCompact() or point ~= "TOP" then
+	if M.busy or point ~= "TOP" then
+		return
+	end
+	M.PlaceIfRoomChanged(section)
+	if not M.IsCompact() then
 		return
 	end
 	if type(a) == "number" then

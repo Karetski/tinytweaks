@@ -18,9 +18,11 @@ local zoneRows = {} -- their rows, a button each, made as more are needed
 -- Quest block → what grouping takes off its section's height for it: all of it while it's out of sight, less
 -- the room of the zone's row for the first one in a zone.
 local givenUp = {}
--- While Blizzard lays out quests, the gaps it has yet to count: of the quests after this one, and above this one's lines.
-local reserved, ownGaps = 0, 0
-local roomLeft = 0 -- while placing a section's quests: the room for those still to be placed
+local fixedHeights = {} -- quest ID → what Blizzard counted for it that can't be cut
+-- While Blizzard lays out quests, what it has yet to count at least: for the quests after this one, and for this one.
+local reserved, ownFixed = 0, 0
+local placedRoom = 0 -- the room for a section's quests when they were last placed
+local roomLeft = 0 -- while placing them: the room for those still to be placed
 local laidOut = false -- whether Blizzard has laid out quests since they were last grouped
 
 function M.GivenUp(block)
@@ -37,7 +39,7 @@ end
 function M.CanGroup()
 	return C_QuestLog ~= nil and type(C_QuestLog.GetHeaderIndexForQuest) == "function"
 		and type(C_QuestLog.GetInfo) == "function" and type(C_QuestLog.GetNumQuestWatches) == "function"
-		and type(C_QuestLog.GetQuestIDForQuestWatchIndex) == "function" and type(C_QuestLog.IsComplete) == "function"
+		and type(C_QuestLog.GetQuestIDForQuestWatchIndex) == "function"
 		and type(C_QuestLog.GetNumQuestObjectives) == "function"
 		and type(GetRealZoneText) == "function"
 end
@@ -56,6 +58,20 @@ function M.ZoneOf(block)
 		zoneNames[block.id] = name
 	end
 	return name or OTHER
+end
+
+-- The room for a section's quests, as Blizzard counts it: the tracker's, less the sections above and the section's own
+-- header. Not the section's availableHeight: that is from its last layout, and Blizzard skips the layout of a section
+-- whose quests all fitted, as it believes of this one, when the tracker or a section above changes.
+local function Room(section)
+	local tracker = M.tracker
+	local room = tracker:GetHeight() - tracker.topModulePadding - section.headerHeight
+	for _, other in ipairs(tracker.modules) do
+		if other ~= section and other:IsShown() and (other.hasDisplayPriority or other.uiOrder < section.uiOrder) then
+			room = room - other.contentsHeight
+		end
+	end
+	return room
 end
 
 -- Whether Blizzard has already placed a quest of this zone in the section.
@@ -104,40 +120,68 @@ local function ListZones(section)
 	table.sort(zones, ComesBefore)
 end
 
--- The gaps above a quest's lines, which Blizzard counts whatever the height of their texts: a line for each
--- objective, or one once it's complete, and one for directions.
-local function LineGaps(questID)
-	local objectives = C_QuestLog.IsComplete(questID) and 1 or C_QuestLog.GetNumQuestObjectives(questID)
-	return (objectives + 1) * M.LINE_SPACING
+-- What Blizzard counts for a quest at least: the gaps above its lines, bars, and a pixel for each text. As large as
+-- it was when last laid out, or as it can be for its objectives: a quest keeps their lines while they fade after it's
+-- complete, and can have one for directions and one for money too.
+local function FixedHeight(questID)
+	local lines = C_QuestLog.GetNumQuestObjectives(questID) + 2
+	return math.max(lines * (M.LINE_SPACING + M.LEAST_HEIGHT) + M.LEAST_HEIGHT, fixedHeights[questID] or 0)
 end
 
--- Blizzard takes a block, for a quest or a popup: reserves room for the gaps of this quest and of those after it.
--- A quest takes more than its gaps at its own height, so this changes nothing while all of them fit.
+-- Blizzard filled a quest's block and counted its height: notes how much of it can't be cut. Also for a quest
+-- that didn't fit, so that it gets its room the next time.
+local function NoteFixedHeight(block)
+	local fixed = block.height - block.HeaderText:GetHeight() + M.LEAST_HEIGHT
+	for _, line in pairs(block.usedLines) do
+		if line.used then
+			fixed = fixed - line:GetHeight() + M.LEAST_HEIGHT
+		end
+	end
+	fixedHeights[block.id] = fixed
+end
+
+-- The room for the blocks of quests that were turned in. Blizzard keeps them until their animation ends, at the
+-- height it last counted, and puts them back between the others without asking for them first.
+local function CachedHeight(section, gap)
+	local height = 0
+	if not section.cachedOrderList then
+		return height
+	end
+	for _, item in ipairs(section.cachedOrderList) do -- quest IDs, and the blocks that are kept
+		if type(item) == "table" and not item.used then
+			height = height + item.height + gap
+		end
+	end
+	return height
+end
+
+-- Blizzard takes a block, for a quest or a popup: reserves room for what it counts in any case for this quest and
+-- those after it. A quest takes more than that at its own height, so this changes little while all of them fit.
 function M.ReserveRoom(section, block)
 	local gap = -section.fromBlockOffsetY
 	if not section.firstBlock then -- a new layout
-		reserved = 0
+		reserved = CachedHeight(section, gap)
 		for i = 1, C_QuestLog.GetNumQuestWatches() do
 			local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
-			reserved = reserved + (questID and gap + LineGaps(questID) or 0)
+			reserved = reserved + (questID and gap + FixedHeight(questID) or 0)
 		end
 	end
-	ownGaps = 0
+	ownFixed = 0
 	if M.ZoneOf(block) then
-		ownGaps = LineGaps(block.id)
-		reserved = math.max(0, reserved - gap - ownGaps)
+		ownFixed = FixedHeight(block.id)
+		reserved = math.max(0, reserved - gap - ownFixed)
 	end
 end
 
 -- Blizzard takes a line for the quest, and counts the gap above it from now on.
 function M.TakeLineGap()
-	ownGaps = math.max(0, ownGaps - M.LINE_SPACING)
+	ownFixed = math.max(0, ownFixed - M.LINE_SPACING - M.LEAST_HEIGHT)
 end
 
 -- The room left for a text of the quest that Blizzard is filling a block for, below `above` of its block.
 function M.RoomFor(block, above)
 	local section = block.parentModule
-	return section.availableHeight - section.contentsHeight + section.fromBlockOffsetY - above - ownGaps - reserved
+	return section.availableHeight - section.contentsHeight + section.fromBlockOffsetY - above - ownFixed - reserved
 end
 
 -- What Blizzard is to count for a quest's title of height `full`: the row of the zone too with the title of the
@@ -145,12 +189,12 @@ end
 function M.CountedTitleHeight(block, full)
 	local section, zone = block.parentModule, M.ZoneOf(block)
 	local collapsed = M.IsZoneCollapsed(zone)
-	local counted = collapsed and M.NO_HEIGHT or full
+	local counted = collapsed and M.LEAST_HEIGHT or full
 	if not HasZone(section, zone) then
 		-- The gap Blizzard counts for the quest is the row's while the quest is out of sight.
 		counted = counted + ZONE_HEIGHT * M.HeaderScale() + (collapsed and 0 or -section.fromBlockOffsetY)
 	end
-	return math.max(M.NO_HEIGHT, math.min(counted, M.RoomFor(block, 0)))
+	return math.max(M.LEAST_HEIGHT, math.min(counted, M.RoomFor(block, 0)))
 end
 
 -- Apply -----------------------------------------------------------------------------------------
@@ -218,11 +262,9 @@ local function PlaceRow(section, row, above)
 	return row
 end
 
--- Takes this much of the room that is left, if there is as much. If not, nothing further down gets any either, so
--- that the quests that are left out are the last ones.
+-- Takes this much of the room that is left, if there is as much. If not, what comes further down can still take it.
 local function TakeRoom(height)
 	if height > roomLeft + 0.5 then -- the heights are sums of fractions
-		roomLeft = 0
 		return false
 	end
 	roomLeft = roomLeft - height
@@ -248,7 +290,7 @@ local function PlaceZoneRow(section, i, above)
 end
 
 -- A zone's row with the quests below it that fit; the others, and all of them while it's collapsed, are out of sight.
--- Without room for its first quest an expanded zone has no row. Returns the last row.
+-- Without room for any of its quests an expanded zone has no row. Returns the last row.
 local function PlaceZone(section, i, above)
 	local zone = zones[i]
 	local collapsed = M.IsZoneCollapsed(zone)
@@ -292,7 +334,8 @@ function M.PlaceBlocks(section)
 	for block in pairs(givenUp) do
 		givenUp[block] = nil
 	end
-	roomLeft = section.availableHeight - section.headerHeight
+	placedRoom = Room(section)
+	roomLeft = placedRoom
 	local above
 	local block = section.firstBlock
 	while block do
@@ -319,6 +362,16 @@ end
 function M.NoteLaidOut(section, block)
 	laidOut = laidOut or M.IsGrouped(section)
 	givenUp[block] = nil
+	if block.cached then
+		reserved = math.max(0, reserved - block.height + section.fromBlockOffsetY)
+	end
+end
+
+-- Blizzard is done with a quest's block in a layout, whether it fitted or not.
+function M.NoteFilled(section, block)
+	if M.IsGrouped(section) and M.ZoneOf(block) and not block.cached then
+		NoteFixedHeight(block)
+	end
 end
 
 -- Places a section's quests if Blizzard has laid them out since they were last placed.
@@ -332,6 +385,13 @@ end
 local function ArrangeZones(section)
 	M.PlaceBlocks(section)
 	M.SizeSection(section)
+end
+
+-- Blizzard placed a section, as it does in every pass over the tracker, also when it didn't lay the section out.
+function M.PlaceIfRoomChanged(section)
+	if M.IsGrouped(section) and math.abs(Room(section) - placedRoom) > 0.5 then
+		M.Run(ArrangeZones, section)
+	end
 end
 
 local function ArrangeAgain()
