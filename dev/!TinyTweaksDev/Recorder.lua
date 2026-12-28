@@ -43,6 +43,10 @@
 	    of it Blizzard counted, the player's zone, and each tracked quest in Blizzard's order with its header in
 	    the quest log, its height, and whether it is on screen, out of sight or not laid out at all.
 
+	  * Records, as a line in the trail, where the action bars are on screen each time Blizzard stacks them in combat:
+	    right after, and STACK_DELAY seconds later, when TinyTweaks must have put their offsets back (at most one line per
+	    delay). Both can be compared with the frames' places when combat started.
+
 	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
 
@@ -60,6 +64,7 @@ local MAX_THREAT = 3000
 local MAX_TOOLTIPS = 60
 local THREAT_INTERVAL = 0.5
 local NAVIGATION_INTERVAL = 2
+local STACK_DELAY = 0.5
 local TAINT_LOG_LEVEL = 2
 
 local entries = {} -- this session's trail; attached to the saved session once variables load
@@ -390,6 +395,35 @@ local function SampleTracker()
 	end
 end
 
+-- Action bars --------------------------------------------------------------------------------
+
+local function DescribeBars()
+	local bars = {}
+	for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do
+		if frame.system == Enum.EditModeSystem.ActionBar and frame:IsShown() and frame:GetLeft() then
+			bars[#bars + 1] = string.format("%s %s,%s", tostring(frame:GetName()), tostring(Round(frame:GetLeft())),
+				tostring(Round(frame:GetTop())))
+		end
+	end
+	return table.concat(bars, "; ")
+end
+
+local isStackPending = false
+
+local function OnBarsStacked()
+	if isStackPending or not InCombatLockdown() then
+		return
+	end
+	isStackPending = true
+	local _, before = pcall(DescribeBars)
+	C_Timer.After(STACK_DELAY, function()
+		isStackPending = false
+		local _, after = pcall(DescribeBars)
+		Add({ reason = Text("action bars stacked in combat: " .. tostring(before)
+			.. (after == before and "; the same later" or "; later: " .. tostring(after))) })
+	end)
+end
+
 -- Session -----------------------------------------------------------------------------------
 
 local function GetCVarValue(name)
@@ -444,6 +478,11 @@ local function OnLogin()
 	RecordTooltips()
 	local manager, dialog = EditModeManagerFrame, EditModeSystemSettingsDialog
 	if manager then
+		for _, method in ipairs({ "UpdateRightActionBarPositions", "UpdateBottomActionBarPositions" }) do
+			if type(manager[method]) == "function" then
+				hooksecurefunc(manager, method, OnBarsStacked)
+			end
+		end
 		manager:HookScript("OnShow", function()
 			Record("Edit Mode opened")
 		end)
