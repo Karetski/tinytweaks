@@ -751,18 +751,27 @@ local function pricedTooltip(world, item, gamePrice, ...)
 	return seen
 end
 
-test("given_other_addons_that_add_a_vendor_price_when_the_game_has_one_then_only_the_games_is_left", function()
+test("given_other_addons_that_add_a_vendor_price_when_the_game_has_one_then_only_the_first_addons_is_left", function()
 	-- Given
 	local world = setup(ONE_LABEL)
 	local wool = cloth({ stack = 20 })
 	-- When / Then
 	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor x1", "12s34c" }, { "Auction", "50s" }, { "Merchant: 12s34c" }),
-		{ "Leather Vest", "Sell Price: 12s34c", "Auction 50s" }, "however many there are")
-	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "|cffffffff12|TInterface\\MoneyFrame\\UI-SilverIcon:12|t 34"
-		.. "|TInterface\\MoneyFrame\\UI-CopperIcon:12|t|r" }), { "Leather Vest", "Sell Price: 12s34c" }, "coin icons")
-	A.eq(pricedTooltip(world, wool, 99, { "Vendor", "33c" }), { "Wool Cloth", "Sell Price: 99c" }, "one of a stack")
-	A.eq(pricedTooltip(world, vest(), 1234, { "12s34c" }), { "Leather Vest", "Sell Price: 12s34c" }, "without words")
-	-- When / Then: lines that say something else stay
+		{ "Leather Vest", "Vendor x1 12s34c", "Auction 50s" }, "however many there are")
+	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "12|TInterface\\MoneyFrame\\UI-SilverIcon:12|t 34"
+		.. "|TInterface\\MoneyFrame\\UI-CopperIcon:12|t" }), { "Leather Vest", "Vendor 12|TInterface\\MoneyFrame\\UI-SilverIcon:12|t 34"
+		.. "|TInterface\\MoneyFrame\\UI-CopperIcon:12|t" }, "coin icons")
+	A.eq(pricedTooltip(world, wool, 99, { "Vendor", "33c" }), { "Wool Cloth", "Vendor 33c" }, "one of a stack")
+	A.eq(pricedTooltip(world, vest(), 1234, { "12s34c" }), { "Leather Vest", "12s34c" }, "without words")
+	A.eq(pricedTooltip(world, vest(), 1234, { "Sell Price:", "12s 34c" }), { "Leather Vest", "Sell Price: 12s 34c" },
+		"in the game's words")
+end)
+
+test("given_one_price_on_when_no_addon_adds_a_vendor_price_then_the_games_stays", function()
+	-- Given
+	local world = setup(ONE_LABEL)
+	-- When / Then
+	A.eq(pricedTooltip(world, vest(), 1234), { "Leather Vest", "Sell Price: 12s34c" }, "no other line")
 	A.eq(pricedTooltip(world, vest(), 1234, { "Auction", "12s34c" }),
 		{ "Leather Vest", "Sell Price: 12s34c", "Auction 12s34c" }, "an auction price of the same amount")
 	A.eq(pricedTooltip(world, vest(), 1234, { "Vendor", "5s" }), { "Leather Vest", "Sell Price: 12s34c", "Vendor 5s" },

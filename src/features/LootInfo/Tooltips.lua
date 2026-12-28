@@ -138,18 +138,22 @@ end
 -- The details in the order they are added, by the key of their setting. Each adds what the game leaves out.
 local DETAILS = { { "bind", AddBind }, { "level", AddLevel }, { "type", AddType }, { "price", AddPrice } }
 
--- Empties every line with a vendor price but the first, which is the game's own where it has one.
-local function KeepOnePrice(tooltip, price, maxStack)
-	local isFirst = true
+-- Empties every line with a vendor price but the first one an addon added. The game's own, which comes before
+-- them all, stays only when it is the only one.
+local function KeepOnePrice(tooltip, data, price, maxStack)
+	local found = {}
 	for i = 2, tooltip:NumLines() do
 		if IsPriceLine(tooltip, i, price, maxStack) then
-			if not isFirst then
-				for _, text in ipairs({ tooltip:GetLeftLine(i), tooltip:GetRightLine(i) }) do
-					text:SetText("") -- the tooltip leaves no room for a line without text
-					text:Hide()
-				end
+			found[#found + 1] = i
+		end
+	end
+	local kept = found[2] and GetLine(data, Enum.TooltipDataLineType.SellPrice) and 2 or 1
+	for n, i in ipairs(found) do
+		if n ~= kept then
+			for _, text in ipairs({ tooltip:GetLeftLine(i), tooltip:GetRightLine(i) }) do
+				text:SetText("") -- the tooltip leaves no room for a line without text
+				text:Hide()
 			end
-			isFirst = false
 		end
 	end
 end
@@ -167,7 +171,7 @@ local function AddDetails(tooltip, data)
 		end
 	end
 	if Get("onePrice") and item.price > 0 then
-		KeepOnePrice(tooltip, item.price, item.maxStack)
+		KeepOnePrice(tooltip, data, item.price, item.maxStack)
 	end
 end
 

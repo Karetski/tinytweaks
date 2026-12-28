@@ -30,10 +30,10 @@
 	    Blizzard, whose tooltip shows them. The price is for the
 	    stack when the item is the player's own; otherwise the count isn't known and it is "each". It is
 	    left out too when another addon's line already shows a vendor price.
-	  * One price: of the lines that show a vendor price, the first stays and the others are emptied. The
-	    game's own "Sell Price" comes before anything an addon adds, so it wins wherever the game shows
-	    one. A line counts when its amount is the price of one or of up to a full stack, and its words
-	    say so (or it has none): an auction price can be the same amount.
+	  * One price: of the lines that show a vendor price, the first one an addon added stays and the others
+	    are emptied, the game's own "Sell Price" included. The game's stays where no addon shows one. A
+	    line counts when its amount is the price of one or of up to a full stack, and its words say so (or it
+	    has none): an auction price can be the same amount.
 
 	Limitations: buttons that take an item through their own methods only (ItemButtonMixin:SetItem, in
 	the profession windows), the item picked in the auction house, rewards for queueing and items shown
@@ -63,7 +63,8 @@
 	TooltipDataProcessor.AddTooltipPostCall, Blizzard's entry point for addons, which keeps addon
 	callbacks apart from its own (decision D17); the callback reads the tooltip's data, skips secret
 	values and calls the widget's AddLine. It is registered the first time a tooltip
-	setting is on. Only lines after the first price are emptied, never one of Blizzard's.
+	setting is on. The price lines it empties, Blizzard's included, are text that Blizzard
+	writes again each time it builds the tooltip and never reads back.
 
 	Performance: the hook runs once per row as loot opens (T1): a table write and a branch while off; one
 	GetItemInfo, a table and a few short strings while on. GET_ITEM_INFO_RECEIVED costs a few branches unless
@@ -183,7 +184,7 @@ local function AddSettings(places, onShow)
 	controls[#controls + 1] = Toggle("level", "Item level", "The item level of weapons and armor, in their quality color. In tooltips it's next to a helmet icon.", anywhere)
 	controls[#controls + 1] = Toggle("price", "Vendor price", "What a vendor pays for the whole stack.", notOnIcons)
 	if M.HasTooltipData() then
-		controls[#controls + 1] = Toggle("onePrice", "One price in tooltips", "Shows a single vendor price when other addons add theirs too: the game's if it has one, otherwise the first.")
+		controls[#controls + 1] = Toggle("onePrice", "One price in tooltips", "Shows a single vendor price when other addons add theirs too: the first addon's instead of the game's.")
 	end
 	ns:AddSettings({ tab = "Items", title = "Item Details", controls = controls, onShow = onShow })
 end

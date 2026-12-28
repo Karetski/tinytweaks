@@ -157,7 +157,7 @@ Below them, pick which details they show, all on by default:
 - **Item level**: for weapons and armor, in the item's quality color. Tooltips show it next to a small helmet icon.
 - **Vendor price**: what a vendor pays for the whole stack. Tooltips add the price of one beside it, and show only that when the item isn't yours, such as in a chat link.
 
-**One price in tooltips**, also on by default, is for when other addons, such as Auctionator, add a vendor price to tooltips that already have the game's: only the game's stays. Where the game shows none, the first addon's does. Auction prices aren't affected.
+**One price in tooltips**, also on by default, is for when other addons, such as Auctionator, add a vendor price to tooltips that already have the game's: only the first addon's stays. Where no addon shows one, the game's does. Auction prices aren't affected.
 
 ### Settings and minimap button
 TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
