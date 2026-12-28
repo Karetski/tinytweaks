@@ -36,7 +36,11 @@
 	    automatic quests come before the quests and are blocks of another kind, without SetPOIInfo
 	    (Blizzard_AutoQuestPopUpTracker.lua:16-81). A quest's header in the quest log
 	    (GetHeaderIndexForQuest, then GetInfo's title; QuestMapFrame.lua:1273) names its zone or
-	    category. Assumed, not measured: that name equals GetRealZoneText() in the quest's zone.
+	    category. Entering a zone sorts the tracked quests again (OT:24, C_QuestLog.SortQuestWatches).
+	    The quest log's headers have no lasting order: opening the log sorts them for the map it shows
+	    (QuestMapFrame.lua:301-308), so here they are just in the order they are first asked for.
+	    Assumed, not measured: a header's name equals GetRealZoneText() in the quest's zone, and the sort of the
+	    tracked quests puts the zone's first.
 ]]
 
 local wow = require("emulator.base")
@@ -623,9 +627,20 @@ function World:trackerSpan(frame)
 	return top, bottom
 end
 
--- The player enters another zone.
+-- The player enters another zone. The game puts its quests first among the tracked ones, and the Quests module lays
+-- out again on the next frame.
 function World:enterZone(zone)
 	self.zone = zone
+	self:blizzard(function()
+		local module, here, elsewhere = self.G.QuestObjectiveTracker, {}, {}
+		for _, quest in ipairs(module.quests) do
+			table.insert(self.questZones[quest.title] == zone and here or elsewhere, quest)
+		end
+		for i = 1, #module.quests do
+			module.quests[i] = here[i] or elsewhere[i - #here]
+		end
+		module:MarkDirty()
+	end)
 	self:fire("ZONE_CHANGED_NEW_AREA")
 end
 

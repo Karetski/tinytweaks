@@ -98,11 +98,13 @@ With **Compact completed quests** below it, also on by default, a quest that's r
 **Show quest count**, on the same tab and on by default, shows how many quests are in your quest log and how many fit, such as 12/40, at the right end of the "Quests" header. It counts every quest in the log, tracked or not, and turns red when the log is full. It works with or without the compact quest tracker.
 
 ### Quests by zone
-Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zone you're in comes first, the others in the order the game lists their quests. The names are the ones in your quest log, so some are categories, such as a class or a dungeon.
+Puts the quests in the "Quests" section of the objective tracker under the name of their zone. The zones are in alphabetical order. The names are the ones in your quest log, so some are categories, such as a class or a dungeon.
 
 Click a zone's name to collapse its quests, and click it again to bring them back. A collapsed zone stays collapsed, on all your characters.
 
 It's off by default. Turn it on with **Group quests by zone** on the **Map & Quests** tab of TinyTweaks settings. It works with or without the compact quest tracker.
+
+With **Current zone first** below it, off by default, the zone you're in is at the top while it has quests in the tracker, and the others stay in alphabetical order.
 
 ### Waypoint marker
 Shows the game's own marker in the world for what you track, with its distance, and an arrow at the edge of the screen while it's out of view. To track a spot, Ctrl-click the world map to place a pin, then click the pin, or use [`/way`](#waypoints). A quest you track also gets the marker.

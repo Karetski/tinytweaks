@@ -41,8 +41,10 @@
 
 	  * "Group quests by zone", off by default and independent of the others, puts the quests of the Quests
 	    section under the name of their zone. The zone is the header the quest is under in the quest log,
-	    so it can be a category too (a class, a dungeon). The zone the player is in comes first, the others in
-	    the order Blizzard lists their first quest; popups of automatic quests stay above them all.
+	    so it can be a category too (a class, a dungeon). The zones are in alphabetical order, so they
+	    stay in place when the player travels; popups of automatic quests stay above them all.
+	  * "Current zone first", off by default, needs the grouping. It puts the zone the player is in first, if
+	    it has quests in the tracker; the others stay in alphabetical order.
 	  * Blizzard lays the quests out in its own order, each hanging from the one before. When it then
 	    sizes the section, TinyTweaks hangs the same blocks from each other in the order of the zones, with
 	    a row of its own for each zone's name, and the section grows by those rows. Every gap is Blizzard's.
@@ -63,9 +65,9 @@
 	are out of sight.
 
 	Stored (account-wide, not per layout): TinyTweaksDB.questTracker = { compact = false?,
-	completed = false?, count = false?, zones = true?, collapsed = { [zone name] = true }? }, each key
-	absent while at its default (the first three on, zones off, no zone collapsed), the table absent
-	while all are.
+	completed = false?, count = false?, zones = true?, currentZoneFirst = true?,
+	collapsed = { [zone name] = true }? }, each key absent while at its default (the first three on, zones and
+	currentZoneFirst off, no zone collapsed), the table absent while all are.
 
 	Taint notes: TinyTweaks only makes widget calls (SetScale, SetPoint, SetHeight, Show, Hide) on the
 	tracker's headers, sections, quest blocks and their lines, from the checkboxes and from post-hooks
@@ -110,7 +112,8 @@ local canGroup = false -- whether the client tells a quest's zone
 
 -- Storage ---------------------------------------------------------------------------------------
 
-local Get, Set = ns.AccountSettings("questTracker", { compact = true, completed = true, count = true, zones = false })
+local Get, Set = ns.AccountSettings("questTracker",
+	{ compact = true, completed = true, count = true, zones = false, currentZoneFirst = false })
 M.Get, M.Set = Get, Set
 
 function M.IsCompact()
@@ -131,6 +134,10 @@ end
 
 local function IsByZone()
 	return Get("zones")
+end
+
+function M.IsCurrentFirst()
+	return Get("currentZoneFirst")
 end
 
 -- Whether a section's quests are grouped by zone.
@@ -182,11 +189,23 @@ local count = { -- added only on a client that tells the numbers
 local byZone = { -- added only on a client that tells a quest's zone
 	kind = "toggle",
 	label = "Group quests by zone",
-	tooltip = "Puts the quests in the tracker under the name of their zone, the one you're in first. Click a zone's name to collapse or expand it.",
+	tooltip = "Puts the quests in the tracker under the name of their zone. Click a zone's name to collapse or expand it.",
 	default = false,
 	get = IsByZone,
 	set = function(on)
 		M.SetByZone(on)
+	end,
+}
+
+local currentFirst = { -- added with byZone
+	kind = "toggle",
+	label = "Current zone first",
+	tooltip = "Keeps the zone you're in at the top. The other zones stay in alphabetical order.",
+	default = false,
+	dependsOn = byZone,
+	get = M.IsCurrentFirst,
+	set = function(on)
+		M.SetCurrentFirst(on)
 	end,
 }
 
@@ -251,6 +270,7 @@ function M:Init()
 		end
 		if canGroup then
 			table.insert(settings.controls, byZone)
+			table.insert(settings.controls, currentFirst)
 			settings.unlisted = { collapsedZones }
 			ns:On("ZONE_CHANGED_NEW_AREA", M.OnZoneChanged)
 		end

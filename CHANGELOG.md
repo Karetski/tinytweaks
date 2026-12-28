@@ -47,9 +47,10 @@ player can notice; development tooling and refactors don't belong here.
   below it also shortens quests that are ready to turn in to just their title, so more quests fit.
 - Quest count: how many quests are in your quest log and how many fit, such as 12/40, on the "Quests"
   header of the objective tracker. Turn it off with **Show quest count** on the Map & Quests tab.
-- Quests by zone: the quests in the objective tracker under the name of their zone, the zone you're in
-  first. Click a zone's name to collapse or expand it. Off by default; turn it on with **Group quests by
-  zone** on the Map & Quests tab.
+- Quests by zone: the quests in the objective tracker under the name of their zone, in alphabetical
+  order. Click a zone's name to collapse or expand it. Off by default; turn it on with **Group quests by
+  zone** on the Map & Quests tab. **Current zone first** below it, also off by default, keeps the zone you're in
+  at the top.
 - Threat meter: a short list next to the Target frame of who in your group has the most threat
   on your target while you're in combat, and your own threat, each player with their class icon
   and group role.

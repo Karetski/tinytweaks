@@ -753,6 +753,7 @@ end)
 -- Quests grouped by zone -----------------------------------------------------------------------------
 
 local ZONES_LABEL = "Group quests by zone"
+local CURRENT_LABEL = "Current zone first"
 local BLIZZARD_GAP = 10 -- between quests, and above the first
 -- Tracked in the order the game lists them; the player is in Elwynn Forest.
 local WOLVES = { "Wolves", 32, zone = "Westfall" }
@@ -768,6 +769,15 @@ end
 
 local function toggleZones(world)
 	world:click(zonesCheckbox(world))
+	world:closeTinyTweaks()
+end
+
+local function currentCheckbox(world)
+	return world:settingCheckbox("Map & Quests", CURRENT_LABEL)
+end
+
+local function toggleCurrentFirst(world)
+	world:click(currentCheckbox(world))
 	world:closeTinyTweaks()
 end
 
@@ -816,6 +826,7 @@ local function clickZone(world, zone)
 end
 
 local GROUPED = { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Candles", "Westfall", "Wolves", "Red Bandanas" }
+local WESTFALL_FIRST = { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas", "Elwynn Forest", "Kobolds", "Candles" }
 
 test("given_a_new_install_when_quests_are_tracked_then_they_arent_grouped", function()
 	-- Given / When
@@ -826,7 +837,7 @@ test("given_a_new_install_when_quests_are_tracked_then_they_arent_grouped", func
 	A.isNil(world:saved().questTracker)
 end)
 
-test("given_quests_in_two_zones_when_grouping_is_turned_on_then_they_are_under_their_zones_at_once_with_the_players_zone_first", function()
+test("given_quests_in_two_zones_when_grouping_is_turned_on_then_they_are_under_their_zones_at_once", function()
 	-- Given
 	local world = zonedWorld(ZONED, wow.featuresOff())
 	-- When
@@ -864,19 +875,69 @@ test("given_grouping_on_when_it_is_turned_off_then_the_tracker_is_blizzards_at_o
 	assertRows(world, GROUPED)
 end)
 
-test("given_grouping_on_when_the_player_changes_zone_then_that_zone_comes_first", function()
+test("given_grouping_on_when_the_player_changes_zone_then_the_zones_stay_where_they_are", function()
 	-- Given
 	local world = zonedWorld(ZONED)
 	-- When
 	world:enterZone("Westfall")
+	-- Then: also once the game has listed Westfall's quests first
+	assertRows(world, GROUPED)
+	world:nextFrame()
+	assertRows(world, GROUPED)
+end)
+
+test("given_current_zone_first_when_the_player_changes_zone_then_that_zone_comes_first_and_the_others_stay_alphabetical", function()
+	-- Given
+	local world = zonedWorld({ WOLVES, KOBOLDS, { "Worgen", 32, zone = "Duskwood" } })
+	toggleCurrentFirst(world)
+	assertRows(world, { "All Objectives", "Quests", "Elwynn Forest", "Kobolds", "Duskwood", "Worgen", "Westfall", "Wolves" })
+	-- When
+	world:enterZone("Westfall")
 	-- Then
-	local westfallFirst = { "All Objectives", "Quests", "Westfall", "Wolves", "Red Bandanas", "Elwynn Forest", "Kobolds", "Candles" }
+	local westfallFirst = { "All Objectives", "Quests", "Westfall", "Wolves", "Duskwood", "Worgen", "Elwynn Forest", "Kobolds" }
 	assertRows(world, westfallFirst)
-	layOutAgain(world)
+	world:nextFrame()
 	assertRows(world, westfallFirst)
-	-- When / Then: a zone without quests leaves the game's order
-	world:enterZone("Duskwood")
-	assertRows(world, westfallFirst)
+	-- When / Then: a zone without quests moves nothing up
+	world:enterZone("Redridge Mountains")
+	assertRows(world, { "All Objectives", "Quests", "Duskwood", "Worgen", "Elwynn Forest", "Kobolds", "Westfall", "Wolves" })
+end)
+
+test("given_the_player_in_the_last_zone_when_current_zone_first_is_turned_on_and_off_then_the_zone_moves_at_once", function()
+	-- Given
+	local world = zonedWorld(ZONED)
+	world:enterZone("Westfall")
+	world:nextFrame()
+	A.falsy(currentCheckbox(world):GetChecked())
+	-- When
+	toggleCurrentFirst(world)
+	-- Then
+	assertRows(world, WESTFALL_FIRST)
+	A.eq(world:saved().questTracker,
+		{ compact = false, completed = false, count = false, zones = true, currentZoneFirst = true })
+	-- When / Then: after a reload
+	local reloaded = wow.new({ saved = { TinyTweaksDB = wow.deepcopy(world:saved()) } })
+	reloaded.zone = "Westfall"
+	reloaded:loadAddon()
+	reloaded:enterWorld(ZONED)
+	assertRows(reloaded, WESTFALL_FIRST)
+	-- When / Then: off again
+	toggleCurrentFirst(world)
+	assertRows(world, GROUPED)
+	A.eq(world:saved().questTracker, { compact = false, completed = false, count = false, zones = true })
+end)
+
+test("given_grouping_off_when_hovering_current_zone_first_then_it_is_disabled_and_says_why", function()
+	-- Given
+	local world = setup()
+	-- When
+	local control = currentCheckbox(world)
+	local tooltip = world:hover(control)
+	-- Then
+	A.falsy(control:IsEnabled())
+	A.eq(tooltip[1], CURRENT_LABEL)
+	A.truthy(tooltip[2]:find("alphabetical", 1, true), "says the order of the others")
+	A.truthy(tooltip[3]:find(ZONES_LABEL, 1, true), "says what to turn on")
 end)
 
 test("given_grouping_on_when_a_zones_last_quest_leaves_and_one_without_a_zone_comes_then_the_groups_follow", function()
@@ -1236,6 +1297,7 @@ test("given_a_client_that_does_not_tell_a_quests_header_when_grouping_was_on_the
 	local window = world:openTinyTweaks("Map & Quests")
 	A.truthy(world:findText(window, LABEL), "the other tracker settings are there")
 	A.isNil(world:findText(window, ZONES_LABEL))
+	A.isNil(world:findText(window, CURRENT_LABEL))
 end)
 
 -- Settings -----------------------------------------------------------------------------------------

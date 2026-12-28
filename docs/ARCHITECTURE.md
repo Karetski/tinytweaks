@@ -378,8 +378,8 @@ its code, and those about the settings window are in `src/settings/DESIGN.md`. T
   player installs the addon for these features, and features that start off stay unknown until the
   settings are opened. The cost is that the UI looks different from Blizzard's right after
   installing, and that the hooks of every feature are added at load; each one can be turned off, and
-  then leaves Blizzard's UI as it was. One exception: grouping quests by zone (D23) is off by default,
-  because it changes the order of the player's quests, not only how they look.
+  then leaves Blizzard's UI as it was. One exception: grouping quests by zone and putting the current zone
+  first (D23) are off by default, because they change the order of the player's quests, not only how they look.
 - **D21. Per-layout data follows its layout.** Storage is keyed by the layout's name (D5), because Blizzard
   gives layouts no lasting ID. So a rename moves the data, a copy (saving changes to a preset included)
   gets its own, a delete removes it, and an imported layout starts without any. `LayoutSaves.lua` notes the layouts

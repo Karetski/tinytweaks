@@ -13,6 +13,7 @@ local OFF_SCREEN = 10000 -- above the tracker, for the quests of a collapsed zon
 
 local zoneNames = {} -- quest ID → the name of its zone
 local zones = {} -- the names of the zones in the tracker, in order
+local current -- the zone that comes first whatever its name, if any
 local zoneRows = {} -- their rows, a button each, made as more are needed
 -- Quest block → what grouping takes off its section's height for it: all of it in a collapsed zone, less
 -- the room of the zone's row for the first one in a zone.
@@ -72,20 +73,29 @@ local function IsListed(zone)
 	return false
 end
 
--- Lists the zones of a section's quests: the player's first, then in the order of Blizzard's quests.
+local function ComesBefore(a, b)
+	if (a == current) ~= (b == current) then
+		return a == current
+	end
+	return a < b
+end
+
+-- Lists the zones of a section's quests: alphabetically, since Blizzard sorts both the tracked quests and the quest
+-- log again as the player travels or opens the map, with the player's zone first if that is chosen.
 local function ListZones(section)
 	for i = #zones, 1, -1 do
 		zones[i] = nil
 	end
-	local current = GetRealZoneText()
 	local block = section.firstBlock
 	while block do
 		local zone = M.ZoneOf(block)
 		if zone and not IsListed(zone) then
-			table.insert(zones, zone == current and 1 or #zones + 1, zone)
+			table.insert(zones, zone)
 		end
 		block = block.nextBlock
 	end
+	current = M.IsCurrentFirst() and GetRealZoneText() or nil
+	table.sort(zones, ComesBefore)
 end
 
 -- What Blizzard is to count for a quest's title of height `full`: the row of the zone too with the title of the
@@ -268,9 +278,20 @@ function M.SetCollapsedZones(collapsed)
 	end
 end
 
-function M.OnZoneChanged()
+local function ReorderZones()
 	if M.IsGrouped(QuestObjectiveTracker) and M.IsFollowed(QuestObjectiveTracker) then
 		M.Run(M.PlaceBlocks, QuestObjectiveTracker)
+	end
+end
+
+function M.SetCurrentFirst(on)
+	M.Set("currentZoneFirst", on)
+	ReorderZones()
+end
+
+function M.OnZoneChanged()
+	if M.IsCurrentFirst() then
+		ReorderZones()
 	end
 end
 

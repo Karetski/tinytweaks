@@ -42,7 +42,12 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   order of the zones, with its own row for each zone's name, and corrects the section's height as D12 does.
   This can't make a circle of anchors with Blizzard's: a layout clears a block's points before placing it and
   only hangs it from blocks placed in the same layout. The zone is the quest's header in the quest log
-  (`GetHeaderIndexForQuest`), which is localized and needs no quest data. The rows are children of the Quests
+  (`GetHeaderIndexForQuest`), which is localized and needs no quest data. The zones are in
+  alphabetical order, because neither of Blizzard's orders stays put: it sorts the tracked quests again on every zone
+  change (`C_QuestLog.SortQuestWatches`), and the quest log for the map it shows each time it opens (`SortQuests` in
+  `QuestMapFrame.lua`), without laying out the tracker. A player who wants the zones to follow them turns on "Current
+  zone first", which moves only that zone and is off by default so that the list stays in place.
+  The rows are children of the Quests
   section's `ContentsFrame`, not of `UIParent`: it is a plain frame, not a layout frame, and the rows then
   collapse, hide and scale with it. Only gamepad navigation walks its children, to collect the buttons it can
   select (`Utility.FindButtons` in `Blizzard_GamepadSmartNavigation`). It expects addon frames and reads their
