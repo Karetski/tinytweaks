@@ -248,6 +248,27 @@ local function sortedKeys(t)
 	return keys
 end
 
+-- Whether a frame is where its saved offset puts it: status, what, detail.
+local function checkOffset(key, record, frame)
+	local what = string.format("offset %s, %s on %s (%s)", fmt(record.x), fmt(record.y), frame and frame.name or "?", key)
+	if not frame then
+		return "info", what, "frame not in the snapshot"
+	elseif not pinMatches(record, frame.pin) then
+		return "info", what, "inactive: the frame is pinned somewhere else now"
+	elseif not frame.point then
+		return "info", what, "frame has no point"
+	elseif frame.default and key:find("^0:") then -- Enum.EditModeSystem.ActionBar
+		return "info", what, string.format("point %s, %s; counts from the bar's place in Blizzard's stack, which isn't recorded",
+			fmt(frame.point[4]), fmt(frame.point[5]))
+	elseif frame.point[1] ~= record.pin.point then
+		return "info", what, "frame isn't anchored at its pin's point"
+	end
+	local scale = frame.scale or 1
+	local ex, ey = (record.pin.offsetX + (record.x or 0)) / scale, (record.pin.offsetY + (record.y or 0)) / scale
+	local ok = near(frame.point[4], ex, 0.1) and near(frame.point[5], ey, 0.1)
+	return ok and "pass" or "fail", what, string.format("point %s, %s; expected %s, %s", fmt(frame.point[4]), fmt(frame.point[5]), fmt(ex), fmt(ey))
+end
+
 -- Checks the layout's typed values and offsets against the frames in a snapshot. Returns a list of
 -- { status = "pass" | "fail" | "info", what, detail }.
 function R.check(layout, snapshot)
@@ -279,21 +300,7 @@ function R.check(layout, snapshot)
 	end
 
 	for _, key in ipairs(sortedKeys(layout and layout.positions)) do
-		local record = layout.positions[key]
-		local frame = frames[key]
-		local what = string.format("offset %s, %s on %s (%s)", fmt(record.x), fmt(record.y), frame and frame.name or "?", key)
-		if not frame then
-			add("info", what, "frame not in the snapshot")
-		elseif not pinMatches(record, frame.pin) then
-			add("info", what, "inactive: the frame is pinned somewhere else now")
-		elseif not frame.point or frame.point[1] ~= record.pin.point then
-			add("info", what, "frame isn't anchored at its pin's point")
-		else
-			local scale = frame.scale or 1
-			local ex, ey = (record.pin.offsetX + (record.x or 0)) / scale, (record.pin.offsetY + (record.y or 0)) / scale
-			local ok = near(frame.point[4], ex, 0.1) and near(frame.point[5], ey, 0.1)
-			add(ok and "pass" or "fail", what, string.format("point %s, %s; expected %s, %s", fmt(frame.point[4]), fmt(frame.point[5]), fmt(ex), fmt(ey)))
-		end
+		add(checkOffset(key, layout.positions[key], frames[key]))
 	end
 
 	local grid = layout and layout.groupGrid

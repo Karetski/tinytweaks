@@ -60,6 +60,14 @@ test("given_an_offset_on_the_current_pin_when_checked_then_the_point_must_be_pin
 	A.eq(statuses(layout, { ["3:2"] = frame({ scale = 2, point = { "CENTER", "UIParent", "CENTER", 50, -25 } }) }), { "fail" })
 end)
 
+test("given_an_offset_action_bar_in_its_default_position_when_checked_then_its_point_is_reported_without_a_verdict", function()
+	-- Given: Action Bar 5, which Blizzard puts left of Action Bar 4
+	local pin = { point = "RIGHT", relativeTo = "UIParent", relativePoint = "RIGHT", offsetX = -5, offsetY = -77 }
+	local bar = frame({ default = true, pin = { "RIGHT", "UIParent", "RIGHT", -5, -77 }, point = { "RIGHT", "UIParent", "RIGHT", -45, -77 } })
+	-- When / Then
+	A.eq(statuses({ positions = { ["0:5"] = { x = 10, y = 0, pin = pin } } }, { ["0:5"] = bar }), { "info" })
+end)
+
 test("given_an_offset_for_an_old_pin_when_checked_then_it_is_reported_as_inactive", function()
 	-- Given
 	local layout = { positions = { ["3:2"] = { x = 0, y = -20, pin = PIN } } }
