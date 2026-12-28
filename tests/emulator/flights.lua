@@ -47,7 +47,7 @@ function World:createFlights()
 	})
 	local function stops(slot)
 		local node = world.taxiMap[slot]
-		local list = { world.taxiMap.source }
+		local list = { world.taxiMap.routeStart or world.taxiMap.source }
 		for _, via in ipairs(node.via or {}) do
 			list[#list + 1] = via
 		end
@@ -85,9 +85,10 @@ function World:createFlights()
 end
 
 -- Talks to a flight master: nodes = { { id, name, state = "Current"|"Reachable"|"Unreachable"?
--- (Reachable), via = { slot, ... }? }, ... }; a node's place in the list is its slot.
+-- (Reachable), via = { slot, ... }? }, ..., routeStart = slot? }; a node's place in the list is its slot.
+-- routeStart is where the client says every route starts, if not at the current node.
 function World:openTaxiMap(nodes)
-	self.taxiMap = { }
+	self.taxiMap = { routeStart = nodes.routeStart }
 	for slot, node in ipairs(nodes) do
 		self.taxiMap[slot] = { id = node[1], name = node[2], state = node.state, via = node.via }
 		if node.state == "Current" then

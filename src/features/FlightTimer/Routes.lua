@@ -62,11 +62,12 @@ function M.SpeedFactor()
 	return node and node.activeRank > 0 and 1 / PERK_SPEED or 1
 end
 
--- The node IDs of a route, both ends included; nil when one is unknown.
-local function ReadStops(slot, ids)
-	local stops = {}
+-- The node IDs of a route, both ends included; nil when one is unknown. It starts at the current node,
+-- not at what the client gives as the first leg's start: were that another node, no known time would match.
+local function ReadStops(slot, ids, source)
+	local stops = { source }
 	local legs = GetNumRoutes(slot)
-	for leg = 1, legs do
+	for leg = 2, legs do
 		stops[leg] = ids[TaxiGetNodeSlot(slot, leg, true)]
 		if not stops[leg] then
 			return nil
@@ -94,7 +95,7 @@ function M.ReadTaxiMap()
 	for _, node in ipairs(nodes) do
 		if node.state == Enum.FlightPathState.Reachable then
 			taxiMap.names[node.slotIndex] = node.name:gsub(", .*$", "") -- "Crossroads, The Barrens"
-			taxiMap.stops[node.slotIndex] = ReadStops(node.slotIndex, ids)
+			taxiMap.stops[node.slotIndex] = ReadStops(node.slotIndex, ids, taxiMap.source)
 		end
 	end
 end

@@ -210,6 +210,18 @@ test("given_a_route_with_stops_and_known_legs_when_flying_then_the_time_is_an_es
 	A.eq(texts(world), { "Far Town", "~" .. clock(TO_CROSSROADS + 100) })
 end)
 
+test("given_routes_the_client_starts_elsewhere_when_flying_a_known_route_then_it_counts_down", function()
+	-- Given
+	local world = setup()
+	local map = wow.deepcopy(MAP)
+	map.routeStart = UNKNOWN
+	-- When
+	takeOff(world, CROSSROADS, map)
+	wait(world, 30)
+	-- Then
+	A.eq(texts(world), { "Crossroads", clock(TO_CROSSROADS - 30) })
+end)
+
 test("given_a_route_with_an_unknown_leg_when_flying_then_it_counts_up", function()
 	-- Given
 	local world = setup()
