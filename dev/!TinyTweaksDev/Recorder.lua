@@ -38,6 +38,11 @@
 	    visible or hidden, or the map or continent changed, so the trail shows how long a marker was
 	    on screen. The waypoint marker's rules can be checked against them.
 
+	  * Records what the objective tracker shows, as a line in the trail, when it changed since the last look
+	    (every NAVIGATION_INTERVAL seconds): the tracker's height, the room the Quests section got and how much
+	    of it Blizzard counted, the player's zone, and each tracked quest in Blizzard's order with its header in
+	    the quest log, its height, and whether it is on screen, out of sight or not laid out at all.
+
 	"Record debug sessions" on the Debug tab of TinyTweaks settings is its switch: unchecking it disables this
 	addon from the next reload and turns taintLog off at once; checking it enables this addon again.
 
@@ -348,6 +353,43 @@ local function SampleNavigation()
 	end
 end
 
+-- Quest tracker -----------------------------------------------------------------------------
+
+local lastTracker -- what the tracker's last sample showed
+
+local function DescribeQuest(questID)
+	local index = C_QuestLog.GetHeaderIndexForQuest(questID)
+	local info = index and C_QuestLog.GetInfo(index)
+	local block = QuestObjectiveTracker:GetExistingBlock(questID)
+	local state = "not laid out"
+	if block and block:IsVisible() then
+		local top, trackerTop = block:GetTop(), ObjectiveTrackerFrame:GetTop()
+		state = top and trackerTop and top <= trackerTop and "shown" or "out of sight"
+	end
+	return string.format("%s (%s, %s) %s", tostring(questID), tostring(info and info.title),
+		tostring(block and Round(block:GetHeight())), state)
+end
+
+local function SampleTracker()
+	local section = QuestObjectiveTracker
+	if not section or not ObjectiveTrackerFrame:IsVisible() then
+		return
+	end
+	local quests = {}
+	for i = 1, C_QuestLog.GetNumQuestWatches() do
+		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
+		quests[#quests + 1] = questID and DescribeQuest(questID) or nil
+	end
+	local now = string.format("quest tracker, height %s, room %s, counted %s, section %s, collapsed %s, in %s: %s",
+		tostring(Round(ObjectiveTrackerFrame:GetHeight())), tostring(Round(section.availableHeight)),
+		tostring(Round(section.contentsHeight)), tostring(Round(section:GetHeight())), tostring(section.isCollapsed),
+		tostring(Plain(GetRealZoneText())), table.concat(quests, "; "))
+	if now ~= lastTracker then
+		lastTracker = now
+		Add({ reason = Text(now) })
+	end
+end
+
 -- Session -----------------------------------------------------------------------------------
 
 local function GetCVarValue(name)
@@ -439,6 +481,7 @@ local function OnLogin()
 	Record("login")
 	C_Timer.NewTicker(NAVIGATION_INTERVAL, function()
 		pcall(SampleNavigation)
+		pcall(SampleTracker)
 	end)
 end
 
