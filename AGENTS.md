@@ -17,7 +17,7 @@ Blizzard state and repeats widget calls; it never writes Blizzard tables or fram
 `/way` in `SlashCmdList`, decision D22),
 never calls Blizzard's Edit Mode functions (one recorded exception: `ClearSelectedSystem`,
 decision D3), never parents into Blizzard layout frames, and never touches protected
-frames in combat. Without TinyTweaks the UI must work exactly as Blizzard's. Read
+frames in combat (one recorded exception: a snippet that Blizzard's secure code runs, decision D29). Without TinyTweaks the UI must work exactly as Blizzard's. Read
 `docs/TAINT.md` before touching any code that interacts with a Blizzard frame.
 
 ## Map

@@ -59,6 +59,22 @@ the order first queued, so repeated triggers in combat collapse into one apply. 
 function that settles the frame's whole state, not just one value. Tell the player when an
 input can't apply now (`UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, ...)`).
 
+## Move a protected frame during combat
+
+Only when waiting for the end of combat is visible to the player, and with a decision of its own (D29 is the one so far).
+Give a snippet, handles of the frames and every value it needs to an addon frame, all outside combat:
+
+```lua
+holder = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+holder:SetAttribute("_onstate-hold", SNIPPET)        -- runs as (self, stateid, newstate)
+SecureHandlerSetFrameRef(holder, "bar", bar)         -- self:GetFrameRef("bar") in the snippet
+RegisterStateDriver(holder, "hold", "[combat] 1; 0") -- Blizzard sets state-hold; UnregisterStateDriver when unused
+```
+
+Handles call the widget's own methods, not Edit Mode's overrides. In the snippet, `GetPoint` doesn't give the frame that the bar is
+anchored to, only an explicitly protected frame or `"$screen"` can be anchored to, and the word `function` and braces aren't
+allowed, not even in comments. Live example: `src/features/EditModePosition/CombatHold.lua`.
+
 ## Side panel for the Edit Mode settings dialog
 
 ```lua

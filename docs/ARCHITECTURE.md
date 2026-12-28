@@ -62,8 +62,8 @@ convenient ones, and the unsafe ones are refused mechanically:
   `SetScale`, `SetPoint` and `ClearAllPoints` on system frames with Lua overrides.
 - TinyTweaks frames are parented to `UIParent` and anchored to Blizzard frames, never
   parented into Blizzard layout frames.
-- Protected frames are never touched in combat; work is deferred to
-  `PLAYER_REGEN_ENABLED`.
+- Addon code never touches protected frames in combat; work is deferred to
+  `PLAYER_REGEN_ENABLED`. One exception runs as Blizzard's code: the snippet that keeps action bar offsets (D29).
 
 The emulator in `tests/emulator/` raises on any write to a Blizzard-owned table and any
 call to a guarded Blizzard method, and `tools/check.py` lints for the same patterns. A

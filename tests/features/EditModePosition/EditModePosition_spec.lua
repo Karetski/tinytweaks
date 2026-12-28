@@ -513,17 +513,150 @@ test("given_an_offset_action_bar_when_the_bars_below_it_change_then_it_keeps_its
 	A.eq({ offset(pet) }, { 30, 147 })
 end)
 
-test("given_an_offset_action_bar_when_blizzard_stacks_the_bars_in_combat_then_the_offset_returns_after_combat", function()
+local BARS = { "MainActionBar", "MultiBarBottomLeft", "PetActionBar", "MultiBarRight", "MultiBarLeft" }
+
+-- Where frames are on screen, whatever they are anchored to: { left, bottom } of each.
+local function places(frames)
+	local result = {}
+	for i, frame in ipairs(frames) do
+		local scale = frame:GetScale()
+		result[i] = { math.floor(frame:GetLeft() * scale * 100 + 0.5) / 100, math.floor(frame:GetBottom() * scale * 100 + 0.5) / 100 }
+	end
+	return result
+end
+
+local function stackBars(world)
+	world:blizzard(function()
+		world.manager:UpdateActionBarPositions()
+	end)
+end
+
+test("given_offset_action_bars_when_blizzard_stacks_the_bars_in_combat_then_they_keep_their_offsets", function()
+	local cases = {
+		{ MultiBarRight = { 0, 36 }, MultiBarLeft = { 0, 36 } },
+		{ MultiBarRight = { -7, 12.5 } },
+		{ MultiBarBottomLeft = { 10, 5 } },
+		{ PetActionBar = { 0, 20 } },
+		{ MainActionBar = { 30, 40 } }, -- the bars above it move with it
+		{ MainActionBar = { 30, 40 }, MultiBarBottomLeft = { 10, 5 }, PetActionBar = { -3, 0 } },
+	}
+	for i, offsets in ipairs(cases) do
+		-- Given
+		local world = defaultBars(BARS)
+		local bars = {}
+		for n, name in ipairs(BARS) do
+			bars[n] = world.G[name]
+			if offsets[name] then
+				typeOffset(world, bars[n], unpack(offsets[name]))
+			end
+		end
+		local before = places(bars)
+		world:setCombat(true)
+		for _ = 1, 3 do
+			-- When: the stance changes
+			stackBars(world)
+			world:updateStateDrivers()
+			-- Then
+			A.eq(places(bars), before, "case " .. i .. ", in combat")
+			world:updateStateDrivers()
+			A.eq(places(bars), before, "case " .. i .. ", and later")
+		end
+		world:setCombat(false)
+		A.eq(places(bars), before, "case " .. i .. ", after combat")
+		stackBars(world)
+		A.eq(places(bars), before, "case " .. i .. ", stacked after combat")
+	end
+end)
+
+test("given_a_smaller_offset_action_bar_when_blizzard_stacks_the_bars_in_combat_then_it_keeps_its_offset", function()
+	-- Given
+	local world, right = defaultBars({ "MultiBarRight" })
+	world.ws[right].scale = 0.8
+	stackBars(world)
+	typeOffset(world, right, 0, 36)
+	local before = places({ right })
+	world:setCombat(true)
+	-- When
+	stackBars(world)
+	world:updateStateDrivers()
+	-- Then
+	A.eq(places({ right }), before)
+end)
+
+test("given_an_offset_action_bar_when_its_place_in_the_stack_changes_in_combat_then_the_offset_counts_from_the_new_place", function()
 	-- Given
 	local world, _, bar2, pet = defaultBars({ "MainActionBar", "MultiBarBottomLeft", "PetActionBar" })
-	typeOffset(world, bar2, 10, 5)
+	local default = places({ pet })[1]
+	typeOffset(world, pet, 3, 20)
 	world:setCombat(true)
-	-- When: the pet dies
-	world:setBarShown(pet, false)
+	-- When: the bar below it goes, 45 high and 4 apart
+	world:setBarShown(bar2, false)
+	world:updateStateDrivers()
+	-- Then
+	A.eq(places({ pet })[1], { default[1] + 3, default[2] + 20 - 49 })
+	world:setBarShown(bar2, true)
+	world:updateStateDrivers()
+	A.eq(places({ pet })[1], { default[1] + 3, default[2] + 20 })
+end)
+
+test("given_an_action_bar_without_its_offset_any_more_when_blizzard_stacks_the_bars_in_combat_then_it_stays_there", function()
+	local function reset(world, bar)
+		typeOffset(world, bar, 0, 0)
+	end
+	local function switch(world)
+		world:switchLayout("Raid")
+	end
+	for name, takeAway in pairs({ reset = reset, switch = switch }) do
+		-- Given
+		local world, right = defaultBars({ "MultiBarRight" })
+		local default = places({ right })
+		world:setEditMode(true)
+		typeOffset(world, right, 10, 5)
+		world:saveEditMode()
+		takeAway(world, right)
+		A.eq(places({ right }), default, name)
+		world:setCombat(true)
+		-- When
+		stackBars(world)
+		world:updateStateDrivers()
+		-- Then
+		A.eq(places({ right }), default, name .. ", in combat")
+	end
+end)
+
+test("given_an_offset_action_bar_when_dragged_then_it_stays_where_it_is_dropped_in_combat", function()
+	local drop = { point = "CENTER", relativeTo = "UIParent", relativePoint = "CENTER", offsetX = 40, offsetY = 0 }
+	for _, inCombat in ipairs({ false, true }) do
+		-- Given
+		local world, right = defaultBars({ "MultiBarRight" })
+		typeOffset(world, right, 10, 5)
+		world:setCombat(inCombat)
+		-- When
+		world:dragSystem(right, drop)
+		world:setCombat(true)
+		stackBars(world)
+		world:updateStateDrivers()
+		-- Then
+		A.eq({ offset(right) }, { 40, 0 }, "dragged in combat: " .. tostring(inCombat))
+		world:setCombat(false)
+		A.eq({ offset(right) }, { 40, 0 }, "after combat")
+	end
+end)
+
+test("given_a_client_without_secure_handlers_when_blizzard_stacks_the_bars_in_combat_then_the_offset_returns_after_combat", function()
+	-- Given
+	local world = wow.new()
+	rawset(world.G, "RegisterStateDriver", nil)
+	world:loadAddon()
+	local right = world:addSystemFrame(wow.frames.defaultBar("MultiBarRight"))
+	typeOffset(world, right, 10, 5)
+	world:setCombat(true)
+	-- When
+	stackBars(world)
 	-- Then: an addon can't move the bar now
-	A.eq({ offset(bar2) }, { 22, 49 })
+	A.eq({ offset(right) }, { -5, -77 })
 	world:setCombat(false)
-	A.eq({ offset(bar2) }, { 32, 54 })
+	A.eq({ offset(right) }, { 5, -72 })
 end)
 
 test("given_an_offset_action_bar_when_dragged_and_reset_then_the_offset_is_gone", function()

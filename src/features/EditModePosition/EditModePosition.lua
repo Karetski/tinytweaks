@@ -9,8 +9,7 @@
 	  * In their default position, the party, raid, player, target and focus frames and the action bars have a pin
 	    too. Other frames need to be dragged once first.
 	  * Blizzard stacks most action bars that are in their default position, again each time one is shown or resized. The
-	    offset counts from the bar's place in the stack and is applied again after that. In combat that has to wait: the bar
-	    is without its offset until combat ends.
+	    offset counts from the bar's place in the stack and is applied again after that. In combat CombatHold.lua does that.
 	  * Moving the frame in Edit Mode (drag, arrow keys) makes a new pin and resets the offset to 0.
 	  * The offset only applies while Blizzard's stored anchor still equals the pin it was made for;
 	    resetting or re-pinning the frame drops it.
@@ -33,6 +32,7 @@
 local _, ns = ...
 
 local M = {}
+ns.EditModePosition = M -- shared by this folder's files only
 table.insert(ns.modules, M)
 
 local EPSILON = 0.05
@@ -118,7 +118,8 @@ local function MoveToOffset(frame, anchorInfo, dx, dy)
 	-- anchorInfo offsets are at 1.0 scale; the frame's point offsets are in its own scale.
 	local scale = frame:GetScale()
 	local pinX, pinY = anchorInfo.offsetX, anchorInfo.offsetY
-	if IsStacked(frame) then
+	local isStacked = IsStacked(frame)
+	if isStacked then
 		local offset = moved[frame]
 		pinX, pinY = x * scale - (offset and offset.x or 0), y * scale - (offset and offset.y or 0)
 	elseif point ~= anchorInfo.point or relativePoint ~= anchorInfo.relativePoint then
@@ -127,6 +128,9 @@ local function MoveToOffset(frame, anchorInfo, dx, dy)
 	local setPoint = frame.SetPointBase or frame.SetPoint
 	setPoint(frame, point, relativeTo, relativePoint, (pinX + dx) / scale, (pinY + dy) / scale)
 	moved[frame] = (dx ~= 0 or dy ~= 0) and { x = dx, y = dy } or nil
+	if isStacked then
+		M.HoldInCombat(frame, moved[frame])
+	end
 end
 
 -- After Blizzard anchored the frame. Without an offset it is where it belongs: Blizzard doesn't always
@@ -276,16 +280,24 @@ local function HookSystemFrame(frame)
 end
 
 -- After Blizzard stacked the bars that getBars returns, with a manager's method: the shown ones in their default
--- position are at their place in the stack now, without an offset.
+-- position are at their place in the stack now, without an offset. In combat CombatHold.lua puts them back, and Blizzard
+-- stacks them once more when combat ends.
 local function HookStacking(method, getBars)
 	hooksecurefunc(EditModeManagerFrame, method, function(manager)
-		if not next(moved) and not GetRecords() or not manager:IsInitialized() or manager.layoutApplyInProgress then
+		if not next(moved) and not GetRecords() or not manager:IsInitialized() or manager.layoutApplyInProgress
+			or InCombatLockdown() then
 			return
 		end
 		for _, bar in ipairs(getBars(manager)) do
-			if bar.system == Enum.EditModeSystem.ActionBar and bar:IsShown() and bar:IsInDefaultPosition() then
-				moved[bar] = nil
-				ApplyOffset(bar)
+			if bar.system == Enum.EditModeSystem.ActionBar then
+				local isDefault = bar:IsInDefaultPosition()
+				if isDefault and bar:IsShown() then
+					moved[bar] = nil
+					ApplyOffset(bar)
+				end
+				if not isDefault or not moved[bar] then
+					M.HoldInCombat(bar, nil)
+				end
 			end
 		end
 	end)

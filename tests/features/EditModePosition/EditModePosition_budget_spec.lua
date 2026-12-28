@@ -30,3 +30,37 @@ test("given_action_bars_without_offsets_when_blizzard_stacks_them_then_tinytweak
 	-- Then: Blizzard's one call
 	A.eq(world:calls(bar, "SetPoint") - before, 1)
 end)
+
+test("given_no_offset_on_a_stacked_action_bar_when_in_combat_then_blizzard_has_no_state_driver_to_look_at", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local bar = world:addSystemFrame(wow.frames.defaultBar("MultiBarRight"))
+	A.eq(#world.stateDrivers, 0)
+	-- When: an offset, and none again
+	world:selectSystem(bar)
+	local p = world:findPanel("Position")
+	local yBox = world:findAnchoredTo(p, world:findAnchoredTo(p, world:findText(p, "Y Offset"), "Frame"), "EditBox")
+	world:typeInto(yBox, "36")
+	A.eq(#world.stateDrivers, 1)
+	world:typeInto(yBox, "0")
+	-- Then
+	A.eq(#world.stateDrivers, 0)
+end)
+
+test("given_an_offset_action_bar_when_nothing_moved_it_in_combat_then_a_look_doesnt_move_it", function()
+	-- Given
+	local world = wow.new()
+	world:loadAddon()
+	local bar = world:addSystemFrame(wow.frames.defaultBar("MultiBarRight"))
+	world:selectSystem(bar)
+	local p = world:findPanel("Position")
+	world:typeInto(world:findAnchoredTo(p, world:findAnchoredTo(p, world:findText(p, "Y Offset"), "Frame"), "EditBox"), "36")
+	world:setCombat(true)
+	local before = world:calls(bar, "SetPoint")
+	-- When
+	world:updateStateDrivers()
+	world:updateStateDrivers()
+	-- Then
+	A.eq(world:calls(bar, "SetPoint"), before)
+end)
