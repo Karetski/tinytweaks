@@ -44,6 +44,7 @@ src\features\FlightTimer\FlightTimer.lua
 src\features\FlightTimer\FlightTimes.lua
 src\features\FlightTimer\Routes.lua
 src\features\FlightTimer\Flight.lua
+src\features\FlightTimer\Tooltips.lua
 src\features\FlightTimer\Bar.lua
 src\features\FlightTimer\Snapping.lua
 src\features\FlightTimer\EditMode.lua

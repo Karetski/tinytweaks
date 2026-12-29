@@ -19,6 +19,8 @@ player can notice; development tooling and refactors don't belong here.
   most routes from the start and learns the rest, and corrects wrong times, as you fly. Open Edit Mode
   to drag it, with red lines that show what it snaps to, and click it there to set its scale, width and offset or hide the destination. Turn it off by
   unchecking **Flight Timer** under TinyTweaks at the bottom of the Edit Mode window.
+- Flight times at flight masters: point at a destination to see how long the flight takes. They turn on and off
+  with the flight timer.
 - Pet frame: your pet's buffs and debuffs, with their remaining time and stacks, and a cast bar for
   its casts and channels, right below the pet frame. Turn them off with **Show pet buffs/debuffs** and
   **Show pet cast bar** on the Combat tab of the settings, and pick how many fit a row,

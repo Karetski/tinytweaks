@@ -232,7 +232,7 @@ local function CreateSection()
 		M.SetOn(self:GetChecked())
 	end)
 	box:SetScript("OnEnter", function(self)
-		ns:ShowTooltip(self, "Flight Timer", "Shows where you're flying to and the time left, during a flight path. Here it shows a sample to drag, or click for its options.")
+		ns:ShowTooltip(self, "Flight Timer", "Shows where you're flying to and the time left, during a flight path, and how long flights take at flight masters. Here it shows a sample to drag, or click for its options.")
 	end)
 	box:SetScript("OnLeave", GameTooltip_Hide)
 	section.Box = box

@@ -1,4 +1,5 @@
--- Flight timer: the countdown bar during a flight, the times it learns, and its place in Edit Mode.
+-- Flight timer: the countdown bar during a flight, the times it learns, the times at flight masters, and the bar's
+-- place in Edit Mode.
 
 local wow = require("emulator.wow")
 local A = require("support.assert")
@@ -391,6 +392,87 @@ test("given_the_flight_timer_off_when_flying_or_editing_then_nothing_shows_or_is
 	A.isNil(world:saved().flightTimes)
 end)
 
+-- At flight masters ---------------------------------------------------------------------------------
+
+test("given_a_known_route_when_pointing_at_it_in_either_window_then_the_tooltip_ends_with_its_time", function()
+	for _, flightMap in ipairs({ false, true }) do
+		-- Given
+		local world = setup()
+		world:openTaxiMap(MAP)
+		-- When
+		local lines = world:hoverFlight(CROSSROADS, flightMap)
+		-- Then
+		A.eq(lines, { "Crossroads, The Barrens", "1s 10c", "Flight time: " .. clock(TO_CROSSROADS) })
+	end
+end)
+
+test("given_a_route_with_stops_and_known_legs_when_pointing_at_it_then_the_time_is_an_estimate", function()
+	-- Given: both legs known, the whole route not
+	local world = setup({ TinyTweaksDB = { layouts = {}, flightTimes = { Horde = { [25] = { [9001] = 60 }, [9001] = { [9002] = 40 } } } } })
+	world:openTaxiMap(MAP)
+	-- When
+	local lines = world:hoverFlight(FAR)
+	-- Then
+	A.eq(lines[3], "Flight time: ~" .. clock(TO_CROSSROADS + 100))
+end)
+
+test("given_a_place_without_a_known_time_when_pointing_at_it_then_the_tooltip_stays_blizzards", function()
+	for _, flightMap in ipairs({ false, true }) do
+		-- Given
+		local world = setup()
+		world:openTaxiMap(MAP)
+		-- When, Then
+		A.eq(world:hoverFlight(1, flightMap), { "Orgrimmar, Durotar", "You are here" })
+		A.eq(world:hoverFlight(UNKNOWN, flightMap), { "New Town, Nowhere", "1s 10c" })
+		A.eq(world:hoverFlight(OUT_OF_REACH, flightMap), { "Hidden Town, Nowhere", flightMap and "No path" or nil })
+	end
+end)
+
+test("given_a_known_route_when_pointing_at_it_then_the_tooltip_makes_room_for_its_time", function()
+	-- Given
+	local world = setup()
+	world:openTaxiMap(MAP)
+	world:hoverFlight(UNKNOWN)
+	local before = world:calls(world.GameTooltip, "Show")
+	-- When
+	world:hoverFlight(CROSSROADS)
+	-- Then: a tooltip gets its size in Show, so once by Blizzard and once after the line is added
+	A.eq(world:calls(world.GameTooltip, "Show"), before + 2)
+end)
+
+test("given_a_new_route_when_flown_then_its_tooltip_shows_the_time_from_then_on", function()
+	-- Given
+	local world = setup()
+	fly(world, UNKNOWN, 45)
+	-- When
+	world:openTaxiMap(MAP)
+	-- Then
+	A.eq(world:hoverFlight(UNKNOWN)[3], "Flight time: 0:45")
+end)
+
+test("given_the_frequent_flier_perk_when_pointing_at_a_route_then_its_time_is_shorter", function()
+	-- Given
+	local world = setup()
+	world.frequentFlier = true
+	world:openTaxiMap(MAP)
+	-- When
+	local lines = world:hoverFlight(CROSSROADS)
+	-- Then
+	A.eq(lines[3], "Flight time: " .. clock(math.ceil(TO_CROSSROADS / 1.2)))
+end)
+
+test("given_the_flight_timer_off_when_pointing_at_a_route_then_the_tooltip_stays_blizzards", function()
+	for _, flightMap in ipairs({ false, true }) do
+		-- Given
+		local world = setup(wow.featuresOff())
+		world:openTaxiMap(MAP)
+		-- When
+		local lines = world:hoverFlight(CROSSROADS, flightMap)
+		-- Then
+		A.eq(lines, { "Crossroads, The Barrens", "1s 10c" })
+	end
+end)
+
 -- Edit Mode -----------------------------------------------------------------------------------------
 
 test("given_edit_mode_when_opened_and_closed_then_a_highlighted_sample_shows_only_meanwhile", function()
@@ -644,6 +726,17 @@ test("given_edit_mode_when_open_then_a_tinytweaks_section_shares_one_border_with
 	A.eq(world.manager.Border:GetAlpha(), 0, "Blizzard's border while the shared one shows")
 	world:setEditMode(false)
 	A.isNil((editModeCheckbox(world)))
+end)
+
+test("given_an_open_map_when_the_flight_timer_is_turned_off_then_the_tooltip_stays_blizzards", function()
+	-- Given
+	local world = setup()
+	world:openTaxiMap(MAP)
+	world:setEditMode(true)
+	-- When
+	world:click((editModeCheckbox(world)))
+	-- Then
+	A.eq(world:hoverFlight(CROSSROADS), { "Crossroads, The Barrens", "1s 10c" })
 end)
 
 test("given_a_new_install_when_edit_mode_opens_then_the_timer_is_on", function()

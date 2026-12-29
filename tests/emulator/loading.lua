@@ -122,6 +122,8 @@ function World:loadBlizzardAddon(name)
 			self:createObjectiveTracker()
 		elseif name == "Blizzard_QuestNavigation" then
 			self:createQuestNavigation()
+		elseif name == "Blizzard_FlightMap" then
+			self:createFlightMap()
 		elseif name == "Blizzard_InspectUI" then -- load-on-demand; InspectPaperDollFrame.lua:245-268
 			rawset(self.G, "InspectFrame", { unit = "target" })
 			self:guardedGlobal("InspectPaperDollItemSlotButton_Update", function(button)

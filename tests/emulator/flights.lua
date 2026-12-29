@@ -4,7 +4,12 @@
 	  * Flight masters (T = Blizzard_UIPanels_Game/Shared/TaxiFrame.lua, F = Blizzard_FlightMap/
 	    FM_FlightPathDataProvider.lua). TAXIMAP_OPENED opens the taxi frame or the flight map; both list
 	    C_TaxiMap.GetAllTaxiNodes, each node with a slotIndex, and both call the global TakeTaxiNode(slot)
-	    on a click, the taxi frame also for places out of reach (TaxiFrame.xml:16, F:236). A route's
+	    on a click, the taxi frame also for places out of reach (TaxiFrame.xml:16, F:236). Both show a
+	    place's name and price in GameTooltip: the taxi frame's buttons call the global
+	    TaxiNodeOnButtonEnter, their ID being the slot (T:135, TaxiFrame.xml:10); the flight map's pins,
+	    created when the map first shows, after its load-on-demand addon loaded, copy OnMouseEnter from
+	    FlightMap_FlightPointPinMixin and have the node in taxiNodeData (F:240). Only the flight map's tooltip
+	    says that a place is out of reach. Which of the two this client opens isn't known, so tests cover both. A route's
 	    hops are GetNumRoutes(slot) legs, TaxiGetNodeSlot(slot, leg, isSource) each end (F:74-76). The
 	    client has no flight time API (TaxiMapDocumentation.lua). TaxiRequestEarlyLanding lands at a
 	    stop on the way (VehicleLeaveButton.lua:56). Assumed, not measured: takeoff comes a moment after
@@ -82,6 +87,58 @@ function World:createFlights()
 			world.ws[container].nineSlice = textureKit
 		end,
 	})
+	self:guardedGlobal("TaxiNodeOnButtonEnter", function(button)
+		world:showFlightTooltip(button, button:GetID())
+	end)
+end
+
+-- What the taxi frame or, with flightMap, the flight map puts in the tooltip of a place (T:135-223, F:240-271).
+function World:showFlightTooltip(owner, slot, flightMap)
+	local tooltip, node = self.GameTooltip, self.taxiMap[slot]
+	tooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	tooltip:AddLine(node.name)
+	if node.state == "Current" then
+		tooltip:AddLine("You are here")
+	elseif node.state ~= "Unreachable" then
+		tooltip:AddLine("1s 10c")
+	elseif flightMap then
+		tooltip:AddLine("No path") -- TAXI_PATH_UNREACHABLE
+	end
+	tooltip:Show()
+end
+
+-- Blizzard_FlightMap, which loads on demand.
+function World:createFlightMap()
+	self:blizzardTable("FlightMap_FlightPointPinMixin", {
+		OnMouseEnter = function(pin)
+			self:blizzard(self.showFlightTooltip, self, pin, pin.taxiNodeData.slotIndex, true)
+		end,
+	})
+end
+
+-- Points at a place on the open map, in the taxi frame or, with flightMap, in the flight map, and returns the
+-- tooltip's lines.
+function World:hoverFlight(slot, flightMap)
+	if flightMap then
+		self:loadBlizzardAddon("Blizzard_FlightMap")
+	end
+	local place = self:newWidget("Button", nil, self.UIParent, true)
+	if flightMap then
+		self:bset(place, "taxiNodeData", { slotIndex = slot })
+		self:bset(place, "OnMouseEnter", self.G.FlightMap_FlightPointPinMixin.OnMouseEnter)
+	else
+		self:bset(place, "GetID", function()
+			return slot
+		end)
+	end
+	self:blizzard(function()
+		if flightMap then
+			place:OnMouseEnter()
+		else
+			self.G.TaxiNodeOnButtonEnter(place)
+		end
+	end)
+	return self.ws[self.GameTooltip].lines
 end
 
 -- Talks to a flight master: nodes = { { id, name, state = "Current"|"Reachable"|"Unreachable"?

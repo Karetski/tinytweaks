@@ -34,3 +34,9 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   the bar hides or Edit Mode closes. It isn't throttled, since late lines would point at the wrong place; it
   returns at once while the bar is held still, and allocates nothing (its budgets pin both). *Why:* without the lines the
   bar jumps when it is dropped, and nothing said where to.
+- **D30. The times at flight masters are a line in Blizzard's tooltip, under the flight timer's switch.** The client has
+  two windows for flight masters, the taxi frame and the flight map, and which one opens isn't known, so both are
+  hooked where they build a place's tooltip. A place without a known time gets no line, since "unknown" says nothing a
+  player can use. Labels on the map were the alternative: they'd overlap where flight points are close, and would have to
+  follow the flight map's zoom. *Why:* the time is needed when picking a destination, next to its price, and
+  it's the same knowledge the bar counts down with, so a second switch would be one too many.

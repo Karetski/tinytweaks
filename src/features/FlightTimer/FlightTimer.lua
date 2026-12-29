@@ -1,11 +1,14 @@
 --[[
-	FlightTimer: a bar during a flight path with the destination and the time left. On by default;
-	the "Flight Timer" check box in Edit Mode's window is its only switch.
+	FlightTimer: a bar during a flight path with the destination and the time left, and the flight time in the
+	tooltips of the destinations at a flight master. On by default; the "Flight Timer" check box in Edit
+	Mode's window is the only switch, for both.
 
 	  * Times: the client has no flight time API. FlightTimes.lua has the times other players measured;
 	    each flight is timed from takeoff to landing, and a time that differs from it by more than
 	    TOLERANCE seconds is stored and used instead. A route with neither is estimated from the known
 	    times of its legs, marked "~"; without those, the bar is full and counts the time flown.
+	  * At a flight master: the tooltip of a place in reach ends with the flight time, "~" before an estimate,
+	    and stays as it is when the time isn't known.
 	  * Not learned: flights with a loading screen or an early landing, and flights the UI was reloaded
 	    during.
 	  * A reload: the flight is stored while the UI is away, and its bar comes back once the client says the
@@ -31,7 +34,8 @@
 	Taint notes: the bar, its options and the section are addon frames on UIParent, none protected. The
 	section is only anchored to the manager, whose layout code iterates its children. SetAlpha, a plain
 	widget call, hides the manager's border art behind the section's, which goes around both. Post-hooks on
-	TakeTaxiNode and TaxiRequestEarlyLanding, on the Edit Mode manager's UpdateSystems and the dialog's
+	TakeTaxiNode and TaxiRequestEarlyLanding, on TaxiNodeOnButtonEnter and FlightMap_FlightPointPinMixin's
+	OnMouseEnter, which add a line to GameTooltip with plain widget calls, on the Edit Mode manager's UpdateSystems and the dialog's
 	AttachToSystemFrame, and HookScript on the manager's OnShow and OnHide; otherwise only getters
 	and one Edit Mode function: the manager's ClearSelectedSystem, outside combat, where Blizzard runs it
 	through a secure delegate (EditModeManager.lua), so its work isn't tainted (decision D3).
@@ -43,7 +47,7 @@
 	Mode (decision D25); it allocates nothing, and does nothing while the bar is held still. The first sets the text only when the shown second changes.
 
 	Files: this one has what is stored and decides what shows; Routes.lua knows how long a route takes, Flight.lua
-	follows the flight, Bar.lua draws the bar, Snapping.lua finds and shows what a dragged bar snaps to, and
+	follows the flight, Tooltips.lua adds the time at flight masters, Bar.lua draws the bar, Snapping.lua finds and shows what a dragged bar snaps to, and
 	EditMode.lua is everything else in Edit Mode.
 ]]
 
@@ -164,6 +168,7 @@ end
 local function Follow()
 	ns:On("TAXIMAP_OPENED", M.ReadTaxiMap)
 	M.FollowFlights()
+	M.FollowTooltips()
 	ns:WhenLoaded("Blizzard_EditMode", function()
 		ns:OnCloseEditModeOptions(M.Deselect)
 		EditModeManagerFrame:HookScript("OnShow", M.Update)
