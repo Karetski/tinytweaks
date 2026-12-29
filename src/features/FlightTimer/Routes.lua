@@ -35,7 +35,7 @@ end
 
 -- The time of a route through these nodes, as the fewest known times that cover it, and whether it
 -- took more than one; or nil.
-function M.RouteTime(faction, stops)
+local function RouteTime(faction, stops)
 	local times, pieces = { 0 }, { 0 }
 	for to = 2, #stops do
 		for from = 1, to - 1 do
@@ -106,5 +106,16 @@ function M.GetRoute(slot)
 	local name = taxiMap and taxiMap.names[slot]
 	if name then
 		return { source = taxiMap.source, destination = taxiMap.ids[slot], name = name, stops = taxiMap.stops[slot] }
+	end
+end
+
+-- How many seconds a route from GetRoute takes this character, and whether that is an estimate; or nil.
+function M.FlightTime(route)
+	if not route.source then
+		return nil
+	end
+	local seconds, estimated = RouteTime(UnitFactionGroup("player"), route.stops or { route.source, route.destination })
+	if seconds then
+		return seconds * M.SpeedFactor(), estimated
 	end
 end

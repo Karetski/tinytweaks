@@ -11,8 +11,9 @@ local TOP_GAP = 70 -- from the top of the screen to the bar's center: above Edit
 local FILL = "ui-castingbar-filling-standard" -- gold; shown gray and tinted with COLOR
 local COLOR = { 1, 0.5, 0.1 } -- orange
 
-local function FormatTime(seconds)
-	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+-- Whole seconds as minutes and seconds, marked if they're an estimate.
+function M.FormatTime(seconds, estimated)
+	return string.format("%s%d:%02d", estimated and "~" or "", math.floor(seconds / 60), seconds % 60)
 end
 
 -- Puts the bar where the active layout has it. Its offsets are in its own scale.
@@ -55,7 +56,7 @@ function M.ShowTime(duration, estimated, flown)
 	end
 	if seconds ~= bar.seconds or estimated ~= bar.estimated then
 		bar.seconds, bar.estimated = seconds, estimated
-		bar.Time:SetText((estimated and "~" or "") .. FormatTime(seconds))
+		bar.Time:SetText(M.FormatTime(seconds, estimated))
 	end
 end
 

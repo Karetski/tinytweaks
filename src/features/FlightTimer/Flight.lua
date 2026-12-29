@@ -28,18 +28,14 @@ local function OnTakeTaxiNode(slot)
 	if not route then
 		return
 	end
-	local faction, factor = UnitFactionGroup("player"), M.SpeedFactor()
-	local duration, estimated
-	if route.source then
-		duration, estimated = M.RouteTime(faction, route.stops or { route.source, route.destination })
-	end
+	local duration, estimated = M.FlightTime(route)
 	M.flight = {
-		faction = faction,
+		faction = UnitFactionGroup("player"),
 		source = route.source,
 		destination = route.destination,
 		name = route.name,
-		factor = factor,
-		duration = duration and duration * factor,
+		factor = M.SpeedFactor(),
+		duration = duration,
 		estimated = estimated == true,
 		requested = GetTime(),
 	}
