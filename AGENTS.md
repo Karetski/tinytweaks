@@ -14,7 +14,7 @@ Read and follow the coding conduct in @.agents/conduct.md
 **Blizzard's UI stays authoritative and untainted.** TinyTweaks only post-hooks, reads
 Blizzard state and repeats widget calls; it never writes Blizzard tables or frame fields
 (two recorded exceptions: the settings window's name in `UISpecialFrames`, decision D14, and
-`/way` in `SlashCmdList`, decision D22),
+`/way` and `/addon` in `SlashCmdList`, decisions D22 and D31),
 never calls Blizzard's Edit Mode functions (one recorded exception: `ClearSelectedSystem`,
 decision D3), never parents into Blizzard layout frames, and never touches protected
 frames in combat (one recorded exception: a snippet that Blizzard's secure code runs, decision D29). Without TinyTweaks the UI must work exactly as Blizzard's. Read
@@ -118,8 +118,8 @@ coding conduct named above comes from the same place.
 ## Conventions
 
 - Lua 5.1. Tabs. Everything `local`; the only globals are `TinyTweaksDB`, the settings
-  window's frame name (decision D14), the name of the button over Edit Mode's X (decision D27), and
-  `SLASH_TINYTWEAKS_WAY1` and `TomTom` (decision D22).
+  window's frame name (decision D14), the name of the button over Edit Mode's X (decision D27),
+  `SLASH_TINYTWEAKS_WAY1` and `TomTom` (decision D22), and `SLASH_TINYTWEAKS_ADDON1` (decision D31).
 - Each module: `local M = {}; table.insert(ns.modules, M)` and an `M:Init()`.
 - Blizzard API: probe before use (`Enum.X and Enum.X.Y`, `type(obj.Method) == "function"`).
 - Player-facing text: short, plain, Blizzard's tone; numbers without trailing zeros;

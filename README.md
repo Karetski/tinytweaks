@@ -166,6 +166,13 @@ Below them, pick which details they show, all on by default:
 
 **One price in tooltips**, also on by default, is for when other addons, such as Auctionator, add a vendor price to tooltips that already have the game's: only the first addon's stays. Where no addon shows one, the game's does. Auction prices aren't affected.
 
+### Turning addons on and off
+Type `/addon` and the name of an addon's folder, such as `/addon Questie`, to turn that addon off, or on again if it's off. The UI reloads at once, because addons only load and unload then. Put the command in a macro to do it with one click.
+
+- The name is the folder's in `Interface/AddOns`, which can differ from the title in the game's AddOns list. Upper and lower case don't matter.
+- Only the character you're playing is affected.
+- TinyTweaks can't turn itself off this way; use the game's AddOns list.
+
 ### Settings and minimap button
 TinyTweaks settings open in their own window, which works in combat too. Open it with the minimap button, or with **Open Settings** under **Options → AddOns → TinyTweaks**.
 

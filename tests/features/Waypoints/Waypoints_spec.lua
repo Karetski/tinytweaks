@@ -198,13 +198,3 @@ test("given_a_client_without_map_pins_when_logging_in_then_there_is_no_way_comma
 	A.falsy(world:slash("/way 49 50"), "TinyTweaks has /way")
 	A.isNil(world.G.TomTom, "stand-in")
 end)
-
-test("given_the_addon_when_logging_in_then_the_command_and_the_stand_in_are_the_only_globals_added", function()
-	-- Given
-	local world = wow.new()
-	world:loadAddon()
-	-- When
-	world:login()
-	-- Then: decision D22
-	A.eq(world.globalWrites, { TinyTweaksDB = true, SLASH_TINYTWEAKS_WAY1 = true, TomTom = true })
-end)

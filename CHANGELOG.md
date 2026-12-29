@@ -43,6 +43,8 @@ player can notice; development tooling and refactors don't belong here.
 - Waypoints: type `/way 49 50`, or `/way The Barrens 49 50` for another zone, to place the game's map pin
   and track it, and `/way clear` to remove it. Addons that send waypoints to TomTom, such as Questie, set the
   same pin. While TomTom is enabled, it handles both instead.
+- Turning addons on and off: type `/addon Questie`, with the name of the addon's folder, to turn an addon on or off
+  for your character and reload the UI. It works in a macro too.
 - Compact quest tracker: smaller headers in the objective tracker ("All Objectives", "Quests" and
   the other sections), with the quests moved up into the room they leave. Turn it off with
   **Compact quest tracker** on the Map & Quests tab of the settings. **Compact completed quests**

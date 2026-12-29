@@ -38,14 +38,17 @@ test("given_the_addon_loaded_before_blizzard_addons_when_they_load_and_it_is_use
 	A.eq(world.errors, {})
 end)
 
-test("given_the_addon_when_loaded_and_used_then_the_only_global_it_writes_is_its_saved_variables", function()
+test("given_the_addon_when_loaded_and_used_then_it_writes_only_its_saved_variables_commands_and_tomtom", function()
 	-- Given
 	local world = wow.new()
 	-- When
 	world:loadAddon()
+	world:login()
 	exercise(world)
-	-- Then
-	A.eq(world.globalWrites, { TinyTweaksDB = true })
+	-- Then: decisions D22 and D31
+	A.eq(world.globalWrites, {
+		TinyTweaksDB = true, SLASH_TINYTWEAKS_WAY1 = true, TomTom = true, SLASH_TINYTWEAKS_ADDON1 = true,
+	})
 end)
 
 test("given_the_addon_when_loaded_and_used_then_it_names_only_the_settings_window_and_the_button_over_edit_modes_x", function()

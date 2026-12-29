@@ -25,6 +25,8 @@ globals = {
 	"SLASH_TINYTWEAKS_WAY1",
 	"SlashCmdList",
 	"TomTom",
+	-- AddonToggle.lua, decision D31
+	"SLASH_TINYTWEAKS_ADDON1",
 }
 
 read_globals = {

@@ -48,6 +48,7 @@ src\features\FlightTimer\Tooltips.lua
 src\features\FlightTimer\Bar.lua
 src\features\FlightTimer\Snapping.lua
 src\features\FlightTimer\EditMode.lua
+src\features\AddonToggle\AddonToggle.lua
 src\features\ItemGlow\ItemGlow.lua
 src\features\LootInfo\LootInfo.lua
 src\features\LootInfo\Icons.lua

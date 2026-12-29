@@ -53,8 +53,8 @@ convenient ones, and the unsafe ones are refused mechanically:
 - Post-hooks only (`hooksecurefunc`, `HookScript`). Never replace or pre-hook a Blizzard
   function or script.
 - Read Blizzard state; never write fields into Blizzard frames or tables. The two exceptions
-  are the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14), and `/way` in
-  `SlashCmdList`, Blizzard's registry for addon commands (D22).
+  are the settings window's name in `UISpecialFrames`, Blizzard's list for Escape (D14), and `/way` and
+  `/addon` in `SlashCmdList`, Blizzard's registry for addon commands (D22, D31).
 - Never call a Blizzard function that changes Edit Mode state, except `ClearSelectedSystem` outside
   combat (D3). Re-do only the *widget* call Blizzard's handler makes, through the original
   widget methods: `SetAlpha`, and on
