@@ -96,7 +96,9 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   keep Blizzard's order. It covers only the Quests section: sections below it get no room from Blizzard while the quests
   fill the tracker, so there is nothing of theirs to scroll to.
   The lines with the numbers take room from the quests, but only while some are out of sight, and they are the only sign
-  that there are more. A zone's name scrolls together with its first quest: a step that hides only the name would show no
-  more quests and leave the first one without it. The wheel is taken by a frame of TinyTweaks' over the quests, shown only
-  while there is something to scroll, so that the camera zooms as usual otherwise. It ignores clicks, which reach the
+  that there are more. They are kept small: the text is smaller than the quests', and the row is less tall than its
+  text, which reaches into the gaps above and below it. A zone's name scrolls together with its first quest: a step
+  that hides only the name would show no more quests and leave the first one without it. The wheel is taken by a frame
+  of TinyTweaks' over the quests, shown only while there is something to scroll, so that the camera zooms as usual
+  otherwise. It ignores clicks, which reach the
   quests below it. That was checked in game, as the emulator doesn't model which frame is on top.

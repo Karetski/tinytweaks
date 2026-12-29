@@ -5,7 +5,9 @@ local _, ns = ...
 
 local M = ns.QuestTracker
 
-local MORE_HEIGHT = 14 -- a line of the quests' text
+local MORE_HEIGHT = 4 -- less than its text, which reaches into the gaps above and below
+local MORE_REACH = 5 -- how far into those gaps a click counts
+local MORE_TEXT_SCALE = 0.8 -- of the quests' text
 local MORE_LEFT = 20 -- where the quests' text begins (Blizzard_ObjectiveTrackerModule.lua, blockOffsetX)
 local MORE_GRAY = 0.6
 local ABOVE_QUESTS = 50 -- frame levels, more than a quest's buttons and bars go up
@@ -116,9 +118,11 @@ end
 local function CreateMoreLine(section, onClick)
 	local line = CreateFrame("Button", nil, section.ContentsFrame)
 	line:SetHeight(MORE_HEIGHT)
+	line:SetHitRectInsets(0, 0, -MORE_REACH, -MORE_REACH)
 	line:SetPoint("LEFT", section.ContentsFrame, "LEFT", MORE_LEFT, 0)
 	line:SetPoint("RIGHT", section.ContentsFrame, "RIGHT", 0, 0)
 	line.Text = line:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
+	line.Text:SetTextScale(MORE_TEXT_SCALE)
 	line.Text:SetPoint("LEFT")
 	line.Text:SetTextColor(MORE_GRAY, MORE_GRAY, MORE_GRAY)
 	line:SetScript("OnEnter", function()

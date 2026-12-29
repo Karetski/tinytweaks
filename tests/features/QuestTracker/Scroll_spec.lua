@@ -7,7 +7,7 @@ local H = require("features.QuestTracker.helpers")
 local LABEL = "Scroll quests"
 local HEADERS = 38 + 25 -- what the game counts for "All Objectives" and "Quests"
 local QUEST = 32 + 10 -- a quest of one line, with the gap above it
-local MORE = 14 + 10 -- a line that says how many more there are, with the gap above it
+local MORE = 4 + 10 -- a line that says how many more there are, with the gap above it
 
 -- Tracked in this order; the player is in Elwynn Forest.
 local function quest(title, zone, height)
@@ -110,6 +110,17 @@ test("given_quests_that_dont_fit_when_the_wheel_turns_then_the_list_moves_a_ques
 	assertRows(world, { "One", "Two", "Three", "3 more" })
 end)
 
+test("given_quests_that_dont_fit_when_they_show_then_the_line_with_their_number_has_smaller_text_than_the_quests", function()
+	-- Given / When
+	local world = trackerWorld(SIX, ROOM)
+	-- Then
+	local lines = H.zoneHeaders(world, world.G.QuestObjectiveTracker)
+	A.eq(#lines, 1)
+	local text = world:findKind(lines[1], "FontString")
+	A.eq(world.ws[text].text, "3 more")
+	A.truthy(text:GetTextScale() < 1, "the text is smaller")
+end)
+
 test("given_a_new_install_when_quests_dont_fit_then_they_scroll_and_nothing_is_stored", function()
 	-- Given
 	local world = wow.new()
@@ -204,7 +215,7 @@ end)
 
 test("given_room_for_no_quest_when_the_wheel_turns_then_nothing_is_past_the_trackers_end_and_nothing_fails", function()
 	-- Given
-	local world = trackerWorld({ quest("Long", nil, 300), quest("Two"), quest("Three") }, 2 * QUEST)
+	local world = trackerWorld({ quest("Long", nil, 300), quest("Two"), quest("Three") }, QUEST + MORE)
 	assertRows(world, { "3 more" })
 	-- When / Then
 	wheel(world, -1)
@@ -300,7 +311,7 @@ test("given_scrolling_quests_when_compact_is_turned_on_and_off_then_the_list_sta
 	-- Given
 	local quests = { quest("One"), { "Two", complete = true, lines = { { "QuestComplete", "Ready for turn-in" } } },
 		quest("Three"), quest("Four"), quest("Five"), quest("Six") }
-	local world = trackerWorld(quests, ROOM)
+	local world = trackerWorld(quests, 2 * QUEST + 2 * MORE)
 	wheel(world, -1)
 	for _ = 1, 2 do
 		-- When / Then: the shorter completed quest leaves room, but not for another one
