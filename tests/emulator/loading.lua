@@ -3,10 +3,13 @@
 
 	  * C_AddOns enable state: EnableAddOn/DisableAddOn(name, character) with character nil for every
 	    character; GetAddOnEnableState returns Enum.AddOnEnableState (AddOnsDocumentation.lua,
-	    AddonList.lua:20-28). The emulator keeps one state for all characters. A change lasts only
+	    AddonList.lua:20-28), Some when only some characters have it enabled. The emulator knows two
+	    characters: the player's (enabled) and all others together (elsewhere). A change lasts only
 	    once C_AddOns.SaveAddOns runs: the AddOns list calls ResetAddOns when it closes without Okay
 	    (AddonList.lua:674-681). C_CVar.SetCVar always
 	    succeeds here; whether the client accepts taintLog from addon code is unverified.
+	  * GetNumAddOns and GetAddOnInfo(index) list installed addons without Blizzard's own, as the lists the
+	    dev recorder saved in game show.
 ]]
 
 local wow = require("emulator.base")
@@ -19,9 +22,29 @@ local BLIZZARD_ADDONS = { "Blizzard_EditMode", "Blizzard_CompactRaidFrames", "Bl
 function World:createAddOnList()
 	local world = self
 	local set = self:globalSetter()
-	-- Installed addons other than TinyTweaks: name -> { enabled = boolean }, for every character
-	-- (AddOnsDocumentation.lua; character nil means all characters, AddonList.lua:20).
+	-- Installed addons other than TinyTweaks: name -> { enabled = boolean, elsewhere = boolean }, for the
+	-- player's character and for the others (AddOnsDocumentation.lua; character nil means all characters,
+	-- AddonList.lua:20).
 	world.addons = {}
+	local function setEnabled(name, character, enabled)
+		local addon = world.addons[name]
+		if not addon then
+			return
+		end
+		addon.enabled = enabled
+		if character == nil then
+			addon.elsewhere = enabled
+		end
+	end
+	-- The addon list, TinyTweaks included.
+	local function addonNames()
+		local names = { "TinyTweaks" }
+		for name in pairs(world.addons) do
+			names[#names + 1] = name
+		end
+		table.sort(names)
+		return names
+	end
 	set("C_AddOns", {
 		IsAddOnLoaded = function(name)
 			local loaded = world.loaded[name] == true
@@ -30,33 +53,36 @@ function World:createAddOnList()
 		DoesAddOnExist = function(name)
 			return name == "TinyTweaks" or world.addons[name] ~= nil
 		end,
-		EnableAddOn = function(name)
-			if world.addons[name] then
-				world.addons[name].enabled = true
-			end
+		GetNumAddOns = function()
+			return #addonNames()
 		end,
-		DisableAddOn = function(name)
-			if world.addons[name] then
-				world.addons[name].enabled = false
-			end
+		GetAddOnInfo = function(index)
+			return addonNames()[index]
+		end,
+		EnableAddOn = function(name, character)
+			setEnabled(name, character, true)
+		end,
+		DisableAddOn = function(name, character)
+			setEnabled(name, character, false)
 		end,
 		-- Enable states change at once but last only once saved; ResetAddOns reverts unsaved ones.
 		SaveAddOns = function()
 			for _, addon in pairs(world.addons) do
-				addon.saved = addon.enabled
+				addon.saved, addon.savedElsewhere = addon.enabled, addon.elsewhere
 			end
 		end,
 		ResetAddOns = function()
 			for _, addon in pairs(world.addons) do
-				addon.enabled = addon.saved
+				addon.enabled, addon.elsewhere = addon.saved, addon.savedElsewhere
 			end
 		end,
-		GetAddOnEnableState = function(name)
-			local addon = world.addons[name]
-			if name == "TinyTweaks" or (addon and addon.enabled) then
-				return world.Enum.AddOnEnableState.All
+		GetAddOnEnableState = function(name, character)
+			local addon = world.addons[name] or { enabled = name == "TinyTweaks", elsewhere = name == "TinyTweaks" }
+			local state = world.Enum.AddOnEnableState
+			if character == nil and addon.enabled ~= addon.elsewhere then
+				return state.Some
 			end
-			return world.Enum.AddOnEnableState.None
+			return addon.enabled and state.All or state.None
 		end,
 		GetAddOnMetadata = function(name, field)
 			if name == "TinyTweaks" then
@@ -95,7 +121,7 @@ end
 function World:installAddon(name, opts)
 	opts = opts or {}
 	local enabled = opts.enabled ~= false
-	self.addons[name] = { enabled = enabled, saved = enabled }
+	self.addons[name] = { enabled = enabled, elsewhere = enabled, saved = enabled, savedElsewhere = enabled }
 	self.loaded[name] = opts.loaded or nil
 end
 
