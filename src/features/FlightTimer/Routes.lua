@@ -7,7 +7,7 @@ local M = ns.FlightTimer
 local TOLERANCE = 2
 local PERK_NODE, PERK_SPEED = 110300, 1.2 -- Frequent Flier in the Adventure Legacy tree, from InFlight
 
-local taxiMap -- the last opened flight map: { source?, ids, names, stops }, the last three by slot
+local taxiMap -- the last opened flight map: { source?, ids, names, stops }: ids and stops by slot, names of places in reach by node ID
 
 local function Lookup(times, faction, source, destination)
 	local sources = times and times[faction]
@@ -94,7 +94,7 @@ function M.ReadTaxiMap()
 	end
 	for _, node in ipairs(nodes) do
 		if node.state == Enum.FlightPathState.Reachable then
-			taxiMap.names[node.slotIndex] = node.name:gsub(", .*$", "") -- "Crossroads, The Barrens"
+			taxiMap.names[node.nodeID] = node.name:gsub(", .*$", "") -- "Crossroads, The Barrens"
 			taxiMap.stops[node.slotIndex] = ReadStops(node.slotIndex, ids, taxiMap.source)
 		end
 	end
@@ -103,7 +103,7 @@ end
 -- The route to a place on the last opened map: where it starts (nil when unknown) and ends, the destination's name,
 -- and its stops when each is known; or nil for a place out of reach.
 function M.GetRoute(slot)
-	local name = taxiMap and taxiMap.names[slot]
+	local name = taxiMap and taxiMap.names[taxiMap.ids[slot]]
 	if name then
 		return { source = taxiMap.source, destination = taxiMap.ids[slot], name = name, stops = taxiMap.stops[slot] }
 	end
@@ -118,4 +118,19 @@ function M.FlightTime(route)
 	if seconds then
 		return seconds * M.SpeedFactor(), estimated
 	end
+end
+
+-- The places a route from GetRoute passes before its end, in order: { name, duration?, estimated }, the duration from
+-- the route's start; or nil when they aren't known.
+function M.StopsOnTheWay(route)
+	if not route.stops then
+		return nil
+	end
+	local out, passed = {}, { route.source }
+	for i = 2, #route.stops - 1 do
+		passed[i] = route.stops[i]
+		local duration, estimated = M.FlightTime({ source = route.source, stops = passed })
+		out[i - 1] = { name = taxiMap.names[passed[i]], duration = duration, estimated = estimated == true }
+	end
+	return out
 end

@@ -16,7 +16,7 @@ player can notice; development tooling and refactors don't belong here.
   the arrow next to the window's X, or everything with **Reset All** on the General tab. Each asks for a
   second click to confirm, and what you changed in Edit Mode stays.
 - Flight timer: an orange bar during flight paths with where you're flying to and the time left. It knows
-  most routes from the start and learns the rest, and corrects wrong times, as you fly. Open Edit Mode
+  most routes from the start and learns the rest, and corrects wrong times, as you fly. After **Request Stop** it counts down to the next flight master on the way. Open Edit Mode
   to drag it, with red lines that show what it snaps to, and click it there to set its scale, width and offset or hide the destination. Turn it off by
   unchecking **Flight Timer** under TinyTweaks at the bottom of the Edit Mode window.
 - Flight times at flight masters: point at a destination to see how long the flight takes. They turn on and off

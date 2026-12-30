@@ -135,6 +135,7 @@ Shows a bar while you're on a flight path, with where you're flying to and the t
 - It knows most routes from the start, from times other players measured. Your own flights correct a time that's off.
 - A new route with stops gets an estimate, marked with `~`, when the times between its stops are known.
 - On any other new route the bar stays full and counts up. After that flight, it knows the time.
+- If you click **Request Stop**, the bar changes to the next flight master on the way and the time left to it. It counts up if that time isn't known.
 - The Frequent Flier perk is taken into account.
 
 At a flight master, point at a destination to see how long the flight takes, below its price. Estimates are marked with `~` here too, and a route whose time isn't known shows none.

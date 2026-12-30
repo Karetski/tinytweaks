@@ -266,7 +266,42 @@ test("given_the_frequent_flier_perk_when_flying_then_times_are_shorter_and_learn
 	A.eq(world:saved().flightTimes.Horde[23][9001], 60)
 end)
 
-test("given_an_early_landing_when_requested_then_the_bar_counts_up_and_the_time_isnt_learned", function()
+-- Request Stop lands at the next flight master on the way.
+local function setupStops()
+	return setup({ TinyTweaksDB = { layouts = {}, flightTimes = { Horde = {
+		[23] = { [9002] = TO_CROSSROADS + 100 }, [25] = { [9001] = 60 },
+	} } } })
+end
+
+test("given_a_flight_with_stops_when_requesting_a_stop_then_the_bar_counts_down_to_the_next_one", function()
+	-- Given
+	local world = setupStops()
+	takeOff(world, FAR)
+	wait(world, 10)
+	-- When
+	world:requestEarlyLanding()
+	-- Then
+	A.eq(texts(world), { "Crossroads", clock(TO_CROSSROADS - 10) })
+	wait(world, 2)
+	A.eq(texts(world), { "Crossroads", clock(TO_CROSSROADS - 12) })
+	local known = wow.deepcopy(world:saved().flightTimes)
+	land(world)
+	A.eq(world:saved().flightTimes, known)
+	A.isNil(bar(world))
+end)
+
+test("given_a_stop_already_passed_when_requesting_a_stop_then_the_bar_counts_down_to_the_one_after", function()
+	-- Given
+	local world = setupStops()
+	takeOff(world, FAR)
+	wait(world, TO_CROSSROADS + 10)
+	-- When
+	world:requestEarlyLanding()
+	-- Then: an estimate, the sum of two legs
+	A.eq(texts(world), { "New Town", "~0:50" })
+end)
+
+test("given_no_stop_left_when_requesting_a_stop_then_the_countdown_goes_on_and_the_time_isnt_learned", function()
 	-- Given
 	local world = setup()
 	takeOff(world, CROSSROADS)
@@ -275,9 +310,34 @@ test("given_an_early_landing_when_requested_then_the_bar_counts_up_and_the_time_
 	world:requestEarlyLanding()
 	wait(world, 2)
 	-- Then
-	A.eq(texts(world), { "Crossroads", "0:12" })
+	A.eq(texts(world), { "Crossroads", clock(TO_CROSSROADS - 12) })
 	land(world)
 	A.isNil(world:saved().flightTimes)
+end)
+
+test("given_a_next_stop_with_an_unknown_time_when_requesting_a_stop_then_the_bar_counts_up", function()
+	-- Given: the whole route known, the way to its second stop not
+	local world = setup({ TinyTweaksDB = { layouts = {}, flightTimes = { Horde = { [23] = { [9002] = TO_CROSSROADS + 100 } } } } })
+	takeOff(world, FAR)
+	wait(world, TO_CROSSROADS + 10)
+	-- When
+	world:requestEarlyLanding()
+	-- Then
+	A.eq(texts(world), { "New Town", clock(TO_CROSSROADS + 10) })
+end)
+
+test("given_a_reload_during_a_flight_when_requesting_a_stop_then_the_bar_counts_down_to_the_next_one", function()
+	-- Given
+	local world = setupStops()
+	takeOff(world, FAR)
+	wait(world, 20)
+	local again = comeBack(world, 5)
+	again:setOnTaxi(true)
+	wait(again, 1)
+	-- When
+	again:requestEarlyLanding()
+	-- Then
+	A.eq(texts(again), { "Crossroads", clock(TO_CROSSROADS - 26) })
 end)
 
 test("given_a_loading_screen_during_a_flight_when_it_ends_then_the_time_isnt_learned", function()

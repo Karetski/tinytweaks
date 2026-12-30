@@ -9,6 +9,9 @@
 	    times of its legs, marked "~"; without those, the bar is full and counts the time flown.
 	  * At a flight master: the tooltip of a place in reach ends with the flight time, "~" before an estimate,
 	    and stays as it is when the time isn't known.
+	  * Request Stop, the button that lands early: the bar changes to the next flight master on the way, and to the time
+	    left to it. Where only the destination is left, nothing changes. If the time to the next stop isn't known, the
+	    bar counts the time flown.
 	  * Not learned: flights with a loading screen or an early landing, and flights the UI was reloaded
 	    during.
 	  * A reload: the flight is stored while the UI is away, and its bar comes back once the client says the

@@ -9,7 +9,7 @@ local TAKEOFF_LIMIT = 10
 
 local watcher -- its OnUpdate runs while there is a flight
 
--- M.flight, set only here, is the flight taken: { faction, source, destination, name, factor, duration?, estimated, requested,
+-- M.flight, set only here, is the flight taken: { faction, source, destination, name, factor, duration?, estimated, stops?, requested,
 -- start? (once in the air), startBefore? (its start, until a reloaded UI sees it in the air), interrupted? };
 -- or nil.
 
@@ -37,6 +37,7 @@ local function OnTakeTaxiNode(slot)
 		factor = M.SpeedFactor(),
 		duration = duration,
 		estimated = estimated == true,
+		stops = M.StopsOnTheWay(route),
 		requested = GetTime(),
 	}
 	watcher:Show()
@@ -100,12 +101,33 @@ local function RestoreFlight(_, _, isReload)
 	watcher:Show()
 end
 
--- The bird lands at a stop on the way, at a time nobody knows.
-local function OnEarlyLanding()
-	if M.flight then
-		Interrupt()
-		M.flight.duration, M.flight.estimated = nil, false
+-- The first stop after the last one that must be behind the player by now; nil when only the destination is left.
+local function NextStop(stops, flown)
+	local nextIndex = 1
+	for i, stop in ipairs(stops) do
+		if stop.duration and stop.duration <= flown then
+			nextIndex = i + 1
+		end
 	end
+	return stops[nextIndex]
+end
+
+-- The bird lands at the next flight master on the way, or at the destination if there is none before it.
+local function OnEarlyLanding()
+	local flight = M.flight
+	if not flight then
+		return
+	end
+	Interrupt()
+	if flight.stops then
+		local stop = NextStop(flight.stops, GetTime() - (flight.start or flight.requested))
+		if stop then
+			flight.name, flight.duration, flight.estimated = stop.name, stop.duration, stop.estimated
+		end
+	else
+		flight.duration, flight.estimated = nil, false
+	end
+	M.Update()
 end
 
 function M.FollowFlights()

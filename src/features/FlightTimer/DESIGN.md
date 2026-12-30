@@ -25,6 +25,12 @@ of the code. The decisions are numbered in one series with those in `docs/ARCHIT
   `PLAYER_ENTERING_WORLD` is a reload's. `GetTime` goes on across a reload; after a logout nobody knows how
   much of the flight is left, so it is dropped. *Why:* it gives a
   countdown from the first flight without touching Blizzard's Edit Mode state.
+- **D32. After Request Stop, the bar counts down to the next flight master on the way.** The client's tooltip says that the
+  button lands "at the next available Flight Master", but nothing says which one that is or when. So the stops on the
+  way are stored with the flight, each with its time from the start, and the next one is the first after those whose
+  time has passed. The times come from flights that ended there, so right around a stop the choice can be off by one.
+  Without a time for the next stop the bar counts up, as on an unknown route. *Why:* the time left is what the bar is
+  for, and counting up from the middle of a flight looks like a fault.
 - **D25. The lines that show what the dragged bar snaps to are TinyTweaks' own.** Blizzard draws them for its frames
   from `EditModeManagerFrame`'s `OnUpdate`, out of a pool of its own, for the frame in its `snapPreviewFrame` field.
   Setting that field, or acquiring from the pool, would write Blizzard's state, and its magnetism expects methods that only system

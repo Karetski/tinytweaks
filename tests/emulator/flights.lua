@@ -11,8 +11,8 @@
 	    FlightMap_FlightPointPinMixin and have the node in taxiNodeData (F:240). Only the flight map's tooltip
 	    says that a place is out of reach. Which of the two this client opens isn't known, so tests cover both. A route's
 	    hops are GetNumRoutes(slot) legs, TaxiGetNodeSlot(slot, leg, isSource) each end (F:74-76). The
-	    client has no flight time API (TaxiMapDocumentation.lua). TaxiRequestEarlyLanding lands at a
-	    stop on the way (VehicleLeaveButton.lua:56). Assumed, not measured: takeoff comes a moment after
+	    client has no flight time API (TaxiMapDocumentation.lua). TaxiRequestEarlyLanding lands at
+	    the next flight master on the way (VehicleLeaveButton.lua:56, TAXI_CANCEL_DESCRIPTION). Assumed, not measured: takeoff comes a moment after
 	    the click, UnitOnTaxi is true from takeoff to landing (after a /reload perhaps only a moment
 	    after PLAYER_ENTERING_WORLD), GetTime goes on across a /reload, and the map's data can't be read once a
 	    flight is taken. The Frequent Flier perk (node 110300 of the Adventure Legacy tree, flights 20%
